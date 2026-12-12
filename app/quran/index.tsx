@@ -17,6 +17,7 @@ import { WeekBars } from '../../src/components/Bars';
 import { quranPeriod, quranProgress } from '../../src/lib/quran-progress';
 import { activeWird, unitLabel } from '../../src/lib/quran-wird';
 import { surahLabel } from '../../src/content';
+import { TOPIC_AYAH_COUNT, TOPIC_COUNT } from '../../src/data/topics';
 import { KHATMA_JUZ, KHATMA_PAGES, khatmaPagesPerDay, khatmaStats, type KhatmaDay } from '../../src/lib/khatma';
 
 export default function QuranScreen() {
@@ -249,6 +250,26 @@ export default function QuranScreen() {
                   </T>
                   <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                     {t('hifz.subtitle')}
+                  </T>
+                </View>
+                <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push('/quran/topics')}
+                style={[styles.hifzRow, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+              >
+                <View style={[styles.num, { backgroundColor: colors.primarySoft }]}>
+                  <Icon name="list" size={16} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T variant="body" weight="medium">
+                    {t('topics.title')}
+                  </T>
+                  <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+                    {t('topics.subtitle')
+                      .replace('{topics}', num(TOPIC_COUNT, lang))
+                      .replace('{ayahs}', num(TOPIC_AYAH_COUNT, lang))}
                   </T>
                 </View>
                 <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
