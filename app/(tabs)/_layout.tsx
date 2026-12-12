@@ -20,14 +20,17 @@ const ICONS: Record<string, IconName> = {
  * `navigateToTab`, not a `navigation` object. Reading `navigation.emit` here is
  * what used to throw "Cannot read properties of undefined (reading 'emit')" and
  * left every tab press doing nothing.
+ *
+ * `navigateToTab` takes the route *key* (`index-…`), not the route name. Passing
+ * `route.name` makes expo-router warn and drop the press, so the bar looks dead.
  */
 type TabBarProps = {
   state: { index: number; routes: { key: string; name: string; params?: object }[] };
   descriptors: Record<string, { options: { title?: string } }>;
-  emitter?: {
+  emitter: {
     emit: (event: { type: 'tabPress' | 'tabLongPress'; target: string; canPreventDefault?: boolean }) => { defaultPrevented?: boolean } | undefined;
   };
-  navigateToTab?: (name: string) => void;
+  navigateToTab: (routeKey: string) => void;
 };
 
 function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
@@ -52,17 +55,18 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
         const { options } = descriptors[route.key];
         const label = (options.title as string) ?? route.name;
         const onPress = () => {
-          if (focused) return;
           // The navigator's own emitter decides whether the press is allowed; the
-          // tab is only opened when nothing prevented it.
-          const event = emitter?.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (event?.defaultPrevented) return;
-          navigateToTab?.(route.name);
+          // tab is only opened when nothing prevented it. Focused tabs still get
+          // the event (screens use it to scroll to top) but are not re-navigated.
+          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (focused || event?.defaultPrevented) return;
+          navigateToTab(route.key);
         };
         return (
           <Pressable
             key={route.key}
             onPress={onPress}
+            onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}

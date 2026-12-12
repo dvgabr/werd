@@ -2,7 +2,6 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { T } from './Text';
 import { useTheme } from '../theme/useTheme';
-import { space } from '../theme';
 
 /**
  * A ratio always says what its two numbers mean. "0 / 11" alone reads as

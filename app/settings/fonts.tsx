@@ -1,6 +1,5 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -25,7 +24,6 @@ const PREVIEW = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ١٢
  * the whole app, because every text component reads it from settings.
  */
 export default function FontsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t } = useI18n();
   const settings = useSettings((s) => s);
@@ -36,7 +34,7 @@ export default function FontsScreen() {
 
   return (
     <Screen>
-      <PageHeader title={t('fonts.title')} subtitle={t('fonts.subtitle')} onBack={() => router.back()} />
+      <PageHeader title={t('fonts.title')} subtitle={t('fonts.subtitle')} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <SectionHeader title={t('fonts.ui')} />
         {FONT_OPTIONS.map((option) => {

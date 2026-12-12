@@ -132,7 +132,7 @@ export default function AnalyticsScreen() {
 
   return (
     <Screen>
-      <PageHeader title={t('analytics.title')} subtitle={`${t(period.labelKey)} · ${rangeText}`} onBack={() => router.back()} />
+      <PageHeader title={t('analytics.title')} subtitle={`${t(period.labelKey)} · ${rangeText}`} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Segmented
           options={MAIN_PERIODS.map((p) => ({ key: p, label: t(`analytics.period.${p}`) }))}

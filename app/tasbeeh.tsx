@@ -1,5 +1,5 @@
 import { weekdayShort } from '../src/lib/hijri';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useStore } from '../src/store';
@@ -7,16 +7,15 @@ import { useTheme } from '../src/theme/useTheme';
 import { useI18n } from '../src/i18n';
 import { T } from '../src/components/Text';
 import { Icon } from '../src/components/Icon';
-import { Button } from '../src/components/controls';
+import { Button , SwitchRow } from '../src/components/controls';
 import { Card, PageHeader, Screen, SectionHeader } from '../src/components/layout';
 import { Sheet } from '../src/components/Sheet';
 import { ProgressRing } from '../src/components/ProgressRing';
 import { WeekBars } from '../src/components/Bars';
 import { radius, space } from '../src/theme';
 import { adhkar } from '../src/data/content';
-import { SwitchRow } from '../src/components/controls';
 import { useAudioPlayer } from 'expo-audio';
-import { BUILTIN_PHRASES, displayTitle, feedbackFor, missingBuiltins, roundState } from '../src/lib/tasbeeh';
+import { displayTitle, feedbackFor, missingBuiltins, roundState } from '../src/lib/tasbeeh';
 
 const PRESET_IDS = ['m17', 'm22', 'm6', 'a6'];
 const TARGETS = [33, 99, 100, 1000];
@@ -71,33 +70,23 @@ export default function Tasbeeh() {
     return [...presets, ...builtins, ...mine];
   }, [customDhikr]);
 
-  const [phraseId, setPhraseId] = useState(settings.lastTasbeehId || 'm17');
-  const phrase = phrases.find((p) => p.id === phraseId) ?? phrases[0];
+  // The saved phrase is read from the database after the first render. Until the
+  // user taps one, follow the saved id; afterwards the session choice wins.
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const wantedId = chosenId ?? settings.lastTasbeehId ?? 'm17';
+  const phrase = phrases.find((p) => p.id === wantedId) ?? phrases[0];
 
   const choosePhrase = (id: string) => {
-    setPhraseId(id);
+    setChosenId(id);
+    setConfirmReset(false);
+    setShowCustomTarget(false);
+    setCustomTarget('');
     updateSettings({ lastTasbeehId: id }).catch(() => {});
   };
-
-  // a custom dhikr may still be loading when the screen mounts: fall back once it is known
-  useEffect(() => {
-    if (!phrases.length) return;
-    // The saved phrase is read from the database after the first render, so the
-    // screen used to sit on the default phrase and then save that over the choice.
-    const want = settings.lastTasbeehId;
-    if (want && want !== phraseId && phrases.some((p) => p.id === want)) {
-      setPhraseId(want);
-      return;
-    }
-    if (phrases.some((p) => p.id === phraseId)) return;
-    setPhraseId(phrases[0].id);
-     
-  }, [phrases, phraseId, settings.lastTasbeehId]);
 
   const session = dhikr[`tasbeeh_${phrase?.id ?? ''}`];
   const count = session?.count ?? 0;
 
-  const [target, setTarget] = useState(33);
   const [customTarget, setCustomTarget] = useState('');
   const [showCustomTarget, setShowCustomTarget] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -108,23 +97,25 @@ export default function Tasbeeh() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [week, setWeek] = useState<{ date: string; total: number }[]>([]);
 
-  // keep the target in step with the chosen phrase and its saved session
-  useEffect(() => {
-    if (!phrase) return;
-    const saved = dhikr[`tasbeeh_${phrase.id}`];
-    setTarget(saved?.target ?? phrase.target);
-    setConfirmReset(false);
-    setShowCustomTarget(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phrase?.id]);
+  // Target follows the chosen phrase and its saved session until the user picks
+  // another number; keying the override by phrase id drops it automatically.
+  const [targetOverride, setTargetOverride] = useState<{ id: string; value: number } | null>(null);
+  const savedTarget = dhikr[`tasbeeh_${phrase?.id ?? ''}`]?.target ?? phrase?.target ?? 33;
+  const target = targetOverride && targetOverride.id === phrase?.id ? targetOverride.value : savedTarget;
 
-  const refreshWeek = useCallback(async () => {
+  const refreshWeek = async () => {
     setWeek(await tasbeehWeek(7));
-  }, [tasbeehWeek]);
+  };
 
   useEffect(() => {
-    refreshWeek();
-  }, [refreshWeek]);
+    let alive = true;
+    tasbeehWeek(7).then((w) => {
+      if (alive) setWeek(w);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tasbeehWeek]);
 
   const tap = () => {
     if (!phrase) return;
@@ -157,8 +148,9 @@ export default function Tasbeeh() {
   };
 
   const applyTarget = (n: number) => {
+    if (!phrase) return;
     const value = Math.max(1, Math.round(n));
-    setTarget(value);
+    setTargetOverride({ id: phrase.id, value });
     setShowCustomTarget(false);
     setCustomTarget('');
     setTasbeehCount(phrase.id, count, value);
@@ -191,7 +183,7 @@ export default function Tasbeeh() {
 
   const removePhrase = async (id: string) => {
     await removeCustomDhikr(id);
-    if (phraseId === id) choosePhrase('m17');
+    if (phrase?.id === id) choosePhrase('m17');
   };
 
   const round = roundState(count, target, settings.tasbeehRounds);
@@ -381,13 +373,13 @@ export default function Tasbeeh() {
                 choosePhrase(p.id);
                 setPickerOpen(false);
               }}
-              style={[styles.option, { borderColor: colors.border, backgroundColor: phraseId === p.id ? colors.primarySoft : 'transparent' }]}
+              style={[styles.option, { borderColor: colors.border, backgroundColor: phrase?.id === p.id ? colors.primarySoft : 'transparent' }]}
               accessibilityRole="button"
             >
-              <T variant="small" weight={phraseId === p.id ? 'semibold' : 'regular'} numberOfLines={1} style={{ flex: 1 }}>
+              <T variant="small" weight={phrase?.id === p.id ? 'semibold' : 'regular'} numberOfLines={1} style={{ flex: 1 }}>
                 {p.title}
               </T>
-              {phraseId === p.id ? <Icon name="check" size={14} color={colors.primary} /> : null}
+              {phrase?.id === p.id ? <Icon name="check" size={14} color={colors.primary} /> : null}
             </Pressable>
           ))}
 
@@ -400,7 +392,7 @@ export default function Tasbeeh() {
             phrases
               .filter((p) => p.custom)
               .map((p) => (
-                <View key={p.id} style={[styles.option, { borderColor: colors.border, backgroundColor: phraseId === p.id ? colors.primarySoft : 'transparent' }]}>
+                <View key={p.id} style={[styles.option, { borderColor: colors.border, backgroundColor: phrase?.id === p.id ? colors.primarySoft : 'transparent' }]}>
                   <Pressable
                     onPress={() => {
                       choosePhrase(p.id);

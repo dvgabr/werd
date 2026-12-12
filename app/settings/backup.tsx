@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Platform, View, StyleSheet } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -181,5 +181,3 @@ export default function BackupScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({});

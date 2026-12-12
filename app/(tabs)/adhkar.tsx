@@ -11,7 +11,6 @@ import { Meter } from '../../src/components/Bars';
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { radius, space } from '../../src/theme';
 import { adhkarByGroup, type DhikrGroup } from '../../src/data/content';
-import { num, percentLabel } from '../../src/lib/format';
 
 const GROUPS: { key: DhikrGroup; labelKey: string; icon: 'sun' | 'beads' | 'moon' | 'mosque'; noteKey?: string }[] = [
   { key: 'morning', labelKey: 'adhkar.morning', icon: 'sun' },
@@ -26,7 +25,7 @@ const GROUPS: { key: DhikrGroup; labelKey: string; icon: 'sun' | 'beads' | 'moon
 export default function AdhkarScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { t, rtl, lang } = useI18n();
+  const { t, rtl } = useI18n();
   const dhikr = useStore((s) => s.dhikr);
   const activities = useStore((s) => s.activities);
   const records = useStore((s) => s.records);

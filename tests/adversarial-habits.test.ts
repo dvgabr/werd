@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from '../src/db/schema';
-import { completionPercent, habitCompletionRate, habitStreak, isScheduledOn, parseSchedule, scheduleAt, targetAt } from '../src/lib/habits';
+import { completionPercent, habitCompletionRate, habitStreak, isScheduledOn, scheduleAt, targetAt } from '../src/lib/habits';
 import { dayKey } from '../src/lib/format';
 import type { Activity, DailyRecord, ScheduleHistoryEntry } from '../src/types';
 

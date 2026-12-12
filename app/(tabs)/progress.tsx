@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -36,7 +35,6 @@ export default function ProgressScreen() {
   const stats = useRangeStats(DAYS[period]);
   const trend = useRangeStats(84);
   const detail = useDetailStats(DAYS[period]);
-  const settings = useStore((s) => s.settings);
 
   const todayKey = dayKey();
   const percent = useMemo(() => {

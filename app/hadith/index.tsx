@@ -9,24 +9,25 @@ import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
-import { hadithProvider, splitReference } from '../../src/content/hadith';
+import { hadithProvider } from '../../src/content/hadith';
+import { recordsBetween } from '../../src/db/repositories';
+import { latinDigits } from '../../src/lib/format';
+import { addDaysKey } from '../../src/lib/habits';
+import type { HadithItem } from '../../src/data/content';
 
 const hadith = hadithProvider.all();
-import { recordsBetween } from '../../src/db/repositories';
-import { addDays, dayKey, latinDigits } from '../../src/lib/format';
-import type { HadithItem } from '../../src/data/content';
 
 const LOG_DAYS = 14;
 
 export default function HadithScreen() {
   const { colors } = useTheme();
-  const { t, rtl, lang } = useI18n();
+  const { t, rtl } = useI18n();
   const activities = useStore((s) => s.activities);
   const records = useStore((s) => s.records);
-  const toggleActivity = useStore((s) => s.toggleActivity);
   const bookmarks = useStore((s) => s.bookmarks);
   const hadithReads = useStore((s) => s.hadithReads);
   const settings = useStore((s) => s.settings);
+  const today = useStore((s) => s.date);
   const markHadithRead = useStore((s) => s.markHadithRead);
   const router = useRouter();
   const updateSettings = useStore((s) => s.updateSettings);
@@ -48,15 +49,13 @@ export default function HadithScreen() {
     if (!activity) return;
     let alive = true;
     (async () => {
-      const today = new Date();
-      const from = dayKey(addDays(today, -(LOG_DAYS - 1)));
-      const rows = await recordsBetween(from, dayKey(today));
+      const from = addDaysKey(today, -(LOG_DAYS - 1));
+      const rows = await recordsBetween(from, today);
       if (!alive) return;
       const doneByDay = new Set(rows.filter((r) => r.activityId === activity.id && r.completed).map((r) => r.date));
       const out: { date: string; done: boolean }[] = [];
       for (let i = LOG_DAYS - 1; i >= 0; i -= 1) {
-        const d = addDays(today, -i);
-        const key = dayKey(d);
+        const key = addDaysKey(today, -i);
         out.push({ date: key, done: doneByDay.has(key) });
       }
       setLog(out);
@@ -64,20 +63,22 @@ export default function HadithScreen() {
     return () => {
       alive = false;
     };
-  }, [activity, records]);
+  }, [activity, records, today]);
 
   const list = useMemo(
     () =>
-      (filter === 'fav' ? hadith.filter((h) => bookmarkOf(h.id)) : hadith).filter(
+      (filter === 'fav'
+        ? hadith.filter((h) => bookmarks.some((b) => b.contentType === 'hadith' && b.reference === h.id))
+        : hadith
+      ).filter(
         (h) => collection === 'all' || hadithProvider.byCollection(collection).some((x) => x.id === h.id),
       ),
     [filter, bookmarks, collection],
   );
 
   const readDays = log.filter((d) => d.done).length;
-  const today = new Date().toISOString().slice(0, 10);
-  const weekFrom = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
-  const monthFrom = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+  const weekFrom = addDaysKey(today, -6);
+  const monthFrom = addDaysKey(today, -29);
   const readToday = hadithReads.filter((r) => r.readAt.slice(0, 10) === today).length;
   const readWeek = hadithReads.filter((r) => r.readAt.slice(0, 10) >= weekFrom).length;
   const readMonth = hadithReads.filter((r) => r.readAt.slice(0, 10) >= monthFrom).length;

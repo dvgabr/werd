@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -16,7 +15,6 @@ import type { PeriodPreset } from '../../src/lib/analytics';
 import { percentLabel, rangeLabel } from '../../src/lib/format';
 
 export default function FastingAnalyticsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const [preset, setPreset] = useState<PeriodPreset>('thisYear');
@@ -29,7 +27,6 @@ export default function FastingAnalyticsScreen() {
       <PageHeader
         title={t('analytics.fasting.title')}
         subtitle={`${t(f.period.labelKey)} · ${rangeLabel(f.period.range.fromKey, f.period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <PeriodBar value={preset} onChange={setPreset} />

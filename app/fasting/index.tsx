@@ -7,7 +7,7 @@ import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
-import { dayKey, latinDigits, num, uid } from '../../src/lib/format';
+import { dayKey, fromKey, latinDigits, num, uid } from '../../src/lib/format';
 import { FASTING_LABELS, fastingKind, type FastingKind, fastingStats } from '../../src/lib/fasting';
 import { hijriYearStart, monthYearLabel, toHijri, weekdayName } from '../../src/lib/hijri';
 import { fastingBetween, upsertFasting } from '../../src/db/repositories';
@@ -23,48 +23,57 @@ export default function FastingScreen() {
   const [yearRows, setYearRows] = useState<FastingRecord[]>([]);
   const [tick, setTick] = useState(0);
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const today = dayKey(now);
+  const today = useStore((s) => s.date);
+  const todayDate = fromKey(today);
+  // Keep the month as plain numbers from the saved day key: Date objects are
+  // mutable, which makes the compiler drop the memo dependencies below.
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7)) - 1;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthStart = useMemo(() => new Date(year, month, 1), [year, month]);
+  const monthEnd = useMemo(() => new Date(year, month + 1, 0), [year, month]);
+  const monthFrom = dayKey(monthStart);
+  const monthTo = dayKey(monthEnd);
 
-  const hijriYear = toHijri(now, settings.hijriOffset).year;
+  const hijriYear = toHijri(todayDate, settings.hijriOffset).year;
   const yearStart = useMemo(() => hijriYearStart(hijriYear, settings.hijriOffset), [hijriYear, settings.hijriOffset]);
   const yearEnd = useMemo(() => {
     const next = hijriYearStart(hijriYear + 1, settings.hijriOffset);
     return new Date(next.getTime() - 86400000);
   }, [hijriYear, settings.hijriOffset]);
+  const yearFrom = dayKey(yearStart);
+  const yearTo = dayKey(yearEnd);
 
   useEffect(() => {
     let alive = true;
-    fastingBetween(dayKey(monthStart), dayKey(monthEnd)).then((r) => {
+    fastingBetween(monthFrom, monthTo).then((r) => {
       if (alive) setRows(r);
     });
     return () => {
       alive = false;
     };
-  }, [tick]);
+  }, [tick, monthFrom, monthTo]);
 
   useEffect(() => {
     let alive = true;
-    fastingBetween(dayKey(yearStart), dayKey(yearEnd)).then((r) => {
+    fastingBetween(yearFrom, yearTo).then((r) => {
       if (alive) setYearRows(r);
     });
     return () => {
       alive = false;
     };
-  }, [tick, yearStart, yearEnd]);
+  }, [tick, yearFrom, yearTo]);
 
   const days = useMemo(() => {
     const out: { date: Date; key: string; kind: FastingKind; hijri: number }[] = [];
-    for (let d = 1; d <= monthEnd.getDate(); d += 1) {
-      const date = new Date(now.getFullYear(), now.getMonth(), d);
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const date = new Date(year, month, d);
       const kind = fastingKind(date, settings.hijriOffset);
       if (kind === 'none') continue;
       out.push({ date, key: dayKey(date), kind, hijri: toHijri(date, settings.hijriOffset).day });
     }
     return out;
-  }, [now.getFullYear(), now.getMonth(), monthEnd, settings.hijriOffset]);
+  }, [year, month, daysInMonth, settings.hijriOffset]);
 
   const recordFor = (key: string) => rows.find((r) => r.date === key) ?? null;
 
@@ -152,7 +161,7 @@ export default function FastingScreen() {
           <View style={[styles.summaryRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <View style={{ flex: 1 }}>
               <T variant="tiny" color={colors.primary}>
-                {`${weekdayName(monthStart, lang)} · ${monthYearLabel(now, lang)}`}
+                {`${weekdayName(monthStart, lang)} · ${monthYearLabel(todayDate, lang)}`}
               </T>
               <View style={[styles.heroLine, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(1) }]}>
                 <T variant="h2" weight="semibold" color={colors.primary} style={{ writingDirection: 'ltr' }}>

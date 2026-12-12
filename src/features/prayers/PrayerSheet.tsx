@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { T } from '../../components/Text';
@@ -8,30 +8,41 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../../store';
 import { radius, space } from '../../theme';
 import type { PrayerKey, PrayerStatus } from '../../types';
-import { statusColor } from './PrayerRow';
 
-export function PrayerSheet({
-  prayer,
-  visible,
-  onClose,
-  scheduled,
-}: {
+type PrayerSheetProps = {
   prayer: PrayerKey | null;
   visible: boolean;
   onClose: () => void;
   scheduled: string;
-}) {
+};
+
+export function PrayerSheet({ prayer, visible, onClose, scheduled }: PrayerSheetProps) {
+  // Reading the saved notes here lets a changed record remount the editor with
+  // the new text, instead of syncing state in an effect (which renders twice).
+  const notes = useStore((s) => (prayer ? s.prayers[prayer]?.notes : undefined));
+  if (!prayer) return null;
+  return (
+    <PrayerSheetBody
+      key={`${prayer}:${notes ?? ''}`}
+      prayer={prayer}
+      visible={visible}
+      onClose={onClose}
+      scheduled={scheduled}
+    />
+  );
+}
+
+function PrayerSheetBody({
+  prayer,
+  visible,
+  onClose,
+  scheduled,
+}: PrayerSheetProps & { prayer: PrayerKey }) {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
-  const record = useStore((s) => (prayer ? s.prayers[prayer] : undefined));
+  const record = useStore((s) => s.prayers[prayer]);
   const setPrayer = useStore((s) => s.setPrayer);
-  const [notes, setNotes] = useState('');
-
-  useEffect(() => {
-    setNotes(record?.notes ?? '');
-  }, [record?.notes, prayer]);
-
-  if (!prayer) return null;
+  const [notes, setNotes] = useState(record?.notes ?? '');
 
   const options: { key: PrayerStatus; label: string; color: string }[] = [
     { key: 'ontime', label: t('prayer.markOntime'), color: colors.success },

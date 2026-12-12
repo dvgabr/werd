@@ -1,6 +1,5 @@
 import React from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -10,14 +9,13 @@ import { space } from '../../src/theme';
 import { useInsights } from '../../src/hooks/useAnalytics';
 
 export default function InsightsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t } = useI18n();
   const { insights, loading } = useInsights();
 
   return (
     <Screen>
-      <PageHeader title={t('analytics.insights.title')} subtitle={t('analytics.insights.subtitle')} onBack={() => router.back()} />
+      <PageHeader title={t('analytics.insights.title')} subtitle={t('analytics.insights.subtitle')} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {loading ? (
           <Card>

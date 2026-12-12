@@ -109,3 +109,35 @@ test('R3: the tab layout uses expo-router navigation and never assumes a navigat
   assert.ok(/navigateToTab|router\.(push|replace)|useRouter/.test(source), 'the tab layout navigates through expo-router');
   assert.ok(!/props\.navigation|navigation\.navigate\(/.test(source), 'no navigation prop is assumed');
 });
+
+test('R4: the tab bar hands expo-router a route key, never a route name', () => {
+  const source = stripComments(readFileSync(join(APP, '(tabs)', '_layout.tsx'), 'utf8'));
+  // expo-router 58's navigateToTab(routeKey) warns and does nothing when given
+  // a name like "worship"; every tab press would silently die.
+  assert.ok(/navigateToTab\(\s*route\.key\s*\)/.test(source), 'tabs switch using route.key');
+  assert.ok(!/navigateToTab\(\s*route\.name\s*\)/.test(source), 'route.name is not a tab key');
+});
+
+test('R5: switching tabs from a screen uses navigate, not push', () => {
+  const source = stripComments(readFileSync(join(APP, '(tabs)', 'index.tsx'), 'utf8'));
+  const pushesToTabs = source.match(/router\.push\(\s*['"]\/(worship|adhkar|progress|profile)['"]/g) ?? [];
+  assert.deepEqual(pushesToTabs, [], 'tab destinations use router.navigate so they do not stack duplicates');
+});
+
+test('R6: headers use the fallback back helper instead of a bare router.back', () => {
+  // A screen opened from a notification or a browser refresh has no history.
+  // Overriding PageHeader with router.back() would leave that screen stuck.
+  const offenders = walk(APP)
+    .filter((f) => /\.tsx$/.test(f))
+    .filter((f) => /onBack=\{\s*\(\)\s*=>\s*router\.back\(\)\s*\}/.test(readFileSync(f, 'utf8')))
+    .map((f) => relative(ROOT, f));
+  assert.deepEqual(offenders, [], 'these headers would dead-end on a direct open');
+});
+
+test('R7: the shared header and back hook fall back to the tabs root', () => {
+  const layout = stripComments(readFileSync(join(ROOT, 'src', 'components', 'layout.tsx'), 'utf8'));
+  const hook = stripComments(readFileSync(join(ROOT, 'src', 'hooks', 'useGoBack.ts'), 'utf8'));
+  assert.ok(/onBack\s*\?\?\s*goBack/.test(layout), 'PageHeader defaults to the fallback helper');
+  assert.ok(/router\.canGoBack\(\)/.test(hook), 'the helper checks whether history exists');
+  assert.ok(/router\.replace\(fallback\)/.test(hook), 'the helper replaces instead of stacking');
+});

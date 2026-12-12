@@ -15,7 +15,7 @@ import { Stepper } from '../../src/components/controls';
 import { PrayerRow, statusColor } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
 import { radius, space } from '../../src/theme';
-import { ar, clock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
+import { clock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
 import { gregorianLabel, hijriLabel, weekdayName } from '../../src/lib/hijri';
 import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../src/lib/prayer';
 import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPercent, prayersDue } from '../../src/lib/report';
@@ -214,7 +214,7 @@ export default function TodayScreen() {
             <SectionHeader title={t('today.nextActivity')} />
             <Card padded={false}>
               <Pressable
-                onPress={() => router.push('/worship')}
+                onPress={() => router.navigate('/worship')}
                 style={[styles.nextAct, { flexDirection: rtl ? 'row-reverse' : 'row' }]}
               >
                 <View style={[styles.nextActIcon, { backgroundColor: colors.primarySoft }]}>
@@ -240,7 +240,7 @@ export default function TodayScreen() {
         ) : null}
 
         <View>
-          <SectionHeader title={t('today.adhkar')} action={t('today.openAll')} onAction={() => router.push('/adhkar')} />
+          <SectionHeader title={t('today.adhkar')} action={t('today.openAll')} onAction={() => router.navigate('/adhkar')} />
           <Card padded={false}>
             <Pressable
               onPress={() => router.push('/adhkar/morning')}

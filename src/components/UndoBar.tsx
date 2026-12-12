@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
 import { useStore } from '../store';
 import { useTheme } from '../theme/useTheme';
 import { useI18n } from '../i18n';
+import { useAnimatedValue } from '../hooks/useAnimatedValue';
 import { T } from './Text';
 import { Icon } from './Icon';
 import { radius, shadows, space } from '../theme';
@@ -22,17 +23,18 @@ export function UndoBar() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const undo = useStore((s) => s.undo);
+  const undoId = undo?.id;
   const undoLast = useStore((s) => s.undoLast);
   const dismiss = useStore((s) => s.dismissUndo);
 
-  const slide = useRef(new Animated.Value(0)).current;
+  const slide = useAnimatedValue(0);
 
   useEffect(() => {
-    if (!undo) return;
+    if (!undoId) return;
     Animated.timing(slide, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     const timer = setTimeout(() => dismiss(), VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [undo?.id, slide, dismiss]);
+  }, [undoId, slide, dismiss]);
 
   if (!undo) return null;
 

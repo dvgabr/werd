@@ -114,7 +114,6 @@ test('B2: a backup round trip restores every row of every table', () => {
 });
 
 test('B3: a restore empties tables the file has no rows for', () => {
-  const source = migrate();
   const tables: BackupTables = {};
   for (const table of USER_TABLES) tables[table] = [];
   const file = buildBackup({ tables, schemaVersion: 7 });

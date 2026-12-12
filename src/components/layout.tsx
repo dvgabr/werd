@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useGoBack } from '../hooks/useGoBack';
 import { radius, shadows, space } from '../theme';
 import { useTheme } from '../theme/useTheme';
 import { useI18n } from '../i18n';
@@ -197,11 +197,11 @@ const styles = StyleSheet.create({
 export function PageHeader({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack?: () => void }) {
   const { colors } = useTheme();
   const { rtl } = useI18n();
-  const router = useRouter();
+  const goBack = useGoBack();
   return (
     <View style={[styles.pageHeader, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       <Pressable
-        onPress={onBack ?? (() => router.back())}
+        onPress={onBack ?? goBack}
         hitSlop={10}
         style={[styles.backBtn, { borderColor: colors.border }]}
         accessibilityRole="button"

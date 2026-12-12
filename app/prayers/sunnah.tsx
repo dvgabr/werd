@@ -8,7 +8,7 @@ import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, SectionHeader } from '../../src/components/layout';
 import { Meter } from '../../src/components/Bars';
 import { Stat } from '../../src/components/Stat';
-import { radius, space } from '../../src/theme';
+import { space } from '../../src/theme';
 import { recordsBetween } from '../../src/db/repositories';
 import { addDays, dayKey, latinDigits, num, percentLabel } from '../../src/lib/format';
 import { RAWATIB, sunnahGroupOf, sunnahSummary } from '../../src/lib/sunnah';

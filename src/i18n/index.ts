@@ -7,6 +7,9 @@ type Dict = Record<string, string>;
 const ar: Dict = {
   'app.name': 'ورد',
   'app.tagline': 'رفيقك في الطاعة',
+  'notFound.title': 'الصفحة غير موجودة',
+  'notFound.body': 'الرابط اللي فتحته مش موجود في التطبيق. ممكن يكون قديم أو اتغيّر.',
+  'notFound.home': 'الرجوع للرئيسية',
   'common.cancel': 'إلغاء',
   'common.save': 'حفظ',
   'common.done': 'تم',
@@ -958,6 +961,9 @@ const ar: Dict = {
 const en: Dict = {
   'app.name': 'Ward',
   'app.tagline': 'Your daily companion in worship',
+  'notFound.title': 'Page not found',
+  'notFound.body': 'The link you opened does not exist in the app. It may be old or renamed.',
+  'notFound.home': 'Back to home',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
   'common.done': 'Done',
@@ -996,7 +1002,7 @@ const en: Dict = {
   'nav.progress': 'Progress',
   'nav.profile': 'Profile',
 
-  'onb.welcomeTitle': 'Ward',
+  'onb.welcomeTitle': 'Werd',
   'onb.welcomeBody': 'A daily companion for prayer, Quran and remembrance. Everything is calculated on your device and works offline.',
   'onb.language': 'Language',
   'onb.appearance': 'Appearance',

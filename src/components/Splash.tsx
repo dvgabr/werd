@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/useTheme';
 import { useI18n } from '../i18n';
+import { useAnimatedValue } from '../hooks/useAnimatedValue';
 import { T } from './Text';
 import { Icon } from './Icon';
 import { radius, space } from '../theme';
@@ -16,11 +17,11 @@ export function Splash({ ready, error, onDone }: { ready: boolean; error?: strin
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
 
-  const fade = useRef(new Animated.Value(0)).current;
-  const lift = useRef(new Animated.Value(0)).current;
-  const mark = useRef(new Animated.Value(0.82)).current;
-  const line = useRef(new Animated.Value(0)).current;
-  const out = useRef(new Animated.Value(1)).current;
+  const fade = useAnimatedValue(0);
+  const lift = useAnimatedValue(0);
+  const mark = useAnimatedValue(0.82);
+  const line = useAnimatedValue(0);
+  const out = useAnimatedValue(1);
 
   useEffect(() => {
     Animated.parallel([

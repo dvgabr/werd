@@ -21,7 +21,7 @@ import { MIGRATIONS } from '../src/db/schema';
 import { canResume, completeSession, pageSpan, resumeSession } from '../src/lib/reading-session';
 import { hadithProvider, quranProvider, tafsirProvider } from '../src/content';
 import { memoOverview, memorizedAyahs, needsRevision, surahMemo } from '../src/lib/memorization';
-import type { HadithRead, Memorization, MemorizationReview, QuranRecord, TafsirRead } from '../src/types';
+import type { HadithRead, Memorization, MemorizationReview, QuranRecord, TafsirRead , Activity, PrayerRecord , DailyRecord, Settings } from '../src/types';
 import {
   consistencyPercent,
   hadithAnalytics,
@@ -31,6 +31,11 @@ import {
   tafsirAnalytics,
   windowKeys,
 } from '../src/lib/reading-analytics';
+
+// ------------------------------------------------- history outlives settings
+
+import { buildDayItems } from '../src/lib/report';
+import { DEFAULT_SETTINGS } from '../src/store/defaults';
 
 const memo = (patch: Partial<Memorization> & { id: string }): Memorization => ({
   surah: 1,
@@ -43,12 +48,6 @@ const memo = (patch: Partial<Memorization> & { id: string }): Memorization => ({
   createdAt: '2026-12-01T10:00:00.000Z',
   ...patch,
 });
-import type { Activity, PrayerRecord , DailyRecord, Settings } from '../src/types';
-
-// ------------------------------------------------- history outlives settings
-
-import { buildDayItems } from '../src/lib/report';
-import { DEFAULT_SETTINGS } from '../src/store/defaults';
 
 const CAIRO: PrayerConfig = { lat: 30.0444, lon: 31.2357, method: 'egyptian', madhab: 'shafi', highLat: 'none' };
 

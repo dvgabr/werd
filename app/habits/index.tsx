@@ -7,7 +7,7 @@ import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
-import { Button, Pill, Segmented, Stepper, Toggle } from '../../src/components/controls';
+import { Button, Pill, Stepper, Toggle } from '../../src/components/controls';
 import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
 import type { Activity, Category, Frequency, ScheduleKind, TrackingType, Verification } from '../../src/types';

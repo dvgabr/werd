@@ -9,14 +9,16 @@ import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { addDays, dayKey , clock } from '../../src/lib/format';
-import { scheduleFor } from '../../src/lib/prayer';
+import { scheduleFor, PRAYER_KEYS } from '../../src/lib/prayer';
 import { prayersBetween } from '../../src/db/repositories';
 import { statusColor } from '../../src/features/prayers/PrayerRow';
 import type { PrayerKey, PrayerRecord, PrayerStatus } from '../../src/types';
 
 export default function PrayerDetail() {
   const { prayer: prayerParam, date: dateParam } = useLocalSearchParams<{ prayer: string; date?: string }>();
-  const prayer = (prayerParam as PrayerKey) ?? 'fajr';
+  // A stale or hand-written link must land on a real prayer, not crash on an
+  // unknown key when the schedule is read.
+  const prayer = PRAYER_KEYS.includes(prayerParam as PrayerKey) ? (prayerParam as PrayerKey) : 'fajr';
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
   const settings = useStore((s) => s.settings);
@@ -25,7 +27,7 @@ export default function PrayerDetail() {
   const setPrayerFor = useStore((s) => s.setPrayerFor);
 
   const todayKey = dayKey();
-  const [selected, setSelected] = useState<string>(dateParam ?? todayKey);
+  const [selected, setSelected] = useState<string>(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : todayKey);
   const [history, setHistory] = useState<PrayerRecord[]>([]);
   const [tick, setTick] = useState(0);
 

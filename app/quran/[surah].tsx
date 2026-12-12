@@ -8,11 +8,10 @@ import { T } from '../../src/components/Text';
 import { Card, PageHeader } from '../../src/components/layout';
 import { Icon } from '../../src/components/Icon';
 import { Sheet } from '../../src/components/Sheet';
-import { tafsirProvider } from '../../src/content';
+import { tafsirProvider , quranProvider } from '../../src/content';
 import { Button, Stepper } from '../../src/components/controls';
 import { radius, space } from '../../src/theme';
 import { dayKey, latinDigits, num } from '../../src/lib/format';
-import { quranProvider } from '../../src/content';
 import { hizbStarts, juzStarts } from '../../src/lib/quran-index';
 
 const SURAHS = quranProvider.surahs;

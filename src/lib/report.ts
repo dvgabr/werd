@@ -64,13 +64,12 @@ export function buildDayItems(params: {
   times: PrayerSchedule;
   settings: Settings;
 }): DayItem[] {
-  const { date, dateKey, todayKey, now, activities, snapshot, records, prayers, times, settings } = params;
+  const { date, activities, snapshot, records, prayers, settings } = params;
   const items: DayItem[] = [];
 
   // Every day schedules five obligatory prayers. Prayers whose time has not come
   // yet stay "not recorded" (never "missed"), but they still count in the day's
   // denominator so a single fajr never reads as 100%.
-  const due = prayersDue(dateKey, times, now, todayKey);
   const prayed = PRAYER_KEYS.filter((k) => {
     const st = prayers[k]?.status;
     return st === 'ontime' || st === 'late';

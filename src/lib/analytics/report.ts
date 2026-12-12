@@ -1,6 +1,5 @@
 import { fastingStats } from '../fasting';
 import { addDaysKey } from '../habits';
-import { adhkarGroupStats } from './adhkar';
 import { buildAnalytics, categoryMetrics, habitRates, prayerBreakdown, type AnalyticsResult, type AnalyticsRows } from './engine';
 import { compareMetrics, metricSet } from './metrics';
 import { quranReadingStats, memorizationTotals, revisionTotals } from './quran';

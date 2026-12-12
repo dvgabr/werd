@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -15,7 +14,6 @@ import type { PeriodPreset } from '../../src/lib/analytics';
 import { percentLabel, rangeLabel } from '../../src/lib/format';
 
 export default function AdhkarAnalyticsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const [preset, setPreset] = useState<PeriodPreset>('thisMonth');
@@ -26,7 +24,6 @@ export default function AdhkarAnalyticsScreen() {
       <PageHeader
         title={t('analytics.adhkar.title')}
         subtitle={`${t(a.period.labelKey)} · ${rangeLabel(a.period.range.fromKey, a.period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <PeriodBar value={preset} onChange={setPreset} />

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useStore } from '../../src/store';
+import { useGoBack } from '../../src/hooks/useGoBack';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -12,7 +13,6 @@ import { Icon } from '../../src/components/Icon';
 import { Meter } from '../../src/components/Bars';
 import { radius, space } from '../../src/theme';
 import { adhkarByGroup, type DhikrGroup } from '../../src/data/content';
-import { num } from '../../src/lib/format';
 
 const LABELS: Record<string, string> = {
   morning: 'adhkar.morning',
@@ -42,10 +42,10 @@ function DoneMark({ complete }: { complete: boolean }) {
 
 export default function AdhkarReading() {
   const { group } = useLocalSearchParams<{ group: string }>();
-  const router = useRouter();
+  const goBack = useGoBack();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const { t, rtl, lang } = useI18n();
+  const { t, rtl } = useI18n();
   const dhikr = useStore((s) => s.dhikr);
   const setDhikrItem = useStore((s) => s.setDhikrItem);
   const [pulse, setPulse] = useState<string | null>(null);
@@ -78,7 +78,7 @@ export default function AdhkarReading() {
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <View style={[styles.header, { paddingTop: insets.top + space(2) }]}>
         <View style={[styles.headerRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-          <Pressable onPress={() => router.back()} hitSlop={10} style={[styles.backBtn, { borderColor: colors.border }]}>
+          <Pressable onPress={goBack} hitSlop={10} style={[styles.backBtn, { borderColor: colors.border }]}>
             <Icon name="back" size={18} color={colors.text} flip={rtl} />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -149,7 +149,7 @@ export default function AdhkarReading() {
             {`${percent}%`}
           </T>
         </View>
-        <Pressable onPress={() => router.back()} style={[styles.footerBtn, { backgroundColor: colors.primary }]}>
+        <Pressable onPress={goBack} style={[styles.footerBtn, { backgroundColor: colors.primary }]}>
           <T variant="body" weight="semibold" color={colors.onPrimary}>
             {t('adhkar.finish')}
           </T>

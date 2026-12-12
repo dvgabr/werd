@@ -2,21 +2,32 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { dayKey } from '../lib/format';
 import { fastingStats } from '../lib/fasting';
-import { adhkarGroupStats, buildInsights, buildReport, heatmapCells, memorizationTotals, quranReadingStats, revisionTotals, scopePeriod } from '../lib/analytics';
-import type { HeatCategory } from '../lib/analytics';
-import type { Insight, ReportModel, ReportScope } from '../lib/analytics';
+import {
+  adhkarGroupStats,
+  buildAnalytics,
+  buildInsights,
+  buildReport,
+  habitRates,
+  heatmapCells,
+  memorizationTotals,
+  prayerBreakdown,
+  quranReadingStats,
+  resolvePeriod,
+  revisionTotals,
+  scopePeriod,
+} from '../lib/analytics';
+import type {
+  AnalyticsResult,
+  HeatCategory,
+  Insight,
+  PeriodPreset,
+  PeriodRange,
+  ReportModel,
+  ReportScope,
+  ResolvedPeriod,
+} from '../lib/analytics';
 import { addDaysKey, habitStreak } from '../lib/habits';
 import type { DailyRecord } from '../types';
-import {
-  buildAnalytics,
-  habitRates,
-  prayerBreakdown,
-  resolvePeriod,
-  type AnalyticsResult,
-  type PeriodPreset,
-  type PeriodRange,
-  type ResolvedPeriod,
-} from '../lib/analytics';
 import { loadAnalyticsRowsCached, unionRange } from '../lib/analytics/load';
 
 export type AnalyticsState = {
@@ -36,7 +47,12 @@ export function useAnalytics(preset: PeriodPreset, custom?: PeriodRange): Analyt
   const prayersVersion = useStore((s) => s.prayers);
   const settingsVersion = useStore((s) => s.settings);
   const todayKey = dayKey(new Date());
-  const period = useMemo(() => resolvePeriod(preset, todayKey, custom), [preset, todayKey, custom?.fromKey, custom?.toKey]);
+  const customFrom = custom?.fromKey;
+  const customTo = custom?.toKey;
+  const period = useMemo(
+    () => resolvePeriod(preset, todayKey, customFrom && customTo ? { fromKey: customFrom, toKey: customTo } : undefined),
+    [preset, todayKey, customFrom, customTo],
+  );
   const [state, setState] = useState<{ result: AnalyticsResult | null; loading: boolean; error: string | null }>({
     result: null,
     loading: true,
@@ -45,7 +61,6 @@ export function useAnalytics(preset: PeriodPreset, custom?: PeriodRange): Analyt
 
   useEffect(() => {
     let alive = true;
-    setState((prev) => ({ ...prev, loading: true, error: null }));
     (async () => {
       try {
         const rows = await loadAnalyticsRowsCached(unionRange(period.range, period.previous));

@@ -4,9 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from '../src/db/schema';
 import { addDaysKey } from '../src/lib/habits';
-import { heatmapCells, reportCsv, reportHtml } from '../src/lib/analytics';
-import { analyticsVersion, bumpAnalyticsVersion } from '../src/lib/analytics/version';
-import {
+import { heatmapCells, reportCsv, reportHtml ,
   EMPTY_ROWS,
   adhkarGroupStats,
   buildInsights,
@@ -23,6 +21,7 @@ import {
   previousRange,
   resolvePeriod,
 } from '../src/lib/analytics';
+import { analyticsVersion, bumpAnalyticsVersion } from '../src/lib/analytics/version';
 import type { AnalyticsRows } from '../src/lib/analytics';
 import { adhkarByGroup } from '../src/data/content';
 import type { Activity, FastingRecord, PrayerRecord, Routine, RoutineRecord } from '../src/types';

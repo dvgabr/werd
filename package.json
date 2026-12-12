@@ -1,5 +1,5 @@
 {
-  "name": "muslim-app",
+  "name": "werd",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
@@ -7,7 +7,8 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@tanstack/react-query": "^5.108.7",
     "adhan": "^4.4.6",
-    "expo": "~58.1.2",
+    "expo": "~58.1.3",
+    "expo-asset": "~58.0.21",
     "expo-audio": "^58.0.12",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",
@@ -18,11 +19,13 @@
     "expo-localization": "~58.0.5",
     "expo-location": "~58.0.24",
     "expo-notifications": "~58.1.11",
-    "expo-print": "~15.0.0",
-    "expo-router": "~58.0.35",
+    "expo-print": "~58.0.9",
+    "expo-router": "~58.1.0",
     "expo-sharing": "~58.0.24",
-    "expo-sqlite": "~58.0.18",
+    "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-hook-form": "^7.93.0",
@@ -33,6 +36,7 @@
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
     "react-native-web": "^0.21.4",
+    "react-native-worklets": "0.13.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -41,7 +45,7 @@
     "@types/react": "~19.3.0",
     "babel-preset-expo": "^58.0.29",
     "eslint": "^9.39.5",
-    "eslint-config-expo": "^9.2.0",
+    "eslint-config-expo": "~58.0.4",
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
@@ -53,7 +57,12 @@
     "web": "expo start --web",
     "test": "tsx --test tests/*.test.ts",
     "lint": "eslint .",
+    "approve": "npm install-scripts approve --all",
+    "build": "npx expo prebuild --platform android --clean &&  cd android && ./gradlew assembleRelease && cd ..",
     "verify": "tsc --noEmit && npm run lint && npm test"
   },
-  "private": true
+  "private": true,
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
 }

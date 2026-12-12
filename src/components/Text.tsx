@@ -28,7 +28,7 @@ type Props = TextProps & {
 
 export function T({ variant = 'body', weight, color, align = 'start', muted, style, ...rest }: Props) {
   const { colors } = useTheme();
-  const { rtl, lang } = useI18n();
+  const { rtl } = useI18n();
   const uiFont = useSettings((s) => s.fontFamily);
   const quranFont = useSettings((s) => s.quranFont);
   const textAlign: TextStyle['textAlign'] =

@@ -47,7 +47,7 @@ export default function HeatmapScreen() {
 
   return (
     <Screen>
-      <PageHeader title={t('analytics.heatmap.title')} subtitle={t('analytics.heatmap.subtitle')} onBack={() => router.back()} />
+      <PageHeader title={t('analytics.heatmap.title')} subtitle={t('analytics.heatmap.subtitle')} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.filters}>
           {FILTERS.map((key) => (

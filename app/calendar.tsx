@@ -18,8 +18,6 @@ import { hijriLabel, hijriMonthName, monthYearLabel, toHijri, weekdayName } from
 import { occasionLabel, occasionNote, occasionsForDate } from '../src/lib/islamic-calendar';
 import type { Category, DailyRecord, PrayerKey, PrayerRecord } from '../src/types';
 
-const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
-
 export default function CalendarScreen() {
   const router = useRouter();
   const { colors } = useTheme();

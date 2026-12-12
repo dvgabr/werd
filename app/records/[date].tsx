@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -9,7 +9,7 @@ import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Card, PageHeader, Screen } from '../../src/components/layout';
 import { CheckCircle, Stepper } from '../../src/components/controls';
-import { radius, space } from '../../src/theme';
+import { space } from '../../src/theme';
 import { addDays, dayKey, fromKey } from '../../src/lib/format';
 import { Icon } from '../../src/components/Icon';
 import { gregorianLabel, hijriLabel, weekdayName } from '../../src/lib/hijri';
@@ -28,35 +28,45 @@ export default function DayRecordsScreen() {
   const settings = useStore((s) => s.settings);
   const setActivityValueOn = useStore((s) => s.setActivityValueOn);
 
-  const date = typeof params.date === 'string' && params.date ? params.date : dayKey(new Date());
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    const [snapshot, records] = await Promise.all([snapshotForDate(date), recordsForDate(date)]);
-    const recMap: Record<string, DailyRecord> = {};
-    for (const r of records) recMap[r.activityId] = r;
-
-    let base: { id: string; titleAr: string; titleEn: string; target: number }[] = [];
-    if (snapshot.length) {
-      base = snapshot.map((s) => ({ id: s.activityId, titleAr: s.titleAr, titleEn: s.titleEn, target: s.target }));
-    } else {
-      const day = new Date(`${date}T12:00:00`);
-      base = (activities as Activity[])
-        .filter((a) => activityDue(a, day, settings.hijriOffset))
-        .map((a) => ({ id: a.id, titleAr: a.titleAr, titleEn: a.titleEn, target: a.target }));
-    }
-    setRows(base.map((b) => ({ ...b, value: recMap[b.id]?.value ?? 0 })));
-    setLoading(false);
-  }, [date, activities, settings.hijriOffset]);
+  const rawDate = typeof params.date === 'string' ? params.date : '';
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? new Date(`${rawDate}T12:00:00`) : null;
+  const date = parsedDate && !Number.isNaN(parsedDate.getTime()) ? rawDate : dayKey(new Date());
+  // The loaded rows carry their own date: switching days shows the skeleton
+  // immediately instead of yesterday's numbers while the new query runs.
+  const [loaded, setLoaded] = useState<{ date: string; rows: Row[] } | null>(null);
+  const rows = loaded?.date === date ? loaded.rows : [];
+  const loading = loaded?.date !== date;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let alive = true;
+    (async () => {
+      const [snapshot, records] = await Promise.all([snapshotForDate(date), recordsForDate(date)]);
+      const recMap: Record<string, DailyRecord> = {};
+      for (const r of records) recMap[r.activityId] = r;
+
+      let base: { id: string; titleAr: string; titleEn: string; target: number }[] = [];
+      if (snapshot.length) {
+        base = snapshot.map((s) => ({ id: s.activityId, titleAr: s.titleAr, titleEn: s.titleEn, target: s.target }));
+      } else {
+        const day = new Date(`${date}T12:00:00`);
+        base = (activities as Activity[])
+          .filter((a) => activityDue(a, day, settings.hijriOffset))
+          .map((a) => ({ id: a.id, titleAr: a.titleAr, titleEn: a.titleEn, target: a.target }));
+      }
+      if (alive) setLoaded({ date, rows: base.map((b) => ({ ...b, value: recMap[b.id]?.value ?? 0 })) });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [date, activities, settings.hijriOffset]);
 
   const change = async (row: Row, value: number) => {
     const clamped = Math.max(0, value);
-    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, value: clamped } : r)));
+    setLoaded((prev) =>
+      prev && prev.date === date
+        ? { date, rows: prev.rows.map((r) => (r.id === row.id ? { ...r, value: clamped } : r)) }
+        : prev,
+    );
     await setActivityValueOn(row.id, date, clamped);
   };
 

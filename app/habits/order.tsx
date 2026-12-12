@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useGoBack } from '../../src/hooks/useGoBack';
 import * as Haptics from 'expo-haptics';
 import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
@@ -40,20 +41,15 @@ function DragRow({
 }) {
   const { colors } = useTheme();
   const { rtl } = useI18n();
-  const latest = useRef({ index, onGrant, onMove, onRelease });
-  latest.current = { index, onGrant, onMove, onRelease };
 
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => latest.current.onGrant(latest.current.index),
-      onPanResponderMove: (_e, g) => latest.current.onMove(g.dy),
-      onPanResponderRelease: () => latest.current.onRelease(),
-      onPanResponderTerminate: () => latest.current.onRelease(),
-      onPanResponderTerminationRequest: () => false,
-    }),
-  ).current;
+  // Gesture-handler keeps the drag on the native side; callbacks run on JS so
+  // the list state updates exactly like before.
+  const pan = Gesture.Pan()
+    .runOnJS(true)
+    .onBegin(() => onGrant(index))
+    .onUpdate((e) => onMove(e.translationY))
+    .onEnd(() => onRelease())
+    .onFinalize(() => onRelease());
 
   return (
     <View
@@ -71,13 +67,15 @@ function DragRow({
         },
       ]}
     >
-      <View {...pan.panHandlers} style={styles.handle} accessibilityLabel={`drag-${activity.id}`}>
-        <View style={[styles.grip, { backgroundColor: dragging ? colors.primary : colors.borderStrong }]}>
-          <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
-          <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
-          <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
+      <GestureDetector gesture={pan}>
+        <View style={styles.handle} accessibilityLabel={`drag-${activity.id}`}>
+          <View style={[styles.grip, { backgroundColor: dragging ? colors.primary : colors.borderStrong }]}>
+            <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
+            <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
+            <View style={[styles.gripLine, { backgroundColor: dragging ? colors.onPrimary : colors.textFaint }]} />
+          </View>
         </View>
-      </View>
+      </GestureDetector>
       <View style={{ flex: 1 }}>
         <T variant="body" weight="medium" numberOfLines={1}>
           {title}
@@ -91,7 +89,7 @@ function DragRow({
 }
 
 export default function ReorderActivitiesScreen() {
-  const router = useRouter();
+  const goBack = useGoBack();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const activities = useStore((s) => s.activities);
@@ -106,7 +104,6 @@ export default function ReorderActivitiesScreen() {
   const [saving, setSaving] = useState(false);
 
   const orderRef = useRef(order);
-  orderRef.current = order;
   const drag = useRef<{ id: string; baseIndex: number } | null>(null);
 
   const label = (a: Activity) => (lang === 'ar' ? a.titleAr : a.titleEn || a.titleAr);
@@ -158,7 +155,7 @@ export default function ReorderActivitiesScreen() {
     try {
       await reorderActivities(orderRef.current.map((a) => a.id));
       setDirty(false);
-      router.back();
+      goBack();
     } finally {
       setSaving(false);
     }
@@ -166,7 +163,7 @@ export default function ReorderActivitiesScreen() {
 
   return (
     <Screen scroll={false}>
-      <PageHeader title={t('order.title')} subtitle={t('order.subtitle')} onBack={() => router.back()} />
+      <PageHeader title={t('order.title')} subtitle={t('order.subtitle')} onBack={goBack} />
 
       <View style={{ paddingHorizontal: space(4), gap: space(4), flex: 1 }}>
         <View style={[styles.hint, { backgroundColor: colors.primarySoft }]}>

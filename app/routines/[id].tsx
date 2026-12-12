@@ -10,7 +10,7 @@ import { Card, PageHeader, SectionHeader } from '../../src/components/layout';
 import { Button } from '../../src/components/controls';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
-import { radius, space } from '../../src/theme';
+import { space } from '../../src/theme';
 import { dayKey, latinDigits, num, percentLabel } from '../../src/lib/format';
 import { completionPercent } from '../../src/lib/habits';
 import { routineProgress } from '../../src/lib/routines';

@@ -9,12 +9,13 @@ import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { tafsirProvider } from '../../src/content';
-const tafsir = tafsirProvider.all();
 import { latinDigits } from '../../src/lib/format';
+import { addDaysKey } from '../../src/lib/habits';
+const tafsir = tafsirProvider.all();
 
 export default function TafsirScreen() {
   const { colors } = useTheme();
-  const { t, rtl, lang } = useI18n();
+  const { t, rtl } = useI18n();
   const activities = useStore((s) => s.activities);
   const records = useStore((s) => s.records);
   const toggleActivity = useStore((s) => s.toggleActivity);
@@ -23,8 +24,8 @@ export default function TafsirScreen() {
   const tafsirReads = useStore((s) => s.tafsirReads);
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
-  const today = new Date().toISOString().slice(0, 10);
-  const weekFrom = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+  const today = useStore((s) => s.date);
+  const weekFrom = addDaysKey(today, -6);
   const readToday = tafsirReads.filter((r) => r.readAt.slice(0, 10) === today).length;
   const readWeek = tafsirReads.filter((r) => r.readAt.slice(0, 10) >= weekFrom).length;
   const target = settings.tafsirDailyTarget ?? 1;

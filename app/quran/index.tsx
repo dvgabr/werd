@@ -17,8 +17,6 @@ import { quranPeriod, quranProgress } from '../../src/lib/quran-progress';
 import { unitLabel, wirdGoal, wirdValue } from '../../src/lib/quran-wird';
 import { quranProvider } from '../../src/content';
 
-type Ayah = [string, number, number, number];
-type Surah = { n: number; name: string; en: string; type: 'makki' | 'madani'; b: string | null; ayahs: Ayah[] };
 const SURAHS = quranProvider.surahs;
 
 export default function QuranScreen() {

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -18,7 +17,6 @@ const MAIN: PeriodPreset[] = ['today', 'thisWeek', 'thisMonth', 'thisYear'];
 const EXTRA: PeriodPreset[] = ['yesterday', 'lastWeek', 'lastMonth', 'last3Months', 'last6Months'];
 
 export default function HabitAnalyticsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const [preset, setPreset] = useState<PeriodPreset>('thisMonth');
@@ -34,7 +32,6 @@ export default function HabitAnalyticsScreen() {
       <PageHeader
         title={t('analytics.habits.title')}
         subtitle={`${t(period.labelKey)} · ${rangeLabel(period.range.fromKey, period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Segmented options={MAIN.map((p) => ({ key: p, label: t(`analytics.period.${p}`) }))} value={preset} onChange={setPreset} />

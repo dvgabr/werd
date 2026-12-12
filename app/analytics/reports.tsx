@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Card, EmptyState, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
-import { Segmented } from '../../src/components/controls';
+import { Segmented , Button } from '../../src/components/controls';
 import { Meter } from '../../src/components/Bars';
 import { Stat } from '../../src/components/Stat';
 import { Ratio } from '../../src/components/Ratio';
-import { radius, space } from '../../src/theme';
-import { Button } from '../../src/components/controls';
+import { space } from '../../src/theme';
 import { reportCsv, reportHtml } from '../../src/lib/analytics';
 import { exportReportPdf } from '../../src/lib/analytics/pdf';
 import { saveTextFile } from '../../src/lib/download';
@@ -29,7 +27,6 @@ const DAY_STATE_KEY: Record<string, string> = {
 };
 
 export default function ReportsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const [scope, setScope] = useState<ReportScope>('weekly');
@@ -41,7 +38,6 @@ export default function ReportsScreen() {
       <PageHeader
         title={t('analytics.reports.title')}
         subtitle={`${t(period.labelKey)} · ${rangeLabel(period.range.fromKey, period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Segmented options={SCOPES.map((s) => ({ key: s, label: t(`analytics.reports.scope.${s}`) }))} value={scope} onChange={setScope} />

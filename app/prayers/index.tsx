@@ -6,7 +6,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
+import { Card, PageHeader, Screen } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { clock, dayKey, hhmm } from '../../src/lib/format';
 import { scheduleFor , PRAYER_KEYS } from '../../src/lib/prayer';

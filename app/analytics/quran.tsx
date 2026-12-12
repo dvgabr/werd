@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -14,7 +13,6 @@ import type { PeriodPreset } from '../../src/lib/analytics';
 import { rangeLabel } from '../../src/lib/format';
 
 export default function QuranAnalyticsScreen() {
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const [preset, setPreset] = useState<PeriodPreset>('thisMonth');
@@ -25,7 +23,6 @@ export default function QuranAnalyticsScreen() {
       <PageHeader
         title={t('analytics.quran.title')}
         subtitle={`${t(q.period.labelKey)} · ${rangeLabel(q.period.range.fromKey, q.period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <PeriodBar value={preset} onChange={setPreset} />

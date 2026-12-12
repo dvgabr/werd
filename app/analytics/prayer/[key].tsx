@@ -8,12 +8,12 @@ import { Icon } from '../../../src/components/Icon';
 import { Card, EmptyState, PageHeader, Screen, SectionHeader } from '../../../src/components/layout';
 import { Meter } from '../../../src/components/Bars';
 import { Stat } from '../../../src/components/Stat';
-import { Ratio } from '../../../src/components/Ratio';
 import { StackedBar } from '../../../src/components/charts/StackedBar';
 import { PeriodBar } from '../../../src/features/analytics/PeriodBar';
 import { space } from '../../../src/theme';
 import { prayersBetween } from '../../../src/db/repositories';
 import { resolvePeriod, type PeriodPreset } from '../../../src/lib/analytics';
+import { PRAYER_KEYS } from '../../../src/lib/prayer';
 import { dayKey, dayLabel, percentLabel, rangeLabel } from '../../../src/lib/format';
 import { useStore } from '../../../src/store';
 import type { PrayerKey, PrayerRecord } from '../../../src/types';
@@ -34,7 +34,7 @@ const STATUS_KEY: Record<string, string> = {
 export default function PrayerDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ key: string }>();
-  const prayer = (params.key ?? 'fajr') as PrayerKey;
+  const prayer = PRAYER_KEYS.includes(params.key as PrayerKey) ? (params.key as PrayerKey) : 'fajr';
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const recordsVersion = useStore((s) => s.prayers);
@@ -73,7 +73,6 @@ export default function PrayerDetailScreen() {
       <PageHeader
         title={t(`prayer.${prayer}`)}
         subtitle={`${t(period.labelKey)} · ${rangeLabel(period.range.fromKey, period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <PeriodBar value={preset} onChange={setPreset} />

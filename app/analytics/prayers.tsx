@@ -46,7 +46,6 @@ export default function PrayerAnalyticsScreen() {
       <PageHeader
         title={t('analytics.prayer.title')}
         subtitle={`${t(period.labelKey)} · ${rangeLabel(period.range.fromKey, period.range.toKey, lang)}`}
-        onBack={() => router.back()}
       />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Segmented options={MAIN.map((p) => ({ key: p, label: t(`analytics.period.${p}`) }))} value={preset} onChange={setPreset} />

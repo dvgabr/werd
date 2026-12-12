@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
@@ -43,8 +43,15 @@ export default function WorshipScreen() {
   const memorization = useStore((s) => s.memorization);
   const reviews = useStore((s) => s.reviews);
   const router = useRouter();
-  const nowIso = new Date().toISOString();
-  const todayKey = nowIso.slice(0, 10);
+  const todayKey = useStore((s) => s.date);
+  // A timestamp that advances while the screen is open: prayer status and
+  // "today" must not freeze between renders, and the saved day moves at midnight.
+  const [now, setNow] = useState(() => new Date());
+  const nowIso = useMemo(() => now.toISOString(), [now]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const dueToday = reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) <= todayKey).length;
   const overdue = memorization.filter((m) => needsRevision(m, nowIso)).length;
   const activities = useStore((s) => s.activities);
@@ -58,7 +65,6 @@ export default function WorshipScreen() {
   const setActivityValue = useStore((s) => s.setActivityValue);
   const setActivityNotes = useStore((s) => s.setActivityNotes);
 
-  const now = new Date();
   const [noteFor, setNoteFor] = useState<Activity | null>(null);
   const [noteText, setNoteText] = useState('');
 
@@ -66,8 +72,8 @@ export default function WorshipScreen() {
     () =>
       buildDayItems({
         date: now,
-        dateKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
-        todayKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+        dateKey: todayKey,
+        todayKey,
         now,
         activities,
         records,
@@ -75,11 +81,14 @@ export default function WorshipScreen() {
         times: scheduleFor(now, settings),
         settings,
       }),
-    [now, activities, records, prayers, settings],
+    [now, todayKey, activities, records, prayers, settings],
   );
 
   const percent = dayPercent(items);
-  const dueActivities = activities.filter((a) => activityDue(a, now, settings.hijriOffset));
+  const dueActivities = useMemo(
+    () => activities.filter((a) => activityDue(a, now, settings.hijriOffset)),
+    [activities, now, settings.hijriOffset],
+  );
   // Quran, hadith and tafsir are shown once, in the reading card below: repeating
   // them in the activity list would show the same activity twice (Stage 3 §6).
   const READING_CATEGORIES: Category[] = ['quran', 'hadith', 'tafsir'];
@@ -89,17 +98,20 @@ export default function WorshipScreen() {
 
   // The activity's own unit, or its own title when it carries no unit: never a
   // placeholder that hides which wird the row belongs to.
-  const unitLabel = (act: Activity) => {
-    const unit = (lang === 'ar' ? act.unitAr ?? '' : act.unitEn ?? '').trim();
-    if (unit) return unit;
-    return lang === 'ar' ? act.titleAr : act.titleEn;
-  };
+  const unitLabel = useCallback(
+    (act: Activity) => {
+      const unit = (lang === 'ar' ? act.unitAr ?? '' : act.unitEn ?? '').trim();
+      if (unit) return unit;
+      return lang === 'ar' ? act.titleAr : act.titleEn;
+    },
+    [lang],
+  );
 
   const sunnahActivities = useMemo(() => activities.filter((a) => a.category === 'sunnah' && a.enabled && !a.archived), [activities]);
   const sunnahDone = sunnahActivities.filter((a) => (records[a.id]?.value ?? 0) >= (a.tracking === 'boolean' ? 1 : a.target)).length;
   const sunnahTotal = sunnahActivities.length;
   const sunnahPercent = sunnahTotal ? Math.round((sunnahDone / sunnahTotal) * 100) : 0;
-  const fastingToday = fastingKind(new Date(), settings.hijriOffset);
+  const fastingToday = fastingKind(now, settings.hijriOffset);
   const fastingTodayLabel =
     fastingToday === 'none'
       ? t('sunnah.fastingNotRecommended')
@@ -108,7 +120,7 @@ export default function WorshipScreen() {
           : t('sunnah.fastingRecommended'));
 
   const readingRows = useMemo(() => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayKey;
     const target = (cat: Category) => dueActivities.find((a) => a.category === cat) ?? null;
     const progressFor = (cat: Category, count: number) => {
       const act = target(cat);
@@ -174,7 +186,7 @@ export default function WorshipScreen() {
         route: '/tafsir',
       },
     ];
-  }, [dueActivities, records, memorization.length, dueToday, overdue, hadithReads, tafsirReads, t, lang, unitLabel]);
+  }, [dueActivities, records, memorization.length, dueToday, overdue, hadithReads, tafsirReads, t, unitLabel, todayKey]);
 
   const haptic = () => {
     if (process.env.EXPO_OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -390,7 +402,7 @@ export default function WorshipScreen() {
           style={[
             styles.input,
             { borderColor: colors.border, color: colors.text, textAlign: rtl ? 'right' : 'left', backgroundColor: colors.surface },
-            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as {}) : null,
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null,
           ]}
         />
         <Pressable
