@@ -7,8 +7,9 @@ import { T } from './Text';
 
 export function WeekBars({ data }: { data: { label: string; percent: number; active?: boolean }[] }) {
   const { colors } = useTheme();
+  const { rtl } = useI18n();
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       {data.map((d, i) => (
         <View key={`${d.label}-${i}`} style={styles.col}>
           <View style={[styles.track, { backgroundColor: colors.surfaceAlt }]}>
@@ -33,8 +34,19 @@ export function WeekBars({ data }: { data: { label: string; percent: number; act
 
 export function Meter({ percent, color, height = 6 }: { percent: number; color?: string; height?: number }) {
   const { colors } = useTheme();
+  const { rtl } = useI18n();
   return (
-    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden' }}>
+    <View
+      style={{
+        height,
+        borderRadius: height / 2,
+        backgroundColor: colors.surfaceAlt,
+        overflow: 'hidden',
+        // The filled part grows from the reading edge: right in Arabic, left in
+        // English. Without this it filled left-to-right even in Arabic.
+        alignItems: rtl ? 'flex-end' : 'flex-start',
+      }}
+    >
       <View
         style={{
           width: `${Math.max(0, Math.min(100, percent))}%`,
@@ -64,7 +76,7 @@ export function CategoryBar({ label, percent, right }: { label: string; percent:
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row-reverse', alignItems: 'flex-end', justifyContent: 'space-between', gap: space(2) },
+  row: { alignItems: 'flex-end', justifyContent: 'space-between', gap: space(2) },
   col: { flex: 1, alignItems: 'center' },
   track: { width: '100%', height: 96, borderRadius: 8, justifyContent: 'flex-end', overflow: 'hidden' },
   fill: { width: '100%', borderRadius: 8 },

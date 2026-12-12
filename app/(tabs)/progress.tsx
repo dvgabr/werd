@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
@@ -32,6 +32,20 @@ export default function ProgressScreen() {
   const { t, rtl, lang } = useI18n();
   const [period, setPeriod] = useState<Period>('week');
   const [catFilter, setCatFilter] = useState<Category | 'all'>('all');
+  // A horizontal ScrollView starts at its left edge even when the chips are laid
+  // out for Arabic. Tracking the content and viewport widths lets the offset
+  // start on the right (the first chip) without guessing or mirroring the view.
+  const chipsRef = useRef<ScrollViewInstance>(null);
+  const [chips, setChips] = useState({ content: 0, viewport: 0 });
+  useEffect(() => {
+    if (!rtl) {
+      chipsRef.current?.scrollTo({ x: 0, animated: false });
+      return;
+    }
+    if (chips.content > chips.viewport && chips.viewport > 0) {
+      chipsRef.current?.scrollToEnd({ animated: false });
+    }
+  }, [rtl, chips.content, chips.viewport]);
   const stats = useRangeStats(DAYS[period]);
   const trend = useRangeStats(84);
   const detail = useDetailStats(DAYS[period]);
@@ -195,9 +209,22 @@ export default function ProgressScreen() {
         <View>
           <SectionHeader title={t('progress.byCategory')} />
           <ScrollView
+            ref={chipsRef}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: space(2), paddingBottom: space(3) }}
+            onLayout={(e) => {
+              const viewport = e.nativeEvent.layout.width;
+              setChips((s) => (s.viewport === viewport ? s : { ...s, viewport }));
+            }}
+            onContentSizeChange={(content) => {
+              setChips((s) => (s.content === content ? s : { ...s, content }));
+            }}
+            contentContainerStyle={{
+              gap: space(2),
+              paddingBottom: space(3),
+              flexGrow: 1,
+              flexDirection: rtl ? 'row-reverse' : 'row',
+            }}
           >
             {(['all', ...catsAll.map((c) => c.category)] as (Category | 'all')[]).map((key) => {
               const active = catFilter === key;
@@ -363,6 +390,8 @@ const styles = StyleSheet.create({
     paddingVertical: space(2),
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   calBtn: { alignItems: 'center', gap: 6, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
   header: { paddingHorizontal: space(5), paddingBottom: space(4) },

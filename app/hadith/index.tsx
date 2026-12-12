@@ -83,6 +83,9 @@ export default function HadithScreen() {
   const readWeek = hadithReads.filter((r) => r.readAt.slice(0, 10) >= weekFrom).length;
   const readMonth = hadithReads.filter((r) => r.readAt.slice(0, 10) >= monthFrom).length;
   const dailyTarget = settings.hadithDailyTarget ?? 1;
+  // A saved id from the old selection may no longer exist after the content
+  // changed; fall back to starting from the first hadith instead of a dead link.
+  const lastHadith = settings.hadithLastId ? hadithProvider.byId(settings.hadithLastId) : null;
 
   const openNote = (h: HadithItem) => {
     setNoteFor(h);
@@ -208,7 +211,7 @@ export default function HadithScreen() {
 
         <Card>
           <Pressable
-            onPress={() => router.push(settings.hadithLastId ? `/hadith/${settings.hadithLastId}` : `/hadith/${hadith[0]?.id ?? ''}`)}
+            onPress={() => router.push(`/hadith/${lastHadith?.id ?? hadith[0]?.id ?? ''}`)}
             style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(3) }}
           >
             <View style={{ width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }}>
@@ -216,11 +219,11 @@ export default function HadithScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <T variant="body" weight="medium">
-                {settings.hadithLastId ? t('hadith.resume') : t('hadith.startFirst')}
+                {lastHadith ? t('hadith.resume') : t('hadith.startFirst')}
               </T>
-              {settings.hadithLastId ? (
+              {lastHadith ? (
                 <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {hadithProvider.byId(settings.hadithLastId)?.source ?? ''}
+                  {lastHadith.source}
                 </T>
               ) : null}
             </View>

@@ -19,7 +19,7 @@ import type { Activity, DailyRecord } from '../../types';
  */
 export function HabitAnalyticsSection() {
   const { colors } = useTheme();
-  const { t, lang } = useI18n();
+  const { t, lang, rtl } = useI18n();
   const activities = useStore((s) => s.activities);
   const scheduleHistory = useStore((s) => s.scheduleHistory);
   const [rows, setRows] = useState<DailyRecord[] | null>(null);
@@ -70,7 +70,7 @@ export function HabitAnalyticsSection() {
         ) : (
           data.map(({ activity, rate, streak }) => (
             <View key={activity.id} style={{ gap: space(1.5) }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space(2) }}>
+              <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center', gap: space(2) }}>
                 <T variant="small" style={{ flex: 1 }} numberOfLines={1}>
                   {lang === 'ar' ? activity.titleAr : activity.titleEn}
                 </T>

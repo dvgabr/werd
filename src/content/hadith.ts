@@ -6,8 +6,8 @@ export type HadithItem = { id: string; source: string; text: string };
 export type HadithCollection = { id: string; nameAr: string; nameEn: string; count: number };
 
 /**
- * The bundled records carry their reference as one string ("صحيح مسلم 233"), so
- * the collection name and the hadith number are read from it. Nothing is
+ * The bundled records carry their reference as one string ("الأربعون النووية 1"),
+ * so the collection name and the hadith number are read from it. Nothing is
  * invented: if a record had no reference, it simply gets no collection.
  */
 export function splitReference(source: string): { collection: string; number: string } {
@@ -21,9 +21,9 @@ export function collectionIdOf(name: string): string {
 }
 
 /**
- * The bundled hadith set. It is small and flat on purpose: there is no verified
- * collection/book/chapter data in the app yet, so the provider reports no
- * collections rather than inventing structure.
+ * The bundled hadith set: the Forty Hadith of Imam al-Nawawi. The text comes from
+ * the nawawi40.json book in AhmedBaset/hadith-json, and every record is in the
+ * same collection, so the browse screen derives one filter from the references.
  */
 export const hadithProvider: Provider<HadithItem> & {
   collections: HadithCollection[];
@@ -34,15 +34,15 @@ export const hadithProvider: Provider<HadithItem> & {
   readMinutes(hadithId: string): number;
 } = {
   source: {
-    id: 'bundled-hadith',
-    nameAr: 'أحاديث مختارة',
-    nameEn: 'Selected hadith',
-    attribution: 'أحاديث مضمّنة بمصدرها النصي كما وردت في src/data/content.json',
+    id: 'bundled-nawawi40',
+    nameAr: 'الأربعون النووية',
+    nameEn: 'The Forty Hadith of Imam Nawawi',
+    attribution: 'الأربعون النووية للإمام يحيى بن شرف النووي، النص من مشروع hadith-json (github.com/AhmedBaset/hadith-json)',
     version: '1',
   },
   availability: AVAILABLE,
   all: () => raw as HadithItem[],
-  /** Collections derived from the bundled references; books/chapters are not bundled. */
+  /** Collections derived from the bundled references; chapters are not modelled. */
   collections: (() => {
     const map = new Map<string, HadithCollection>();
     for (const item of raw as HadithItem[]) {

@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
@@ -47,6 +48,8 @@ export default function TodayScreen() {
   const [tick, setTick] = useState(() => new Date());
   const [prayerSheet, setPrayerSheet] = useState<PrayerKey | null>(null);
   const [contentSheet, setContentSheet] = useState<null | 'hadith' | 'tafsir'>(null);
+  const [copiedContent, setCopiedContent] = useState<null | 'hadith' | 'tafsir'>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const pageTimer = setInterval(() => setNow(new Date()), 30000);
@@ -54,6 +57,7 @@ export default function TodayScreen() {
     return () => {
       clearInterval(pageTimer);
       clearInterval(clockTimer);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
     };
   }, []);
 
@@ -98,6 +102,53 @@ export default function TodayScreen() {
   const hadith = hadiths[dayIndex % hadiths.length];
   const tafsir = tafsirs[dayIndex % tafsirs.length];
 
+  // The same text is copied and shared, with the source under it. Sharing adds
+  // the app name so a forwarded message says where it came from.
+  const contentMessage = (withApp: boolean) => {
+    if (contentSheet === 'hadith' && hadith) {
+      return [hadith.text, `— ${hadith.source}`, ...(withApp ? [t('app.name')] : [])].join('\n\n');
+    }
+    if (contentSheet === 'tafsir' && tafsir) {
+      return [
+        tafsir.ayah,
+        tafsir.text,
+        `— ${tafsir.surah} · ${num(tafsir.numberInSurah, lang)} · ${tafsir.source}`,
+        ...(withApp ? [t('app.name')] : []),
+      ].join('\n\n');
+    }
+    return '';
+  };
+
+  const copyContent = async () => {
+    const kind = contentSheet;
+    const message = contentMessage(false);
+    if (!kind || !message) return;
+    try {
+      await Clipboard.setStringAsync(message);
+      if (process.env.EXPO_OS !== 'web') Haptics.selectionAsync().catch(() => {});
+      setCopiedContent(kind);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedContent((current) => (current === kind ? null : current)), 1600);
+    } catch {
+      // Clipboard access can be blocked by the browser; leave the sheet as is.
+    }
+  };
+
+  const shareContent = async () => {
+    const kind = contentSheet;
+    const message = contentMessage(true);
+    if (!kind || !message) return;
+    try {
+      await Share.share({
+        title: kind === 'hadith' ? t('today.hadith') : t('today.tafsir'),
+        message,
+      });
+      setCopiedContent(null);
+    } catch {
+      // A dismissed share sheet is not an error.
+    }
+  };
+
   const bump = (fn: () => void) => {
     if (process.env.EXPO_OS !== 'web') Haptics.selectionAsync().catch(() => {});
     fn();
@@ -136,6 +187,7 @@ export default function TodayScreen() {
 
   // Progress comes from the same Hisn sessions the adhkar screens count.
   const morningProgress = hisnChaptersProgress(hisnGroupChapters('morning'), dhikrSessions);
+  const eveningProgress = hisnChaptersProgress(hisnGroupChapters('evening'), dhikrSessions);
   const afterProgress = hisnChaptersProgress(hisnGroupChapters('after'), dhikrSessions);
 
   return (
@@ -304,6 +356,24 @@ export default function TodayScreen() {
               </View>
               <Meter percent={morningProgress.percent} height={5} />
             </Pressable>
+                 <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
+            <Pressable
+              onPress={() => router.push('/adhkar/evening')}
+              style={[styles.adhkarRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}
+            >
+              <View style={[styles.nextActIcon, { backgroundColor: colors.primarySoft }]}>
+                <Icon name="sun" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="body" weight="medium">
+                  {t('adhkar.evening')}
+                </T>
+                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+                  {`${num(eveningProgress.done, lang)} ${t('common.of')} ${num(eveningProgress.total, lang)}`}
+                </T>
+              </View>
+              <Meter percent={eveningProgress.percent} height={5} />
+            </Pressable>
             <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
             <Pressable
               onPress={() => router.push('/adhkar/after')}
@@ -322,6 +392,7 @@ export default function TodayScreen() {
               </View>
               <Meter percent={afterProgress.percent} height={5} />
             </Pressable>
+
           </Card>
         </View>
 
@@ -509,7 +580,60 @@ export default function TodayScreen() {
         scheduled={prayerSheet ? clock(times[prayerSheet], lang) : ''}
       />
 
-      <Sheet open={contentSheet !== null} onClose={() => setContentSheet(null)} title={contentSheet === 'hadith' ? t('today.hadith') : t('today.tafsir')}>
+      <Sheet
+        open={contentSheet !== null}
+        onClose={() => {
+          setContentSheet(null);
+          setCopiedContent(null);
+        }}
+        title={contentSheet === 'hadith' ? t('today.hadith') : t('today.tafsir')}
+        footer={
+          contentSheet ? (
+            <View style={[styles.contentActions, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <Pressable
+                onPress={copyContent}
+                style={[
+                  styles.contentAction,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceAlt,
+                    flexDirection: rtl ? 'row-reverse' : 'row',
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.copy')}
+              >
+                <Icon
+                  name={copiedContent === contentSheet ? 'check' : 'copy'}
+                  size={15}
+                  color={copiedContent === contentSheet ? colors.primary : colors.textMuted}
+                />
+                <T variant="small" weight="medium" color={copiedContent === contentSheet ? colors.primary : colors.text}>
+                  {t('adhkar.copy')}
+                </T>
+              </Pressable>
+              <Pressable
+                onPress={shareContent}
+                style={[
+                  styles.contentAction,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceAlt,
+                    flexDirection: rtl ? 'row-reverse' : 'row',
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.share')}
+              >
+                <Icon name="share" size={15} color={colors.textMuted} />
+                <T variant="small" weight="medium" color={colors.text}>
+                  {t('adhkar.share')}
+                </T>
+              </Pressable>
+            </View>
+          ) : undefined
+        }
+      >
         {contentSheet === 'hadith' && hadith ? (
           <View>
             <T variant="body" style={{ lineHeight: 28 }}>
@@ -557,4 +681,6 @@ const styles = StyleSheet.create({
   dhikrCard: { alignItems: 'center', paddingVertical: space(8), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   shuffleBtn: { position: 'absolute', width: 32, height: 32, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dhikrMeter: { marginTop: space(4) },
+  contentActions: { gap: space(3) },
+  contentAction: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', gap: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
 });

@@ -20,7 +20,12 @@ export function LineChart({ data, height = 132, max = 100 }: { data: LinePoint[]
   const inner = Math.max(1, width - pad * 2);
   const innerH = height - pad * 2;
 
-  const x = (i: number) => pad + (data.length <= 1 ? inner / 2 : (i * inner) / (data.length - 1));
+  const x = (i: number) => {
+    // The axis labels already follow the reading direction, so the points must
+    // follow it too: oldest on the right in Arabic, newest on the right in English.
+    const step = rtl ? data.length - 1 - i : i;
+    return pad + (data.length <= 1 ? inner / 2 : (step * inner) / (data.length - 1));
+  };
   const y = (v: number) => pad + (1 - Math.max(0, Math.min(max, v)) / Math.max(1, max)) * innerH;
 
   const line = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(d.value).toFixed(1)}`).join(' ');

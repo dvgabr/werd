@@ -124,7 +124,7 @@ export function Row({
           <Icon name={icon} size={18} color={colors.primary} />
         </View>
       ) : null}
-      <View style={[styles.rowBody, { alignItems: rtl ? 'flex-start' : 'flex-start' }]}>
+      <View style={[styles.rowBody, { alignItems: rtl ? 'flex-end' : 'flex-start' }]}>
         <T variant="body" weight="medium" color={destructive ? colors.error : colors.text}>
           {label}
         </T>

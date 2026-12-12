@@ -99,8 +99,9 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   const { colors } = useTheme();
+  const { rtl } = useI18n();
   return (
-    <View style={[styles.segmented, { backgroundColor: colors.surfaceAlt }]}>
+    <View style={[styles.segmented, { backgroundColor: colors.surfaceAlt, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       {options.map((o) => {
         const on = o.key === value;
         return (

@@ -90,7 +90,7 @@ import {
   upsertDhikr as upsertDhikrRaw,
   upsertFasting as upsertFastingRaw,
   upsertPrayer as upsertPrayerRaw,} from '../db/repositories';
-import { seedIfEmpty } from '../db/seed';
+import { seedMissingDefaults } from '../db/seed';
 import { addDays, dayKey, hhmm, uid } from '../lib/format';
 import { canResume, completeSession, resumeSession } from '../lib/reading-session';
 import { scheduleFor } from '../lib/prayer';
@@ -360,7 +360,7 @@ export const useStore = create<State>()((set, get) => ({
         tafsirFontSize: clampTafsirFontSize(clean.tafsirFontSize ?? DEFAULT_SETTINGS.tafsirFontSize),
         tafsirAlign: resolveReaderAlign(clean.tafsirAlign ?? DEFAULT_SETTINGS.tafsirAlign),
       };
-      await seedIfEmpty(settings);
+      await seedMissingDefaults(settings);
       const activities = (await listActivities()).filter((a) => !a.archived);
       set({ settings, activities, scheduleHistory: await listAllScheduleHistory() });
       await get().loadHabitCategories();

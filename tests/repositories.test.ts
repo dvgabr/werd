@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from '../src/db/schema';
 import { SQL_HADITH_READS_RANGE, SQL_REVIEWS_RANGE, SQL_SESSIONS_RANGE, SQL_TAFSIR_READS_RANGE } from '../src/db/queries';
+import { defaultActivities, missingDefaults } from '../src/db/default-activities';
+import { DEFAULT_SETTINGS } from '../src/store/defaults';
 
 /**
  * Repository-level tests. They run the app's real migration statements and the
@@ -186,4 +188,26 @@ test('archiving keeps the activity row and its history instead of deleting it', 
   const row = db.prepare('SELECT archived FROM activities WHERE id = ?').get('act1') as { archived: number };
   assert.equal(row.archived, 1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM daily_records WHERE activity_id = ?').get('act1')?.n, 1, 'history survives archiving');
+});
+
+test('an install seeded before witr, duha, the night prayer and dhikr receives them on upgrade', () => {
+  // The five rawatib rows are what migration 7 inserted into older databases.
+  const existing = ['rawatib_fajr', 'rawatib_dhuhr_before', 'rawatib_dhuhr_after', 'rawatib_maghrib_after', 'rawatib_isha_after'].map(
+    (key) => ({ id: `act_${key}`, key }),
+  );
+  const missing = missingDefaults(DEFAULT_SETTINGS, existing).map((a) => a.key);
+  for (const key of ['witr', 'duha', 'qiyam', 'dhikr', 'quran_wird']) {
+    assert.ok(missing.includes(key), `${key} is added to an old install`);
+  }
+  assert.ok(!missing.includes('rawatib_fajr'), 'a row that already exists is never inserted twice');
+});
+
+test('a full install and an archived default both stay untouched', () => {
+  assert.equal(missingDefaults(DEFAULT_SETTINGS, defaultActivities(DEFAULT_SETTINGS)).length, 0);
+  // Archived rows are still rows: an activity the user hid must not come back.
+  const archived = defaultActivities(DEFAULT_SETTINGS).map((a) => ({ ...a, archived: a.key === 'duha' }));
+  assert.equal(missingDefaults(DEFAULT_SETTINGS, archived).length, 0);
+  // A row with the same key but a different id (a renamed legacy row) is still the same activity.
+  const legacy = [{ id: 'legacy_duha', key: 'duha' }];
+  assert.ok(!missingDefaults(DEFAULT_SETTINGS, legacy).some((a) => a.key === 'duha'));
 });

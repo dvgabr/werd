@@ -52,7 +52,7 @@ export default function HadithDetailScreen() {
             {item.text}
           </T>
           <View style={{ marginTop: space(4), gap: space(2) }}>
-            <T variant="tiny" color={colors.textFaint}>{`${t('hadith.collection')}: ${item.source}`}</T>
+            <T variant="tiny" color={colors.textFaint}>{`${t('adhkar.source')}: ${item.source}`}</T>
             <T variant="tiny" color={colors.textFaint}>{`${hadithProvider.source.nameAr} · ${hadithProvider.source.version}`}</T>
           </View>
         </Card>

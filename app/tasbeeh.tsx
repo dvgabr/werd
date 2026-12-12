@@ -162,6 +162,9 @@ export default function Tasbeeh() {
   };
 
   const round = roundState(count, target, settings.tasbeehRounds);
+  // The badge on the stroke shows the current round even when round mode is off,
+  // where the counter itself keeps running past the target.
+  const badgeRound = roundState(count, target, true).round;
   const percent = round.percent;
   const reached = round.roundComplete;
   const todayTotal = week.length ? week[week.length - 1].total : count;
@@ -246,21 +249,19 @@ export default function Tasbeeh() {
             color={reached ? colors.success : colors.primary}
             resetOnComplete
             tip={
-              settings.tasbeehRounds ? (
-                <View
-                  style={[
-                    styles.tipBadge,
-                    {
-                      backgroundColor: reached ? colors.success : colors.primary,
-                      borderColor: colors.bg,
-                    },
-                  ]}
-                >
-                  <T variant="tiny" weight="semibold" color={colors.onPrimary}>
-                    {String(round.round)}
-                  </T>
-                </View>
-              ) : undefined
+              <View
+                style={[
+                  styles.tipBadge,
+                  {
+                    backgroundColor: reached ? colors.success : colors.primary,
+                    borderColor: colors.bg,
+                  },
+                ]}
+              >
+                <T variant="tiny" weight="semibold" color={colors.onPrimary}>
+                  {String(badgeRound)}
+                </T>
+              </View>
             }
           >
             <T variant="display" style={{ fontSize: 76, lineHeight: 96, writingDirection: 'ltr' }} color={colors.primary}>

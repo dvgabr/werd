@@ -14,6 +14,7 @@ const GAP = 4;
 /** Calendar heatmap: one column per week, one row per weekday, darker = more complete. */
 export function Heatmap({ cells }: { cells: HeatCell[] }) {
   const { colors } = useTheme();
+  const { rtl } = useI18n();
 
   const padded: (HeatCell | null)[] = [];
   if (cells.length) {
@@ -35,7 +36,7 @@ export function Heatmap({ cells }: { cells: HeatCell[] }) {
   };
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       {weeks.map((week, wi) => (
         <View key={wi} style={{ gap: GAP }}>
           {week.map((cell, di) => (
@@ -56,10 +57,10 @@ export function Heatmap({ cells }: { cells: HeatCell[] }) {
 
 export function HeatmapLegend() {
   const { colors } = useTheme();
-  const { t } = useI18n();
+  const { t, rtl } = useI18n();
   const steps = [0, 20, 50, 80, 100];
   return (
-    <View style={[styles.legend, { flexDirection: 'row-reverse' }]}>
+    <View style={[styles.legend, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       <T variant="tiny" color={colors.textFaint}>
         {t('heatmap.less')}
       </T>
@@ -82,7 +83,7 @@ export function HeatmapLegend() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row-reverse', gap: GAP, justifyContent: 'flex-start' },
+  wrap: { gap: GAP, justifyContent: 'flex-start' },
   cell: { width: CELL, height: CELL, borderRadius: 3 },
   legend: { alignItems: 'center', gap: 6, marginTop: space(3) },
 });
