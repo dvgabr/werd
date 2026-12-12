@@ -12,20 +12,4 @@ module.exports = [
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
-  {
-    // Node tooling (data generators) runs outside the app bundle.
-    files: ['scripts/**/*.cjs'],
-    languageOptions: {
-      globals: {
-        __dirname: 'readonly',
-        Buffer: 'readonly',
-        console: 'readonly',
-        fetch: 'readonly',
-        module: 'readonly',
-        process: 'readonly',
-        require: 'readonly',
-      },
-    },
-    rules: { 'no-console': 'off' },
-  },
 ];

@@ -9,6 +9,7 @@ import { radius, space } from '../../src/theme';
 import { dhikrBetween } from '../../src/db/repositories';
 import { addDays, dayKey, latinDigits, num } from '../../src/lib/format';
 import { adhkar } from '../../src/data/content';
+import { hisnByDhikrId } from '../../src/data/hisn';
 import type { DhikrSession } from '../../src/types';
 
 /**
@@ -44,6 +45,8 @@ export default function AdhkarLogScreen() {
   }, [rows]);
 
   const titleOf = (id: string) => {
+    const hisn = hisnByDhikrId(id);
+    if (hisn) return `${hisn.chapter.title} · ${hisn.index + 1}`;
     const found = adhkar.find((a) => a.id === id);
     if (!found) return id;
     return found.title;

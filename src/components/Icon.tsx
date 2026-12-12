@@ -29,6 +29,9 @@ export type IconName =
   | 'calendar'
   | 'list'
   | 'star'
+  | 'shuffle'
+  | 'search'
+  | 'copy'
   | 'arrowUp';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
@@ -137,6 +140,13 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
             <Path d="M5 13.4v6.2h14v-6.2" {...common} />
           </>
         );
+      case 'copy':
+        return (
+          <>
+            <Rect x={8.4} y={8.4} width={11.6} height={11.6} rx={2.2} {...common} />
+            <Path d="M15.6 5.8V5a1.8 1.8 0 0 0-1.8-1.8H5.8A1.8 1.8 0 0 0 4 5v8a1.8 1.8 0 0 0 1.8 1.8h.8" {...common} />
+          </>
+        );
       case 'trash':
         return (
           <>
@@ -195,6 +205,22 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
         );
       case 'star':
         return <Path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z" {...common} />;
+      case 'search':
+        return (
+          <>
+            <Circle cx={10.8} cy={10.8} r={6.4} {...common} />
+            <Path d="m15.6 15.6 4.2 4.2" {...common} />
+          </>
+        );
+      case 'shuffle':
+        return (
+          <>
+            <Path d="M3.4 6.4h3.2c1.5 0 2.9.8 3.7 2l5.4 7.4c.8 1.2 2.2 2 3.7 2h2.2" {...common} />
+            <Path d="M3.4 18.2h3.2c1.5 0 2.9-.8 3.7-2l1.4-1.9" {...common} />
+            <Path d="M13.6 9.6l2.1-3.2c.8-1.2 2.2-2 3.7-2h2.2" {...common} />
+            <Path d="m18.5 2.9 3 2.5-3 2.5M18.5 14.7l3 2.5-3 2.5" {...common} />
+          </>
+        );
       case 'arrowUp':
         return <Path d="M12 19.4V4.6M6 10.6 12 4.6l6 6" {...common} />;
       default:

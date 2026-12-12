@@ -14,9 +14,7 @@ import {
 } from '../src/lib/report';
 import { fastingKind, isVoluntaryFastingDay } from '../src/lib/fasting';
 import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor, type PrayerConfig } from '../src/lib/prayer';
-import { addDays, dayKey, diffDays, latinDigits, percentLabel, pct } from '../src/lib/format';
-import { pageLayout, SURAHS } from '../src/lib/mushaf';
-import rawPages from '../src/data/quran-pages.json';
+import { addDays, countdownClock, dayKey, diffDays, latinDigits, percentLabel, pct } from '../src/lib/format';
 import { MIGRATIONS } from '../src/db/schema';
 import { canResume, completeSession, pageSpan, resumeSession } from '../src/lib/reading-session';
 import { hadithProvider, quranProvider, tafsirProvider } from '../src/content';
@@ -367,33 +365,6 @@ test('raising an activity target does not rewrite a past day that was already co
   assert.equal(itemBefore?.done, 5);
 });
 
-test('every mushaf page renders exactly the words of the layout data, none dropped', () => {
-  const pages = rawPages.pages as { n: number; lines: Record<string, { k: string; f: number; n: number }[]> }[];
-  const surahs = SURAHS;
-  const ayahWords = (key: string) => {
-    const [s, a] = key.split(':').map(Number);
-    const surah = surahs.find((x) => x.n === s);
-    return (surah?.ayahs[a - 1]?.[0] ?? '').split(/\s+/).filter(Boolean);
-  };
-  let checked = 0;
-  for (const page of pages) {
-    const expected: string[] = [];
-    for (const lineKey of Object.keys(page.lines)) {
-      for (const seg of page.lines[lineKey]) {
-        const start = Math.max(0, seg.f - 1);
-        expected.push(...ayahWords(seg.k).slice(start, start + seg.n));
-      }
-    }
-    const rendered = pageLayout(page.n)
-      .filter((l) => l.kind === 'text')
-      .flatMap((l) => (l as { words: { text: string }[] }).words.map((w) => w.text));
-    assert.equal(rendered.length, expected.length, `page ${page.n} word count`);
-    assert.deepEqual(rendered, expected, `page ${page.n} words`);
-    checked += 1;
-  }
-  assert.equal(checked, 604);
-});
-
 /* ------------------------------ Stage 3 additions ---------------------------- */
 
 test('a reading session resumes only for the same content within the gap window', () => {
@@ -661,4 +632,15 @@ test('tafsir analytics counts distinct explained ayat and completion of what is 
   assert.equal(a.month, 3);
   assert.equal(a.minutesTotal, 3);
   assert.equal(a.completion, Math.round((2 / tafsirProvider.all().length) * 100));
+});
+
+test('the next-prayer countdown keeps minutes and seconds together', () => {
+  assert.equal(countdownClock(0), '0:00');
+  assert.equal(countdownClock(1_000), '0:01');
+  assert.equal(countdownClock(65_000), '1:05');
+  assert.equal(countdownClock(23 * 60_000 + 45_000), '23:45');
+  assert.equal(countdownClock(60 * 60_000), '1:00:00');
+  assert.equal(countdownClock(75 * 60_000 + 9_000), '1:15:09');
+  assert.equal(countdownClock(-5_000), '0:00', 'a passed prayer never shows negative time');
+  assert.equal(countdownClock(999), '0:00', 'partial seconds round down, so 1:00 appears only when reached');
 });

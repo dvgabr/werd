@@ -1,0 +1,199 @@
+import rawQuran from '../data/quran.json';
+import type { KhatmaPlan } from '../types';
+import { addDays, dayKey, fromKey } from './format';
+
+/** The printed mushaf has 604 pages; every khatma is generated over all of them. */
+export const KHATMA_PAGES = 604;
+
+export type KhatmaDay = {
+  /** 1-based day number inside the plan. */
+  day: number;
+  /** ISO day the portion belongs to. */
+  date: string;
+  fromPage: number;
+  toPage: number;
+  pages: number;
+  /** Set when the day follows one of the Quran's 30 juz. */
+  juz?: number;
+};
+
+export type KhatmaState = 'upcoming' | 'active' | 'ended';
+
+export type KhatmaStats = {
+  schedule: KhatmaDay[];
+  today: KhatmaDay | null;
+  todayDone: boolean;
+  pagesDone: number;
+  daysDone: number;
+  percent: number;
+  state: KhatmaState;
+  complete: boolean;
+  lastDate: string;
+};
+
+export type KhatmaRecord = {
+  surah: number;
+  ayahStart: number;
+  ayahEnd: number;
+  pages: number;
+};
+
+type RawSurah = { n: number; ayahs: [string, number, number, number][] };
+const SURAHS = (rawQuran as unknown as { surahs: RawSurah[] }).surahs;
+
+/** The Quran has 30 juz; a 30-day khatma follows them instead of equal pages. */
+export const KHATMA_JUZ = 30;
+
+export type KhatmaJuzRange = { juz: number; fromPage: number; toPage: number };
+
+let juzRangesCache: KhatmaJuzRange[] | null = null;
+
+/**
+ * The page range of each juz, read from the bundled ayah data (the `juz` field
+ * of every ayah). A page can hold the end of one juz and the start of the next,
+ * so a juz owns the pages up to the one before the next juz begins; the last juz
+ * runs to the end of the book. Together the ranges cover all 604 pages once.
+ */
+export function khatmaJuzRanges(): KhatmaJuzRange[] {
+  if (!juzRangesCache) {
+    const starts = new Map<number, number>();
+    for (const surah of SURAHS) {
+      for (const ayah of surah.ayahs) {
+        const page = ayah[1];
+        const juz = ayah[2];
+        if (juz < 1 || juz > KHATMA_JUZ) continue;
+        const known = starts.get(juz);
+        if (known === undefined || page < known) starts.set(juz, page);
+      }
+    }
+    const out: KhatmaJuzRange[] = [];
+    for (let juz = 1; juz <= KHATMA_JUZ; juz += 1) {
+      const fromPage = starts.get(juz);
+      if (fromPage === undefined) continue;
+      const next = starts.get(juz + 1);
+      out.push({ juz, fromPage, toPage: next ? next - 1 : KHATMA_PAGES });
+    }
+    juzRangesCache = out;
+  }
+  return juzRangesCache;
+}
+
+/** A plan longer than the book itself would leave days with no pages. */
+export function normaliseKhatmaDays(days: number): number {
+  if (!Number.isFinite(days)) return 1;
+  return Math.max(1, Math.min(KHATMA_PAGES, Math.floor(days)));
+}
+
+/**
+ * Build the daily portions.
+ *
+ * A 30-day khatma is not a page average: it follows the Quran's own 30 juz, so
+ * each day is one part (its page count varies slightly). Every other duration
+ * is split into equal consecutive page chunks, with the remainder spread over
+ * the first days so the totals always add up to 604.
+ */
+export function khatmaSchedule(plan: Pick<KhatmaPlan, 'startDate' | 'days'>): KhatmaDay[] {
+  const days = normaliseKhatmaDays(plan.days);
+  const start = fromKey(plan.startDate);
+  const juz = days === KHATMA_JUZ ? khatmaJuzRanges() : [];
+  const useJuz = juz.length === KHATMA_JUZ && juz.every((r) => r.toPage >= r.fromPage);
+
+  const out: KhatmaDay[] = [];
+  if (useJuz) {
+    for (let i = 0; i < juz.length; i += 1) {
+      const range = juz[i];
+      out.push({
+        day: i + 1,
+        date: dayKey(addDays(start, i)),
+        fromPage: range.fromPage,
+        toPage: range.toPage,
+        pages: range.toPage - range.fromPage + 1,
+        juz: range.juz,
+      });
+    }
+    return out;
+  }
+
+  const base = Math.floor(KHATMA_PAGES / days);
+  const remainder = KHATMA_PAGES % days;
+  let fromPage = 1;
+  for (let i = 0; i < days; i += 1) {
+    const pages = base + (i < remainder ? 1 : 0);
+    const toPage = fromPage + pages - 1;
+    out.push({
+      day: i + 1,
+      date: dayKey(addDays(start, i)),
+      fromPage,
+      toPage,
+      pages,
+    });
+    fromPage = toPage + 1;
+  }
+  return out;
+}
+
+/** How many pages a duration gives per day, for the generator preview. */
+export function khatmaPagesPerDay(days: number): { min: number; max: number } {
+  const total = normaliseKhatmaDays(days);
+  if (total === KHATMA_JUZ) {
+    const ranges = khatmaJuzRanges();
+    if (ranges.length === KHATMA_JUZ) {
+      const pages = ranges.map((r) => r.toPage - r.fromPage + 1);
+      return { min: Math.min(...pages), max: Math.max(...pages) };
+    }
+  }
+  return { min: Math.floor(KHATMA_PAGES / total), max: Math.ceil(KHATMA_PAGES / total) };
+}
+
+export function khatmaStats(plan: KhatmaPlan, today = dayKey()): KhatmaStats {
+  const schedule = khatmaSchedule(plan);
+  const valid = new Set(schedule.map((d) => d.day));
+  const done = new Set(plan.completed.filter((d) => valid.has(d)));
+  const pagesDone = schedule.reduce((sum, d) => (done.has(d.day) ? sum + d.pages : sum), 0);
+  const todayDay = schedule.find((d) => d.date === today) ?? null;
+  const lastDate = schedule[schedule.length - 1]?.date ?? plan.startDate;
+  const state: KhatmaState = today < plan.startDate ? 'upcoming' : today > lastDate ? 'ended' : 'active';
+  return {
+    schedule,
+    today: todayDay,
+    todayDone: todayDay ? done.has(todayDay.day) : false,
+    pagesDone,
+    daysDone: done.size,
+    percent: Math.round((pagesDone / KHATMA_PAGES) * 100),
+    state,
+    complete: pagesDone >= KHATMA_PAGES,
+    lastDate,
+  };
+}
+
+/**
+ * The surah ranges that make up a page portion. A record can only name one surah,
+ * so a portion that crosses a surah boundary becomes one record per surah.
+ * Each page is counted once, which keeps the reading total equal to the portion.
+ */
+export function khatmaPortionRecords(day: Pick<KhatmaDay, 'fromPage' | 'toPage'>): KhatmaRecord[] {
+  const seenPages = new Set<number>();
+  const out: KhatmaRecord[] = [];
+  for (const surah of SURAHS) {
+    let first = 0;
+    let last = 0;
+    let pages = 0;
+    for (let i = 0; i < surah.ayahs.length; i += 1) {
+      const page = surah.ayahs[i][1];
+      if (page < day.fromPage || page > day.toPage) continue;
+      if (!first) first = i + 1;
+      last = i + 1;
+      if (!seenPages.has(page)) {
+        seenPages.add(page);
+        pages += 1;
+      }
+    }
+    if (first && pages > 0) out.push({ surah: surah.n, ayahStart: first, ayahEnd: last, pages });
+  }
+  return out;
+}
+
+/** How many ayat sit inside a page portion, counted once across surahs. */
+export function khatmaPortionVerses(day: Pick<KhatmaDay, 'fromPage' | 'toPage'>): number {
+  return khatmaPortionRecords(day).reduce((sum, r) => sum + (r.ayahEnd - r.ayahStart + 1), 0);
+}

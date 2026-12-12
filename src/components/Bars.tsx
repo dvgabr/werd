@@ -22,7 +22,7 @@ export function WeekBars({ data }: { data: { label: string; percent: number; act
               ]}
             />
           </View>
-          <T variant="tiny" color={d.active ? colors.text : colors.textFaint} style={{ marginTop: space(1.5) }}>
+          <T variant="tiny" color={d.active ? colors.text : colors.textFaint} style={{ marginTop: space(1.5), fontSize:9 }}>
             {d.label}
           </T>
         </View>

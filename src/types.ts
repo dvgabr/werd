@@ -167,12 +167,8 @@ export interface Settings {
   quietStart: string;
   quietEnd: string;
   quranGoal: number;
-  /** Last mushaf page the reader was on (1..604). */
-  quranPage: number;
-  /** Whole-page zoom on the mushaf screen: 1, 1.3, 1.6 or 2. */
-  quranZoom: number;
-  /** Colour the mushaf text by tajweed rule. */
-  quranTajweed: boolean;
+  /** Generated personal khatma shown on the Quran screen. */
+  khatma: KhatmaPlan | null;
   /** Reading-screen text size in points. */
   quranFontSize: number;
   /** Multiplier applied to the ayah font size in the reader (Stage 3 §1.3). */
@@ -180,7 +176,7 @@ export interface Settings {
   /** Reader palette: paper (app theme), sepia, or night. */
   quranReadingTheme: 'paper' | 'sepia' | 'night';
   lastTasbeehId: string;
-  quranUnit: 'pages' | 'verses' | 'minutes';
+  quranUnit: 'pages' | 'verses';
   /** UI typeface chosen in Settings → Fonts. */
   fontFamily: 'plex' | 'cairo' | 'amiri' | 'aref';
   /** Typeface used for Quran text, kept separate so diacritics stay intact. */
@@ -265,6 +261,18 @@ export interface QuranRecord {
   minutes: number;
   kind: 'reading' | 'memorization' | 'revision';
   notes: string | null;
+}
+
+/** A personal plan to finish the Quran in a fixed number of days. */
+export interface KhatmaPlan {
+  id: string;
+  /** ISO day the first portion belongs to. */
+  startDate: string;
+  /** Number of days the 604 pages are split across. */
+  days: number;
+  createdAt: string;
+  /** 1-based day numbers already completed. */
+  completed: number[];
 }
 
 export interface Memorization {

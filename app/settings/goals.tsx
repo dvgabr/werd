@@ -28,8 +28,8 @@ export default function GoalsSettings() {
               <Stepper
                 value={settings.quranGoal}
                 min={1}
-                max={settings.quranUnit === 'verses' ? 300 : settings.quranUnit === 'minutes' ? 240 : 60}
-                step={settings.quranUnit === 'minutes' ? 5 : 1}
+                max={settings.quranUnit === 'verses' ? 300 : 60}
+                step={1}
                 onChange={(v) => updateSettings({ quranGoal: v })}
               />
             </View>
@@ -38,7 +38,6 @@ export default function GoalsSettings() {
                 options={[
                   { key: 'pages', label: t('unit.pages') },
                   { key: 'verses', label: t('unit.verses') },
-                  { key: 'minutes', label: t('unit.minutes') },
                 ]}
                 value={settings.quranUnit}
                 onChange={(v) => updateSettings({ quranUnit: v })}

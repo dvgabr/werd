@@ -15,13 +15,15 @@ import { Stepper } from '../../src/components/controls';
 import { PrayerRow, statusColor } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
 import { radius, space } from '../../src/theme';
-import { clock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
+import { clock, countdownClock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
 import { gregorianLabel, hijriLabel, weekdayName } from '../../src/lib/hijri';
 import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../src/lib/prayer';
 import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPercent, prayersDue } from '../../src/lib/report';
 import { fastingKind, FASTING_LABELS } from '../../src/lib/fasting';
 import { useRangeStats } from '../../src/hooks/useRangeStats';
-import { hadiths, tafsirs, adhkarByGroup, adhkar } from '../../src/data/content';
+import { hadiths, tafsirs } from '../../src/data/content';
+import { hisnChaptersProgress, hisnGroupChapters } from '../../src/data/hisn';
+import { tasbeehPhrases } from '../../src/lib/tasbeeh';
 import type { PrayerKey } from '../../src/types';
 
 export default function TodayScreen() {
@@ -33,24 +35,34 @@ export default function TodayScreen() {
   const activities = useStore((s) => s.activities);
   const records = useStore((s) => s.records);
   const prayers = useStore((s) => s.prayers);
+  const dhikrSessions = useStore((s) => s.dhikr);
+  const customDhikr = useStore((s) => s.customDhikr);
   const setActivityValue = useStore((s) => s.setActivityValue);
   const toggleActivity = useStore((s) => s.toggleActivity);
+  const setTasbeehCount = useStore((s) => s.setTasbeehCount);
+  const updateSettings = useStore((s) => s.updateSettings);
 
   const [now, setNow] = useState(new Date());
+  // The page only needs to refresh twice a minute; the countdown ticks by the second.
+  const [tick, setTick] = useState(() => new Date());
   const [prayerSheet, setPrayerSheet] = useState<PrayerKey | null>(null);
   const [contentSheet, setContentSheet] = useState<null | 'hadith' | 'tafsir'>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(timer);
+    const pageTimer = setInterval(() => setNow(new Date()), 30000);
+    const clockTimer = setInterval(() => setTick(new Date()), 1000);
+    return () => {
+      clearInterval(pageTimer);
+      clearInterval(clockTimer);
+    };
   }, []);
 
   const stats = useRangeStats(30);
   const todayKey = dayKey(now);
   const times = useMemo(() => scheduleFor(now, settings), [now, settings]);
-  const next = useMemo(() => nextPrayer(settings, now), [settings, now]);
-  const current = useMemo(() => currentPrayer(settings, now), [settings, now]);
-  const currentEnd = useMemo(() => currentPrayerEnd(settings, now), [settings, now]);
+  const next = useMemo(() => nextPrayer(settings, tick), [settings, tick]);
+  const current = useMemo(() => currentPrayer(settings, tick), [settings, tick]);
+  const currentEnd = useMemo(() => currentPrayerEnd(settings, tick), [settings, tick]);
   const todayHijri = useMemo(() => hijriLabel(now, lang, settings.hijriOffset), [now, lang, settings.hijriOffset]);
 
   const items = useMemo(
@@ -74,7 +86,8 @@ export default function TodayScreen() {
   const counts = completedCount(items);
   const due = prayersDue(todayKey, times, now, todayKey);
   const nextActivity = items.find((i) => i.kind === 'activity' && i.percent < 100 && i.target > 0);
-  const remainingMin = Math.max(0, Math.round((next.at.getTime() - now.getTime()) / 60000));
+  // Minutes and seconds together, with hours only when they exist.
+  const remainingClock = countdownClock(next.at.getTime() - tick.getTime());
 
   const quran = activities.find((a) => a.key === 'quran_wird');
   const dhikr = activities.find((a) => a.key === 'dhikr');
@@ -90,14 +103,40 @@ export default function TodayScreen() {
     fn();
   };
 
-  const morning = adhkarByGroup('morning');
-  const after = adhkarByGroup('after');
-  const adhkarActivity = (key: string) => activities.find((a) => a.key === key);
-  const adhkarDone = (key: string) => {
-    const a = adhkarActivity(key);
-    if (!a) return { done: 0, total: 0 };
-    return { done: records[a.id]?.value ?? 0, total: a.target };
+  // The card reads the same phrase list the tasbeeh screen offers, starting on
+  // the phrase that screen last used.
+  const phrases = useMemo(() => tasbeehPhrases(customDhikr), [customDhikr]);
+  const dhikrItem = phrases.find((p) => p.id === settings.lastTasbeehId) ?? phrases[0];
+  const dhikrSession = dhikrItem ? dhikrSessions[`tasbeeh_${dhikrItem.id}`] : undefined;
+  const dhikrCount = dhikrSession?.count ?? 0;
+  const dhikrTarget = dhikrSession?.target ?? dhikrItem?.target ?? 33;
+
+  const shuffleDhikr = () => {
+    if (phrases.length < 2) return;
+    const others = phrases.filter((p) => p.id !== dhikrItem?.id);
+    const nextPhrase = others[Math.floor(Math.random() * others.length)];
+    if (!nextPhrase) return;
+    // The remembered phrase is shared with the tasbeeh screen.
+    bump(() => updateSettings({ lastTasbeehId: nextPhrase.id }).catch(() => {}));
   };
+
+  const countDhikr = () => {
+    if (!dhikrItem) return;
+    bump(() => {
+      setTasbeehCount(dhikrItem.id, dhikrCount + 1, dhikrTarget).catch(() => {});
+    });
+  };
+
+  const resetDhikr = () => {
+    if (!dhikrItem) return;
+    bump(() => {
+      setTasbeehCount(dhikrItem.id, 0, dhikrTarget).catch(() => {});
+    });
+  };
+
+  // Progress comes from the same Hisn sessions the adhkar screens count.
+  const morningProgress = hisnChaptersProgress(hisnGroupChapters('morning'), dhikrSessions);
+  const afterProgress = hisnChaptersProgress(hisnGroupChapters('after'), dhikrSessions);
 
   return (
     <Screen>
@@ -138,10 +177,16 @@ export default function TodayScreen() {
               </View>
               <View style={[styles.countdownRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                 <Icon name="clock" size={15} color={colors.textMuted} />
-                <T variant="body" weight="medium" color={colors.textMuted} style={{ fontVariant: ['tabular-nums'] }}>
-                  {remainingMin > 60
-                    ? `${t('today.remaining')} ${Math.floor(remainingMin / 60)} س ${remainingMin % 60} د`
-                    : `${t('today.remaining')} ${remainingMin} د`}
+                <T variant="body" weight="medium" color={colors.textMuted}>
+                  {t('today.remaining')}
+                </T>
+                <T
+                  variant="body"
+                  weight="semibold"
+                  color={colors.textMuted}
+                  style={{ fontVariant: ['tabular-nums'], writingDirection: 'ltr' }}
+                >
+                  {remainingClock}
                 </T>
               </View>
             </View>
@@ -254,10 +299,10 @@ export default function TodayScreen() {
                   {t('adhkar.morning')}
                 </T>
                 <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {`${num(adhkarDone('adhkar_morning').done, lang)} ${t('common.of')} ${num(morning.length, lang)}`}
+                  {`${num(morningProgress.done, lang)} ${t('common.of')} ${num(morningProgress.total, lang)}`}
                 </T>
               </View>
-              <Meter percent={(adhkarDone('adhkar_morning').done / Math.max(1, morning.length)) * 100} height={5} />
+              <Meter percent={morningProgress.percent} height={5} />
             </Pressable>
             <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
             <Pressable
@@ -272,10 +317,10 @@ export default function TodayScreen() {
                   {t('adhkar.after')}
                 </T>
                 <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {`${num(adhkarDone('adhkar_after').done, lang)} ${t('common.of')} ${num(after.length, lang)}`}
+                  {`${num(afterProgress.done, lang)} ${t('common.of')} ${num(afterProgress.total, lang)}`}
                 </T>
               </View>
-              <Meter percent={(adhkarDone('adhkar_after').done / Math.max(1, after.length)) * 100} height={5} />
+              <Meter percent={afterProgress.percent} height={5} />
             </Pressable>
           </Card>
         </View>
@@ -383,26 +428,40 @@ export default function TodayScreen() {
           </Card>
         </View>
 
-        {dhikr ? (
+        {dhikr && dhikrItem ? (
           <View>
             <SectionHeader title={t('today.dhikr')} />
-            <Pressable
-              onPress={() => bump(() => setActivityValue(dhikr.id, (records[dhikr.id]?.value ?? 0) + 1))}
-              onLongPress={() => bump(() => setActivityValue(dhikr.id, 0))}
-              style={[styles.dhikrCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('today.dhikr')}
-            >
-              <T variant="display" color={colors.text} style={{ fontSize: 24, textAlign: 'center' }}>
-                {(adhkar.find((d) => d.id === 'm17') ?? adhkar[0]).title}
-              </T>
-              <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr' }}>
-                {`${num(records[dhikr.id]?.value ?? 0, lang)} / ${num(dhikr.target, lang)}`}
-              </T>
-              <View style={[styles.dhikrMeter, { width: '70%' }]}>
-                <Meter percent={((records[dhikr.id]?.value ?? 0) / dhikr.target) * 100} />
-              </View>
-            </Pressable>
+            <View>
+              <Pressable
+                onPress={countDhikr}
+                onLongPress={resetDhikr}
+                style={[styles.dhikrCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('today.dhikr')}
+              >
+                <T variant="display" color={colors.text} style={{ fontSize: 24, textAlign: 'center' }}>
+                  {dhikrItem.title}
+                </T>
+                <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr' }}>
+                  {`${num(dhikrCount, lang)} / ${num(dhikrTarget, lang)}`}
+                </T>
+                <View style={[styles.dhikrMeter, { width: '70%' }]}>
+                  <Meter percent={(dhikrCount / Math.max(1, dhikrTarget)) * 100} />
+                </View>
+              </Pressable>
+              <Pressable
+                onPress={shuffleDhikr}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('today.anotherDhikr')}
+                style={[
+                  styles.shuffleBtn,
+                  { top: space(3), [rtl ? 'left' : 'right']: space(3), borderColor: colors.border, backgroundColor: colors.surface },
+                ]}
+              >
+                <Icon name="shuffle" size={15} color={colors.primary} />
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
@@ -496,5 +555,6 @@ const styles = StyleSheet.create({
   adhkarRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   wirdRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   dhikrCard: { alignItems: 'center', paddingVertical: space(8), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  shuffleBtn: { position: 'absolute', width: 32, height: 32, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dhikrMeter: { marginTop: space(4) },
 });

@@ -14,12 +14,15 @@ import type { HabitCategory, Routine, RoutineRecord, RoutineStep, ScheduleHistor
   Memorization,
   PrayerStatus,
   QuranRecord,
+  KhatmaPlan,
   Reminder,
   CustomDhikr,
   Settings,
   Bookmark,
   UndoAction,
 } from '../types';
+import type { KhatmaDay } from '../lib/khatma';
+import { khatmaPortionRecords, normaliseKhatmaDays } from '../lib/khatma';
 import type { UserOccasion } from '../db/repositories';
 import { DEFAULT_SETTINGS } from './defaults';
 import { getDb, resetDatabase } from '../db';
@@ -92,7 +95,7 @@ import { addDays, dayKey, hhmm, uid } from '../lib/format';
 import { canResume, completeSession, resumeSession } from '../lib/reading-session';
 import { scheduleFor } from '../lib/prayer';
 import { activityDue } from '../lib/report';
-import { QURAN_UNIT_LABEL, wirdGoal, wirdValue } from '../lib/quran-wird';
+import { QURAN_UNIT_LABEL, normaliseQuranUnit, wirdGoal, wirdValue } from '../lib/quran-wird';
 import { adhkar } from '../data/content';
 import { rescheduleAll } from '../lib/notifications';
 import { writeFailureKind } from '../lib/write-errors';
@@ -157,6 +160,9 @@ type State = {
   setDhikrItem: (dhikrId: string, count: number, target: number) => Promise<void>;
   setFasting: (completed: boolean, type?: string) => Promise<void>;
   addQuran: (rec: Omit<QuranRecord, 'id'>) => Promise<void>;
+  createKhatma: (days: number, startDate?: string) => Promise<void>;
+  completeKhatmaDay: (day: KhatmaDay) => Promise<void>;
+  clearKhatma: () => Promise<void>;
   startSession: (contentType: ReadingSession['contentType'], contentRef: string, startRef: string) => Promise<void>;
   advanceSession: (endRef: string, achievedValue: number) => Promise<void>;
   finishSession: (patch?: { notes?: string | null }) => Promise<void>;
@@ -336,7 +342,12 @@ export const useStore = create<State>()((set, get) => ({
         if (value === null || value === undefined) continue;
         (clean as Record<string, unknown>)[key] = value;
       }
-      const settings: Settings = { ...DEFAULT_SETTINGS, ...clean };
+      const settings: Settings = {
+        ...DEFAULT_SETTINGS,
+        ...clean,
+        // A minutes unit written by an older build becomes pages.
+        quranUnit: normaliseQuranUnit(clean.quranUnit ?? DEFAULT_SETTINGS.quranUnit),
+      };
       await seedIfEmpty(settings);
       const activities = (await listActivities()).filter((a) => !a.archived);
       set({ settings, activities, scheduleHistory: await listAllScheduleHistory() });
@@ -630,21 +641,25 @@ export const useStore = create<State>()((set, get) => ({
     set({ dhikr: nextDhikr });
 
     // Keep the matching group activity in sync so today's progress reflects adhkar.
-    const item = adhkar.find((d) => d.id === dhikrId);
-    const groupKey = item?.group === 'after' ? 'adhkar_after' : 'adhkar_morning';
-    const groupIds = new Set(adhkar.filter((d) => (item?.group === 'after' ? d.group === 'after' : d.group !== 'after')).map((d) => d.id));
-    const activity = activities.find((a) => a.key === groupKey);
-    if (activity) {
-      const doneCount = groupCompleted(groupIds, nextDhikr);
-      const dayRec: DailyRecord = {
-        ...dayRecordFor(activity, date, records[activity.id]),
-        value: doneCount,
-        target: activity.target,
-        completed: doneCount >= activity.target,
-        completedAt: doneCount >= activity.target ? new Date().toISOString() : null,
-      };
-      set({ records: { ...get().records, [activity.id]: dayRec } });
-      await upsertDaily(dayRec);
+    // The Hisn al-Muslim reader tracks each invocation on its own; it must not
+    // rewrite the curated morning/after-prayer activity.
+    const item = dhikrId.startsWith('hisn_') ? undefined : adhkar.find((d) => d.id === dhikrId);
+    if (!dhikrId.startsWith('hisn_')) {
+      const groupKey = item?.group === 'after' ? 'adhkar_after' : 'adhkar_morning';
+      const groupIds = new Set(adhkar.filter((d) => (item?.group === 'after' ? d.group === 'after' : d.group !== 'after')).map((d) => d.id));
+      const activity = activities.find((a) => a.key === groupKey);
+      if (activity) {
+        const doneCount = groupCompleted(groupIds, nextDhikr);
+        const dayRec: DailyRecord = {
+          ...dayRecordFor(activity, date, records[activity.id]),
+          value: doneCount,
+          target: activity.target,
+          completed: doneCount >= activity.target,
+          completedAt: doneCount >= activity.target ? new Date().toISOString() : null,
+        };
+        set({ records: { ...get().records, [activity.id]: dayRec } });
+        await upsertDaily(dayRec);
+      }
     }
     await upsertDhikr(rec);
   },
@@ -670,8 +685,49 @@ export const useStore = create<State>()((set, get) => ({
     set({ quran });
     const daily = get().activities.find((a) => a.key === 'quran_wird');
     if (daily) {
-      await get().setActivityValue(daily.id, wirdValue(quran, record.date, get().settings.quranUnit));
+      // Use the record's own day: a khatma portion can be completed for a past day.
+      await get().setActivityValueOn(daily.id, record.date, wirdValue(quran, record.date, get().settings.quranUnit));
     }
+  },
+
+  createKhatma: async (days, startDate) => {
+    const start = startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : dayKey(new Date());
+    const plan: KhatmaPlan = {
+      id: uid('khatma'),
+      startDate: start,
+      days: normaliseKhatmaDays(days),
+      createdAt: new Date().toISOString(),
+      completed: [],
+    };
+    await get().updateSettings({ khatma: plan });
+  },
+
+  completeKhatmaDay: async (day) => {
+    const plan = get().settings.khatma;
+    if (!plan || plan.completed.includes(day.day)) return;
+    const note = `khatma:${plan.id}:${day.day}`;
+    if (!get().quran.some((r) => r.notes === note)) {
+      for (const rec of khatmaPortionRecords(day)) {
+        await get().addQuran({
+          date: day.date,
+          surah: rec.surah,
+          ayahStart: rec.ayahStart,
+          ayahEnd: rec.ayahEnd,
+          pages: rec.pages,
+          minutes: 0,
+          kind: 'reading',
+          notes: note,
+        });
+      }
+    }
+    const latest = get().settings.khatma ?? plan;
+    await get().updateSettings({
+      khatma: { ...latest, completed: [...latest.completed, day.day].sort((a, b) => a - b) },
+    });
+  },
+
+  clearKhatma: async () => {
+    await get().updateSettings({ khatma: null });
   },
 
   startSession: async (contentType, contentRef, startRef) => {

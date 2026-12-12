@@ -1,4 +1,5 @@
-import type { TasbeehCompletion } from '../types';
+import { adhkar } from '../data/content';
+import type { CustomDhikr, TasbeehCompletion } from '../types';
 
 /**
  * Tasbeeh counting rules: the round the user is in, and exactly when the app may
@@ -162,4 +163,38 @@ export function hasDiacritics(text: string): boolean {
 /** The vocalised form of a preset title, falling back to the stored title. */
 export function displayTitle(id: string, stored: string): string {
   return PRESET_DISPLAY_TITLES[id] ?? stored;
+}
+
+export type TasbeehPhrase = { id: string; title: string; text: string; target: number; custom: boolean };
+
+const PRESET_IDS = ['m17', 'm22', 'm6', 'a6'];
+
+/**
+ * Every phrase the tasbeeh screen offers: the remembered adhkar presets, the
+ * short phrases the user does not already have, then their own additions. The
+ * home counter resolves the same list, so both screens count the same phrase.
+ */
+export function tasbeehPhrases(custom: Pick<CustomDhikr, 'id' | 'text' | 'target'>[]): TasbeehPhrase[] {
+  const presets: TasbeehPhrase[] = PRESET_IDS.map((id) => {
+    const item = adhkar.find((a) => a.id === id);
+    return {
+      id,
+      title: displayTitle(id, item?.title ?? id),
+      text: item?.text ?? '',
+      target: item && item.count > 1 ? item.count : 33,
+      custom: false,
+    };
+  }).filter((p) => p.title !== p.id);
+  const mine: TasbeehPhrase[] = custom.map((c) => ({ id: c.id, title: c.text, text: c.text, target: c.target, custom: true }));
+  // Short phrases are added unless the user already has them, compared without
+  // diacritics so the same phrase never appears twice.
+  const existing = [...presets.map((p) => p.text), ...mine.map((p) => p.text)];
+  const builtins: TasbeehPhrase[] = missingBuiltins(existing).map((phrase) => ({
+    id: phrase.id,
+    title: phrase.text,
+    text: phrase.text,
+    target: phrase.target,
+    custom: false,
+  }));
+  return [...presets, ...builtins, ...mine];
 }

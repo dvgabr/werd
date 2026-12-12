@@ -60,7 +60,8 @@ export default function HifzScreen() {
         return current.filter((p) => p.surah !== n);
       }
       setFocus(n);
-      return [...current, { surah: n, from: 1, to: Math.min(3, length) }];
+      // A surah is added as its whole range; the steppers can narrow it.
+      return [...current, { surah: n, from: 1, to: length }];
     });
   };
 
@@ -254,7 +255,7 @@ export default function HifzScreen() {
                     {`${num(s.n, lang)}. ${surahDisplayName(s.name)}`}
                   </T>
                   <T variant="tiny" color={colors.textFaint}>
-                    {`${num(s.ayahs.length, lang)} ${t('quran.ayahs')}`}
+                    {t('hifz.verseCount', { count: num(s.ayahs.length, lang) })}
                   </T>
                 </Pressable>
               ))}
@@ -267,24 +268,31 @@ export default function HifzScreen() {
                 {t('hifz.picked', { count: picked.length })}
               </T>
               <View style={[styles.inline, { flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap' }]}>
-                {picked.map((item) => (
-                  <Pressable
-                    key={item.surah}
-                    onPress={() => setFocus(item.surah)}
-                    style={[
-                      styles.chip,
-                      {
-                        flexDirection: rtl ? 'row-reverse' : 'row',
-                        backgroundColor: focus === item.surah ? colors.primarySoft : colors.surfaceAlt,
-                        borderColor: focus === item.surah ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <T variant="tiny" color={focus === item.surah ? colors.primary : colors.textMuted}>
-                      {`${surahLabel(item.surah)} · ${num(item.from, lang)}-${num(item.to, lang)}`}
-                    </T>
-                  </Pressable>
-                ))}
+                {picked.map((item) => {
+                  const length = SURAHS[item.surah - 1]?.ayahs.length ?? item.to;
+                  const whole = item.from === 1 && item.to === length;
+                  const range = whole
+                    ? t('hifz.verseCount', { count: num(length, lang) })
+                    : `${num(item.from, lang)}-${num(item.to, lang)} ${t('hifz.ofTotal', { total: num(length, lang) })}`;
+                  return (
+                    <Pressable
+                      key={item.surah}
+                      onPress={() => setFocus(item.surah)}
+                      style={[
+                        styles.chip,
+                        {
+                          flexDirection: rtl ? 'row-reverse' : 'row',
+                          backgroundColor: focus === item.surah ? colors.primarySoft : colors.surfaceAlt,
+                          borderColor: focus === item.surah ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <T variant="tiny" color={focus === item.surah ? colors.primary : colors.textMuted}>
+                        {`${surahLabel(item.surah)} · ${range}`}
+                      </T>
+                    </Pressable>
+                  );
+                })}
               </View>
               {focused ? (
                 <View style={[styles.inline, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>

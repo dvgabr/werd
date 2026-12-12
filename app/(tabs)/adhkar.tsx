@@ -10,7 +10,8 @@ import { Card, Screen } from '../../src/components/layout';
 import { Meter } from '../../src/components/Bars';
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { radius, space } from '../../src/theme';
-import { adhkarByGroup, type DhikrGroup } from '../../src/data/content';
+import type { DhikrGroup } from '../../src/data/content';
+import { HISN_CHAPTERS, hisnChaptersProgress, hisnGroupChapters } from '../../src/data/hisn';
 
 const GROUPS: { key: DhikrGroup; labelKey: string; icon: 'sun' | 'beads' | 'moon' | 'mosque'; noteKey?: string }[] = [
   { key: 'morning', labelKey: 'adhkar.morning', icon: 'sun' },
@@ -27,8 +28,6 @@ export default function AdhkarScreen() {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const dhikr = useStore((s) => s.dhikr);
-  const activities = useStore((s) => s.activities);
-  const records = useStore((s) => s.records);
 
   return (
     <Screen>
@@ -42,6 +41,7 @@ export default function AdhkarScreen() {
       </View>
 
       <View style={{ paddingHorizontal: space(4), gap: space(3) }}>
+       
         <Pressable onPress={() => router.push('/adhkar/log')}>
           <Card>
             <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -78,13 +78,9 @@ export default function AdhkarScreen() {
             </View>
           </Card>
         </Pressable>
-        {GROUPS.filter((g) => adhkarByGroup(g.key).length > 0).map((g) => {
-          const list = adhkarByGroup(g.key);
-          const done = list.filter((d) => (dhikr[d.id]?.count ?? 0) >= d.count).length;
-          const percent = list.length ? Math.round((done / list.length) * 100) : 0;
-          const activityKey = g.key === 'after' ? 'adhkar_after' : g.key === 'morning' ? 'adhkar_morning' : null;
-          const activity = activityKey ? activities.find((a) => a.key === activityKey) : undefined;
-          const activityDone = activity ? records[activity.id]?.completed : false;
+        {GROUPS.map((g) => {
+          const progress = hisnChaptersProgress(hisnGroupChapters(g.key), dhikr);
+          const percent = progress.percent;
           return (
             <Pressable key={g.key} onPress={() => router.push(`/adhkar/${g.key}`)}>
               <Card>
@@ -97,7 +93,7 @@ export default function AdhkarScreen() {
                       <T variant="title" weight="semibold" style={{ flex: 1 }}>
                         {t(g.labelKey)}
                       </T>
-                      {activityDone ? (
+                      {percent === 100 ? (
                         <View style={[styles.doneChip, { backgroundColor: colors.primarySoft }]}>
                           <Icon name="check" size={12} color={colors.primary} strokeWidth={3} />
                           <T variant="tiny" color={colors.primary} weight="medium">
@@ -107,7 +103,7 @@ export default function AdhkarScreen() {
                       ) : null}
                     </View>
                     <T variant="tiny" color={colors.textFaint}>
-                      {`${done} ${t('common.of')} ${list.length} · ${percent}%`}
+                      {`${progress.done} ${t('common.of')} ${progress.total} · ${percent}%`}
                     </T>
                     <Meter percent={percent} height={5} />
                   </View>
@@ -121,6 +117,24 @@ export default function AdhkarScreen() {
             </Pressable>
           );
         })}
+         <Pressable onPress={() => router.push('/adhkar/all')}>
+          <Card>
+            <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <View style={[styles.icon, { backgroundColor: colors.primary }]}>
+                <Icon name="book" size={20} color={colors.onPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="title" weight="semibold">
+                  {t('adhkar.allCardTitle')}
+                </T>
+                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+                  {t('adhkar.allCardSubtitle').replace('{count}', String(HISN_CHAPTERS.length))}
+                </T>
+              </View>
+              <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
+            </View>
+          </Card>
+        </Pressable>
       </View>
     </Screen>
   );

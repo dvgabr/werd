@@ -14,12 +14,10 @@ import { ProgressRing } from '../src/components/ProgressRing';
 import { WeekBars } from '../src/components/Bars';
 import { Stat } from '../src/components/Stat';
 import { radius, shadows, space } from '../src/theme';
-import { adhkar } from '../src/data/content';
 import { useAudioPlayer } from 'expo-audio';
-import { displayTitle, missingBuiltins, roundState, tapCue } from '../src/lib/tasbeeh';
+import { roundState, tapCue, tasbeehPhrases, type TasbeehPhrase } from '../src/lib/tasbeeh';
 import type { TasbeehCompletion } from '../src/types';
 
-const PRESET_IDS = ['m17', 'm22', 'm6', 'a6'];
 const TARGETS = [33, 99, 100, 1000];
 
 const buzz = (kind: 'tap' | 'done') => {
@@ -39,7 +37,7 @@ const buzz = (kind: 'tap' | 'done') => {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 };
 
-type Phrase = { id: string; title: string; text: string; target: number; custom: boolean };
+type Phrase = TasbeehPhrase;
 
 export default function Tasbeeh() {
   const { colors } = useTheme();
@@ -57,30 +55,7 @@ export default function Tasbeeh() {
   const tickSound = useAudioPlayer(require('../assets/sounds/tick.wav'));
   const completeSound = useAudioPlayer(require('../assets/sounds/complete.wav'));
 
-  const phrases: Phrase[] = useMemo(() => {
-    const presets: Phrase[] = PRESET_IDS.map((id) => {
-      const item = adhkar.find((a) => a.id === id);
-      return {
-        id,
-        title: displayTitle(id, item?.title ?? id),
-        text: item?.text ?? '',
-        target: item && item.count > 1 ? item.count : 33,
-        custom: false,
-      };
-    }).filter((p) => p.title !== p.id);
-    const mine: Phrase[] = customDhikr.map((c) => ({ id: c.id, title: c.text, text: c.text, target: c.target, custom: true }));
-    // Short tasbeeh phrases are added unless the user already has them, compared
-    // without diacritics so the same phrase never appears twice.
-    const existing = [...presets.map((p) => p.text), ...mine.map((p) => p.text)];
-    const builtins: Phrase[] = missingBuiltins(existing).map((phrase) => ({
-      id: phrase.id,
-      title: phrase.text,
-      text: phrase.text,
-      target: phrase.target,
-      custom: false,
-    }));
-    return [...presets, ...builtins, ...mine];
-  }, [customDhikr]);
+  const phrases: Phrase[] = useMemo(() => tasbeehPhrases(customDhikr), [customDhikr]);
 
   // The saved phrase is read from the database after the first render. Until the
   // user taps one, follow the saved id; afterwards the session choice wins.

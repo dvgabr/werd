@@ -13,7 +13,7 @@ export type QuranProgress = {
 
 const PAGES_PER_JUZ = 20.1;
 
-export type QuranPeriod = { pages: number; minutes: number; sessions: number; daysRead: number };
+export type QuranPeriod = { pages: number; verses: number; sessions: number; daysRead: number };
 
 /** Totals for the last `days` days, computed from the stored reading records. */
 export function quranPeriod(records: QuranRecord[], days: number): QuranPeriod {
@@ -22,10 +22,10 @@ export function quranPeriod(records: QuranRecord[], days: number): QuranPeriod {
   const fromKey = dayKey(from);
   const inRange = records.filter((r) => r.date >= fromKey);
   const byDate = new Map<string, number>();
-  let minutes = 0;
+  let verses = 0;
   for (const r of inRange) {
     byDate.set(r.date, (byDate.get(r.date) ?? 0) + r.pages);
-    minutes += r.minutes;
+    verses += Math.max(1, r.ayahEnd - r.ayahStart + 1);
   }
   let pages = 0;
   let daysRead = 0;
@@ -33,7 +33,7 @@ export function quranPeriod(records: QuranRecord[], days: number): QuranPeriod {
     pages += p;
     if (p > 0) daysRead += 1;
   }
-  return { pages: Math.round(pages * 10) / 10, minutes, sessions: inRange.length, daysRead };
+  return { pages: Math.round(pages * 10) / 10, verses, sessions: inRange.length, daysRead };
 }
 
 /** Real numbers only: everything here is computed from the stored reading records. */
