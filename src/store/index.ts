@@ -143,6 +143,8 @@ type State = {
   syncDay: () => Promise<void>;
   retryPendingWrites: () => Promise<void>;
   dismissWriteError: () => void;
+  /** Drops queued writes; used after an erase or a restore, when they would resurrect old rows. */
+  resetWriteQueue: () => void;
   loadDay: (date: string) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   toggleActivity: (activityId: string) => Promise<void>;
@@ -421,6 +423,11 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   dismissWriteError: () => set({ writeError: null }),
+
+  resetWriteQueue: () => {
+    pendingWrites = [];
+    set({ writeError: null });
+  },
 
   updateSettings: async (patch: Partial<Settings>) => {
     const next = { ...get().settings, ...patch };
@@ -1156,8 +1163,10 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   eraseAll: async () => {
+    // A queued write from before the erase would put an old row back afterwards.
+    pendingWrites = [];
     await resetDatabase();
-    set({ records: {}, prayers: {}, dhikr: {}, fasting: null, activities: [], settings: DEFAULT_SETTINGS });
+    set({ records: {}, prayers: {}, dhikr: {}, fasting: null, activities: [], settings: DEFAULT_SETTINGS, writeError: null });
     await get().init();
   },
 }));

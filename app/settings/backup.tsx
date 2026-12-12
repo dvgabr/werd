@@ -25,6 +25,7 @@ export default function BackupScreen() {
   const { colors } = useTheme();
   const { t } = useI18n();
   const init = useStore((s) => s.init);
+  const resetWriteQueue = useStore((s) => s.resetWriteQueue);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export default function BackupScreen() {
     setStatus(null);
     try {
       const restored = await restoreBackup(file);
+      resetWriteQueue();
       await init();
       const message = t('backup.restoredCount', { n: totalRows(restored) });
       setStatus(safetyPath ? `${message} ${t('backup.safetyKept', { path: safetyPath })}` : message);
