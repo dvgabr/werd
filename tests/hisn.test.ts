@@ -36,7 +36,7 @@ test('chapter ids are stable, unique, and match the requested chapter', () => {
   assert.equal(new Set(HISN_CHAPTERS.map((chapter) => chapter.id)).size, HISN_CHAPTERS.length);
   assert.match(plain(hisnChapter('hisn-1')?.title ?? ''), /الاستيقاظ/);
   assert.match(plain(hisnChapter('hisn-27')?.title ?? ''), /الصباح/);
-  assert.equal(hisnChapter('hisn-27')?.entries.length, 24);
+  assert.equal(hisnChapter('hisn-27')?.entries.length, 26);
   assert.match(plain(hisnChapter('hisn-28')?.title ?? ''), /المساء/);
   assert.equal(hisnChapter('hisn-28')?.entries.length, 22);
   assert.equal(hisnChapter('hisn-9999'), undefined);
@@ -50,7 +50,11 @@ test('every chapter carries clean invocations with a count and a reference', () 
     for (const entry of chapter.entries) {
       assert.ok(entry.text.length > 0);
       assert.equal(entry.text, entry.text.trim());
-      assert.equal(/\s{2,}|[\r\n\t]/.test(entry.text), false, `${chapter.id} keeps whitespace noise`);
+      assert.equal(/\r/.test(entry.text), false, `${chapter.id} has no carriage returns`);
+      assert.equal(/\t/.test(entry.text), false, `${chapter.id} has no tabs`);
+      assert.equal(/\n{3,}/.test(entry.text), false, `${chapter.id} has no blank-line runs`);
+      assert.equal(/ {2,}/.test(entry.text), false, `${chapter.id} collapses runs of spaces`);
+      assert.equal(/ \n|\n /.test(entry.text), false, `${chapter.id} trims every line`);
       assert.ok(Number.isInteger(entry.count) && entry.count >= 1, `${chapter.id} has a bad count`);
       assert.ok(entry.reference.length > 0, `${chapter.id} has an invocation without a source`);
     }
@@ -59,10 +63,25 @@ test('every chapter carries clean invocations with a count and a reference', () 
     HISN_ENTRY_COUNT,
     HISN_CHAPTERS.reduce((sum, chapter) => sum + chapter.entries.length, 0),
   );
-  assert.equal(HISN_ENTRY_COUNT, 302);
+  assert.equal(HISN_ENTRY_COUNT, 304);
   // Repetition is part of the book, not something the app invents.
   assert.ok(HISN_CHAPTERS.some((chapter) => chapter.entries.some((entry) => entry.count === 3)));
   assert.ok(HISN_CHAPTERS.some((chapter) => chapter.entries.some((entry) => entry.count === 100)));
+});
+
+test('invocation line breaks in the source survive and normalise to \\n', () => {
+  const multiLine = HISN_CHAPTERS.flatMap((chapter) => chapter.entries).filter((entry) => entry.text.includes('\n'));
+  assert.ok(multiLine.length >= 18, 'the book keeps some parts of a dhikr on their own line');
+  assert.equal(multiLine.some((entry) => entry.text.includes('\r')), false);
+
+  // A condition printed under a dua stays on a second line instead of joining it.
+  const afterSalah = HISN_CHAPTERS.find((chapter) => plain(chapter.title).includes('بعد السلام من الصلاة'));
+  assert.ok(afterSalah);
+  const condition = afterSalah.entries.find((entry) => entry.text.includes('بَعْدَ صَلَاةِ المَغْرِبِ'));
+  assert.ok(condition);
+  const lines = condition.text.split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /^\(بَعْدَ صَلَاةِ المَغْرِبِ/);
 });
 
 test('search ignores vocalisation and alef/ya spelling variants', () => {

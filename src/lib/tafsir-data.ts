@@ -24,9 +24,13 @@ type RawTafsirSurah = {
 };
 
 const BUNDLED = bundledMuyassar as Record<string, Record<string, string>>;
-const FETCH_TIMEOUT_MS = 20_000;
+const FETCH_TIMEOUT_MS = 45_000;
 const memory = new Map<string, TafsirSurahData>();
 const pending = new Map<string, Promise<TafsirSurahData>>();
+
+/** The eight tafsirs cover the same 114 surahs. */
+export const TAFSIR_SURAH_COUNT = 114;
+const DOWNLOAD_CONCURRENCY = 3;
 
 function cacheKey(sourceId: string, surah: number): string {
   return `${sourceId}:${surah}`;
@@ -142,4 +146,164 @@ export function loadTafsirSurah(sourceId: string, surah: number): Promise<Tafsir
 /** True while another screen already has this surah in memory. */
 export function isTafsirSurahLoaded(sourceId: string, surah: number): boolean {
   return memory.has(cacheKey(sourceId, surah));
+}
+
+/* -------------------------- whole-source downloads -------------------------- */
+
+export type TafsirDownloadState = {
+  sourceId: string;
+  done: number;
+  total: number;
+  running: boolean;
+  /** Surahs that failed; opening one later retries the download. */
+  failed: number;
+};
+
+let downloadState: TafsirDownloadState | null = null;
+let activeDownload: { sourceId: string; cancelled: boolean } | null = null;
+const downloadListeners = new Set<() => void>();
+
+function publishDownload(next: TafsirDownloadState | null): void {
+  downloadState = next;
+  for (const listener of downloadListeners) listener();
+}
+
+/** `useSyncExternalStore` subscription for the picker and progress card. */
+export function subscribeTafsirDownload(listener: () => void): () => void {
+  downloadListeners.add(listener);
+  return () => {
+    downloadListeners.delete(listener);
+  };
+}
+
+export function getTafsirDownloadState(): TafsirDownloadState | null {
+  return downloadState;
+}
+
+/** Surahs already on disk, or in memory on web where there is no document dir. */
+async function cachedSurahNumbers(sourceId: string): Promise<Set<number>> {
+  const found = new Set<number>();
+  if (sourceId === 'muyassar') {
+    for (let surah = 1; surah <= TAFSIR_SURAH_COUNT; surah += 1) found.add(surah);
+    return found;
+  }
+  for (const key of memory.keys()) {
+    const [keySource, keySurah] = key.split(':');
+    if (keySource === sourceId) found.add(Number(keySurah));
+  }
+  const dir = cacheDirectory(sourceId);
+  if (dir) {
+    try {
+      const files = await FileSystem.readDirectoryAsync(dir);
+      for (const file of files) {
+        const match = /^(\d{3})\.json$/.exec(file);
+        if (!match) continue;
+        const surah = Number(match[1]);
+        if (surah >= 1 && surah <= TAFSIR_SURAH_COUNT) found.add(surah);
+      }
+    } catch {
+      // A missing directory simply means nothing has been downloaded yet.
+    }
+  }
+  return found;
+}
+
+/** How many surahs of one source are available offline right now. */
+export async function tafsirCachedSurahCount(sourceId: string): Promise<number> {
+  return (await cachedSurahNumbers(sourceId)).size;
+}
+
+/** Write one surah to the cache without keeping the whole book in memory. */
+async function ensureCached(sourceId: string, surah: number): Promise<void> {
+  const key = cacheKey(sourceId, surah);
+  // Web has no document directory, so the memory cache is the only cache.
+  if (!cacheDirectory(sourceId)) {
+    await loadTafsirSurah(sourceId, surah);
+    return;
+  }
+  if (memory.has(key)) return;
+  const running = pending.get(key);
+  if (running) {
+    await running;
+    return;
+  }
+  if (await readCached(sourceId, surah)) return;
+  const raw = await download(sourceId, surah);
+  await writeCached(sourceId, surah, raw);
+}
+
+/**
+ * Download every surah of one tafsir once. Muyassar is bundled, so it finishes
+ * immediately. The previous run is cancelled when a new source is chosen.
+ */
+export async function downloadTafsirSource(sourceId: string): Promise<void> {
+  if (sourceId === 'muyassar') {
+    publishDownload({ sourceId, done: TAFSIR_SURAH_COUNT, total: TAFSIR_SURAH_COUNT, running: false, failed: 0 });
+    return;
+  }
+  if (activeDownload) activeDownload.cancelled = true;
+
+  const token = { sourceId, cancelled: false };
+  activeDownload = token;
+
+  const cached = await cachedSurahNumbers(sourceId);
+  const queue: number[] = [];
+  for (let surah = 1; surah <= TAFSIR_SURAH_COUNT; surah += 1) {
+    if (!cached.has(surah)) queue.push(surah);
+  }
+
+  let done = cached.size;
+  let failed = 0;
+  publishDownload({ sourceId, done, total: TAFSIR_SURAH_COUNT, running: true, failed });
+
+  const worker = async () => {
+    while (!token.cancelled && activeDownload === token) {
+      const surah = queue.shift();
+      if (surah === undefined) return;
+      try {
+        await ensureCached(sourceId, surah);
+      } catch {
+        // One failed surah must not stop the rest; it retries when opened.
+        failed += 1;
+      }
+      done += 1;
+      if (activeDownload === token) {
+        publishDownload({ sourceId, done, total: TAFSIR_SURAH_COUNT, running: true, failed });
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, Math.max(queue.length, 1)) }, () => worker()),
+  );
+
+  if (activeDownload === token) {
+    activeDownload = null;
+    publishDownload({ sourceId, done, total: TAFSIR_SURAH_COUNT, running: false, failed });
+  }
+}
+
+/** Stop scheduling new surahs; the in-flight batch is left to finish. */
+export function cancelTafsirDownload(): void {
+  if (!activeDownload) return;
+  activeDownload.cancelled = true;
+  activeDownload = null;
+  if (downloadState?.running) publishDownload({ ...downloadState, running: false });
+}
+
+/** Remove all downloaded surahs of one tafsir (the bundled source is untouched). */
+export async function clearTafsirSourceCache(sourceId: string): Promise<void> {
+  if (sourceId === 'muyassar') return;
+  if (activeDownload?.sourceId === sourceId) cancelTafsirDownload();
+  for (const key of [...memory.keys()]) {
+    if (key.startsWith(`${sourceId}:`)) memory.delete(key);
+  }
+  const dir = cacheDirectory(sourceId);
+  if (!dir) return;
+  try {
+    await FileSystem.deleteAsync(dir, { idempotent: true });
+  } catch {
+    // Nothing to delete, or the platform refused; the next open re-downloads.
+  }
+  if (downloadState?.sourceId === sourceId) publishDownload(null);
 }

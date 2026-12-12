@@ -26,12 +26,20 @@ test('T1: rounds restart progress while the total keeps counting', () => {
   assert.equal(at66.roundComplete, true);
 });
 
-test('T2: without round mode the count is the progress', () => {
+test('T2: without round mode the count keeps going but the ring restarts each pass', () => {
   const state = roundState(34, 33, false);
   assert.equal(state.round, 1);
   assert.equal(state.inRound, 34);
-  assert.equal(state.percent, 100, 'progress never exceeds a full ring');
+  assert.equal(state.percent, 3, 'the ring restarts after the target is reached');
   assert.equal(state.total, 34);
+  assert.equal(state.roundComplete, false);
+
+  const hit = roundState(33, 33, false);
+  assert.equal(hit.percent, 100, 'a full pass fills the ring');
+  assert.equal(hit.roundComplete, true);
+
+  assert.equal(roundState(66, 33, false).percent, 100);
+  assert.equal(roundState(67, 33, false).percent, 3);
 });
 
 test('T3: the alert fires only on the exact number', () => {

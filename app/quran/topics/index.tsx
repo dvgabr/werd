@@ -14,21 +14,64 @@ import {
   TOPIC_FAMILIES,
   TOPIC_SOURCE,
   TOPIC_SURAHS,
-  searchTopics,
+  filterTopics,
   topicRangeLabel,
   type TopicMatch,
 } from '../../../src/data/topics';
 
 /** The source text is Arabic, so it keeps RTL even when the UI is English. */
 const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
+/** The dataset's colours are light pastels, made for dark text. */
+const ON_COLOR = '#1B1B1B';
+
+function FilterChip({
+  label,
+  color,
+  active,
+  onPress,
+}: {
+  label: string;
+  color?: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const fg = active ? (color ? ON_COLOR : colors.primary) : colors.textMuted;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? color ?? colors.primarySoft : colors.surface,
+          borderColor: active ? color ?? colors.primary : colors.border,
+        },
+      ]}
+    >
+      {color ? <View style={[styles.dot, { backgroundColor: active ? ON_COLOR : color }]} /> : null}
+      <T variant="tiny" weight={active ? 'semibold' : 'regular'} color={fg} style={ARABIC} numberOfLines={2}>
+        {label}
+      </T>
+    </Pressable>
+  );
+}
 
 export default function TopicsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const [query, setQuery] = useState('');
-  const matches = useMemo(() => searchTopics(query), [query]);
+  const [family, setFamily] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+
+  const familyGroup = family ? TOPIC_FAMILIES.find((entry) => entry.family === family) ?? null : null;
+  const matches = useMemo(() => filterTopics({ query, family, category }), [query, family, category]);
   const searching = query.trim().length > 0;
+  const filtering = searching || Boolean(family);
+  const categoryCount = TOPIC_FAMILIES.reduce((sum, entry) => sum + entry.categories.length, 0);
+  const activeParts = [family, category].filter((value): value is string => Boolean(value));
 
   const subtitle = t('topics.subtitle')
     .replace('{topics}', latinDigits(String(TOPIC_COUNT)))
@@ -37,6 +80,90 @@ export default function TopicsScreen() {
   const openTopic = (match: TopicMatch) => {
     router.push(`/quran/topics/${match.surah.number}?topic=${match.topic.id}`);
   };
+
+  // A new family starts from all of its categories; tapping the active chip
+  // again returns to every family.
+  const chooseFamily = (next: string | null) => {
+    setFamily(next);
+    setCategory(null);
+  };
+
+  const clearFilters = () => {
+    setQuery('');
+    setFamily(null);
+    setCategory(null);
+  };
+
+  const filterHeader = (
+    <View style={{ gap: space(3), paddingBottom: space(2) }}>
+      <Card>
+        <View style={{ gap: space(3) }}>
+          <View style={[styles.headerRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+            <T variant="small" weight="medium" style={{ flex: 1 }}>
+              {t('topics.families')}
+            </T>
+            <T variant="tiny" color={colors.textFaint}>
+              {`${latinDigits(String(TOPIC_FAMILIES.length))} · ${latinDigits(String(categoryCount))}`}
+            </T>
+          </View>
+          <View style={[styles.chips, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+            <FilterChip label={t('topics.allFamilies')} active={!family} onPress={() => chooseFamily(null)} />
+            {TOPIC_FAMILIES.map((entry) => (
+              <FilterChip
+                key={entry.family}
+                label={entry.family}
+                color={entry.family_color}
+                active={family === entry.family}
+                onPress={() => chooseFamily(family === entry.family ? null : entry.family)}
+              />
+            ))}
+          </View>
+          {familyGroup ? (
+            <>
+              <T variant="tiny" color={colors.textFaint}>
+                {t('topics.category')}
+              </T>
+              <View style={[styles.chips, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <FilterChip label={t('topics.allCategories')} active={!category} onPress={() => setCategory(null)} />
+                {familyGroup.categories.map((entry) => (
+                  <FilterChip
+                    key={entry.category}
+                    label={entry.category}
+                    color={entry.category_color}
+                    active={category === entry.category}
+                    onPress={() => setCategory(category === entry.category ? null : entry.category)}
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
+          <T variant="tiny" color={colors.textFaint}>
+            {t('topics.legendHint')}
+          </T>
+          <T variant="tiny" color={colors.textFaint} style={ARABIC}>
+            {`${t('topics.source')}: ${TOPIC_SOURCE.book} — ${TOPIC_SOURCE.publisher}`}
+          </T>
+        </View>
+      </Card>
+      {filtering ? (
+        <View
+          style={[
+            styles.activeRow,
+            { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' },
+          ]}
+        >
+          <T variant="tiny" color={colors.textMuted} style={[ARABIC, { flex: 1 }]} numberOfLines={1}>
+            {activeParts.length ? activeParts.join(' · ') : `${t('topics.results')}: ${query.trim()}`}
+          </T>
+          <Pressable onPress={clearFilters} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('topics.clearFilters')}>
+            <T variant="tiny" weight="semibold" color={colors.primary}>
+              {t('topics.clearFilters')}
+            </T>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -66,7 +193,7 @@ export default function TopicsScreen() {
         </View>
       </View>
 
-      {searching ? (
+      {filtering ? (
         <FlatList
           data={matches}
           keyExtractor={(match) => match.topic.id}
@@ -77,9 +204,14 @@ export default function TopicsScreen() {
           maxToRenderPerBatch={12}
           windowSize={7}
           ListHeaderComponent={
-            <SectionHeader
-              title={`${t('topics.results')} · ${latinDigits(String(matches.length))}`}
-            />
+            <View style={{ gap: space(2) }}>
+              {filterHeader}
+              <SectionHeader
+                title={`${searching ? t('topics.results') : t('topics.filtered')} · ${latinDigits(
+                  String(matches.length),
+                )}`}
+              />
+            </View>
           }
           ListEmptyComponent={
             <Card>
@@ -120,40 +252,8 @@ export default function TopicsScreen() {
           maxToRenderPerBatch={14}
           windowSize={7}
           ListHeaderComponent={
-            <View style={{ gap: space(4), paddingBottom: space(2) }}>
-              <Card>
-                <View style={{ gap: space(3) }}>
-                  <View style={[styles.headerRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                    <T variant="small" weight="medium" style={{ flex: 1 }}>
-                      {t('topics.families')}
-                    </T>
-                    <T variant="tiny" color={colors.textFaint}>
-                      {`${latinDigits(String(TOPIC_FAMILIES.length))} · ${latinDigits(
-                        String(TOPIC_FAMILIES.reduce((sum, family) => sum + family.categories.length, 0)),
-                      )}`}
-                    </T>
-                  </View>
-                  <View style={[styles.families, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                    {TOPIC_FAMILIES.map((family) => (
-                      <View
-                        key={family.family}
-                        style={[styles.familyChip, { borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
-                      >
-                        <View style={[styles.dot, { backgroundColor: family.family_color }]} />
-                        <T variant="tiny" color={colors.textMuted} style={ARABIC} numberOfLines={1}>
-                          {family.family}
-                        </T>
-                      </View>
-                    ))}
-                  </View>
-                  <T variant="tiny" color={colors.textFaint}>
-                    {t('topics.legendHint')}
-                  </T>
-                  <T variant="tiny" color={colors.textFaint} style={ARABIC}>
-                    {`${t('topics.source')}: ${TOPIC_SOURCE.book} — ${TOPIC_SOURCE.publisher}`}
-                  </T>
-                </View>
-              </Card>
+            <View style={{ gap: space(2) }}>
+              {filterHeader}
               <SectionHeader title={t('topics.surahs')} />
             </View>
           }
@@ -195,15 +295,23 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, height: 44, fontSize: 15 },
   headerRow: { alignItems: 'center', gap: space(2) },
-  families: { flexWrap: 'wrap', gap: space(2) },
-  familyChip: {
+  chips: { flexWrap: 'wrap', gap: space(2) },
+  chip: {
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: space(2.5),
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     maxWidth: '100%',
+  },
+  activeRow: {
+    alignItems: 'center',
+    gap: space(2),
+    paddingHorizontal: space(3),
+    paddingVertical: space(2),
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
   surahRow: { alignItems: 'center', gap: space(3) },

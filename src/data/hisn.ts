@@ -32,8 +32,25 @@ export type HisnChapter = {
   entries: HisnEntry[];
 };
 
-function clean(value: string): string {
+/** Trim and collapse the whitespace on a single line (titles and references). */
+function cleanLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Invocation text keeps its paragraph breaks: the book uses Windows line breaks
+ * to put a basmala, a repeated line, or a condition on its own line. The breaks
+ * are normalised to `\n` so every platform renders them the same way, while the
+ * spaces inside each line are collapsed.
+ */
+function cleanText(value: string): string {
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function toCount(value: number | string): number {
@@ -45,15 +62,15 @@ export const HISN_CHAPTERS: HisnChapter[] = Object.entries(raw as Record<string,
   .map(([title, chapter], index) => {
     const entries = (chapter.Adhkar ?? [])
       .map((entry) => ({
-        text: clean(String(entry.Text ?? '')),
+        text: cleanText(String(entry.Text ?? '')),
         count: toCount(entry.Count),
-        reference: clean(String(entry.Reference ?? '')),
+        reference: cleanLine(String(entry.Reference ?? '')),
       }))
       .filter((entry) => entry.text.length > 0);
     return {
       id: `hisn-${index + 1}`,
       number: index + 1,
-      title: clean(title),
+      title: cleanLine(title),
       audio: chapter.Audio?.trim() || null,
       entries,
     };

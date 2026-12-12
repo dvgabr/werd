@@ -138,24 +138,57 @@ export function ayahCategory(topic: Topic, ayah: number): TopicAyahCategory | nu
 
 export type TopicMatch = { surah: TopicSurah; topic: Topic };
 
-/** Search topic text, classification and surah name, ignoring Arabic diacritics. */
-export function searchTopics(query: string, limit = 60): TopicMatch[] {
+export type TopicFilter = {
+  family?: string | null;
+  category?: string | null;
+};
+
+/** True when the topic sits in the chosen family and category. */
+export function topicMatchesFilter(topic: Topic, filter: TopicFilter): boolean {
+  const { family, category } = filter;
+  const extra = topic.more_categories ?? [];
+  if (family && ![topic.family, ...extra.map((entry) => entry.family)].includes(family)) return false;
+  if (category && ![topic.category, ...extra.map((entry) => entry.category)].includes(category)) return false;
+  return true;
+}
+
+/**
+ * Topics in one family/category, narrowed by the same text search the search box
+ * uses. `limit` caps the result set; omit it to list every match.
+ */
+export function filterTopics({
+  query = '',
+  family,
+  category,
+  limit,
+}: TopicFilter & { query?: string; limit?: number }): TopicMatch[] {
   const q = query.trim();
-  if (!q) return [];
+  const max = limit && limit > 0 ? limit : Number.POSITIVE_INFINITY;
   const out: TopicMatch[] = [];
   for (const surah of DATA.surahs) {
     for (const topic of surah.topics) {
+      if (!topicMatchesFilter(topic, { family, category })) continue;
       if (
-        arabicIncludes(topic.topic, q) ||
-        arabicIncludes(topic.category, q) ||
-        arabicIncludes(topic.family, q) ||
-        arabicIncludes(surah.name, q) ||
-        topic.id === q
+        q &&
+        !(
+          arabicIncludes(topic.topic, q) ||
+          arabicIncludes(topic.category, q) ||
+          arabicIncludes(topic.family, q) ||
+          arabicIncludes(surah.name, q) ||
+          topic.id === q
+        )
       ) {
-        out.push({ surah, topic });
-        if (out.length >= limit) return out;
+        continue;
       }
+      out.push({ surah, topic });
+      if (out.length >= max) return out;
     }
   }
   return out;
+}
+
+/** Search topic text, classification and surah name, ignoring Arabic diacritics. */
+export function searchTopics(query: string, limit = 60): TopicMatch[] {
+  if (!query.trim()) return [];
+  return filterTopics({ query, limit });
 }

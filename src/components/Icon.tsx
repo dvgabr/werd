@@ -33,7 +33,8 @@ export type IconName =
   | 'search'
   | 'copy'
   | 'arrowUp'
-  | 'refresh';
+  | 'refresh'
+  | 'download';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -229,6 +230,13 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
           <>
             <Path d="M19.6 12a7.6 7.6 0 1 1-2.2-5.4" {...common} />
             <Path d="M19.6 4.2v5h-5" {...common} />
+          </>
+        );
+      case 'download':
+        return (
+          <>
+            <Path d="M12 3.8v11.4M7 10.4l5 5 5-5" {...common} />
+            <Path d="M4.6 19.4h14.8" {...common} />
           </>
         );
       default:

@@ -9,12 +9,14 @@ import {
   TOPIC_SOURCE,
   TOPIC_SURAHS,
   ayahCategory,
+  filterTopics,
   searchTopics,
   topicAtAyah,
   topicAyahNumbers,
   topicById,
   topicColor,
   topicIncludesAyah,
+  topicMatchesFilter,
   topicRangeLabel,
   topicSurah,
   type Topic,
@@ -125,6 +127,55 @@ test('search folds Arabic diacritics and hamza', () => {
   assert.deepEqual(searchTopics(''), []);
   assert.deepEqual(searchTopics('zzzz'), []);
   assert.equal(searchTopics('آيات الأحكام', 5).length, 5);
+});
+
+test('the topic filter narrows by family and category', () => {
+  const family = TOPIC_FAMILIES[0];
+  assert.equal(filterTopics({}).length, TOPIC_COUNT, 'no filter lists every topic');
+
+  const inFamily = filterTopics({ family: family.family });
+  assert.ok(inFamily.length > 0);
+  assert.ok(inFamily.length < TOPIC_COUNT);
+  for (const match of inFamily) {
+    assert.equal(topicMatchesFilter(match.topic, { family: family.family }), true, `${match.topic.id} family`);
+  }
+
+  const category = family.categories[0];
+  const inCategory = filterTopics({ family: family.family, category: category.category });
+  assert.ok(inCategory.length > 0);
+  assert.ok(inCategory.length < inFamily.length);
+  for (const match of inCategory) {
+    assert.equal(topicMatchesFilter(match.topic, { family: family.family, category: category.category }), true, `${match.topic.id} category`);
+    assert.equal(topicMatchesFilter(match.topic, { family: family.family }), true, `${match.topic.id} stays in the family`);
+  }
+
+  // The search box narrows the filtered set instead of replacing it.
+  const searched = filterTopics({ query: 'zzz-no-match' });
+  assert.deepEqual(searched, []);
+  const narrowed = filterTopics({ query: category.category, family: family.family, category: category.category });
+  assert.ok(narrowed.length > 0);
+  assert.ok(narrowed.length <= inCategory.length);
+  for (const match of narrowed) {
+    assert.equal(inCategory.some((entry) => entry.topic.id === match.topic.id), true, `${match.topic.id} came from the filter`);
+  }
+
+  // A secondary category printed inside a topic still answers its filter.
+  const extra = topicById('002-009')!.topic;
+  assert.equal(topicMatchesFilter(extra, { category: 'الجنة وأوصافها' }), true);
+  assert.equal(topicMatchesFilter(extra, { category: 'nope' }), false);
+  assert.equal(topicMatchesFilter(extra, { family: extra.family }), true);
+  assert.equal(topicMatchesFilter(extra, { family: 'آيات الأحكام' }), false);
+  assert.equal(filterTopics({ category: 'الجنة وأوصافها' }).some((match) => match.topic.id === extra.id), true);
+});
+
+test('search and the filter agree on the shared text rules', () => {
+  assert.deepEqual(searchTopics(''), []);
+  assert.equal(filterTopics({ query: 'الإفك' })[0]?.topic.id, '024-004');
+  assert.equal(searchTopics('الإفك', 1)[0]?.topic.id, '024-004');
+  assert.equal(searchTopics('آيات الأحكام', 5).length, 5);
+  const proverbs = filterTopics({ family: 'ضرب الأمثال' });
+  assert.ok(proverbs.length >= 29);
+  assert.equal(proverbs.every((match) => topicMatchesFilter(match.topic, { family: 'ضرب الأمثال' })), true);
 });
 
 test('the surah list matches the source file', () => {

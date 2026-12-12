@@ -26,20 +26,24 @@ export type RoundState = {
 export function roundState(total: number, target: number, rounds: boolean): RoundState {
   const safeTarget = Math.max(1, Math.round(target));
   const safeTotal = Math.max(0, Math.round(total));
+  const cycle = safeTotal % safeTarget;
+  const onTarget = cycle === 0 && safeTotal > 0;
+  // The ring always measures the current pass towards the target, so it empties
+  // when the count is reached even with round mode off, where the number keeps
+  // counting past the target.
+  const percent = onTarget ? 100 : Math.min(100, Math.round((cycle / safeTarget) * 100));
   if (!rounds) {
     return {
       round: 1,
       inRound: safeTotal,
       total: safeTotal,
       target: safeTarget,
-      percent: Math.min(100, Math.round((safeTotal / safeTarget) * 100)),
-      roundComplete: safeTotal > 0 && safeTotal % safeTarget === 0,
+      percent,
+      roundComplete: onTarget,
     };
   }
   const finished = Math.floor(safeTotal / safeTarget);
-  const remainder = safeTotal % safeTarget;
-  const onTarget = remainder === 0 && safeTotal > 0;
-  const inRound = onTarget ? safeTarget : remainder;
+  const inRound = onTarget ? safeTarget : cycle;
   return {
     // Landing exactly on the target finishes the round it belongs to; the next
     // tap is what opens a new one.
@@ -47,7 +51,7 @@ export function roundState(total: number, target: number, rounds: boolean): Roun
     inRound,
     total: safeTotal,
     target: safeTarget,
-    percent: Math.min(100, Math.round((inRound / safeTarget) * 100)),
+    percent,
     roundComplete: inRound === safeTarget,
   };
 }
@@ -196,5 +200,5 @@ export function tasbeehPhrases(custom: Pick<CustomDhikr, 'id' | 'text' | 'target
     target: phrase.target,
     custom: false,
   }));
-  return [...presets, ...builtins, ...mine];
+  return [...builtins,...presets, ...mine,];
 }

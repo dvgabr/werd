@@ -2,14 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
 import { useStore } from '../../store';
 import { useTheme } from '../../theme/useTheme';
 import { useI18n } from '../../i18n';
 import { T } from '../../components/Text';
 import { Icon } from '../../components/Icon';
 import { Meter } from '../../components/Bars';
-import { Card, PageHeader } from '../../components/layout';
+import { Card, PageHeader, SectionHeader } from '../../components/layout';
+import { Button, Segmented, SwitchRow } from '../../components/controls';
+import { Sheet } from '../../components/Sheet';
 import { radius, space } from '../../theme';
 import {
   hisnChaptersProgress,
@@ -17,6 +18,18 @@ import {
   type HisnChapter,
   type HisnEntry,
 } from '../../data/hisn';
+import {
+  ADHKAR_FONT_MAX,
+  ADHKAR_FONT_MIN,
+  adhkarLineHeight,
+  resolveAdhkarAlign,
+  resolveAdhkarCompletion,
+  stepAdhkarFontSize,
+} from '../../lib/adhkar';
+import { buzz } from '../../lib/feedback';
+import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
+import { tapCue } from '../../lib/tasbeeh';
+import type { AdhkarAlign, TasbeehCompletion } from '../../types';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
 const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
@@ -42,8 +55,12 @@ export function HisnReader({
   const insets = useSafeAreaInsets();
   const dhikr = useStore((s) => s.dhikr);
   const setDhikrItem = useStore((s) => s.setDhikrItem);
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const playSound = useFeedbackSounds();
   const [copied, setCopied] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -52,19 +69,27 @@ export function HisnReader({
   const cardOffset = useRef<Record<string, number>>({});
   const contentOffset = useRef(0);
 
+  const fontSize = settings.adhkarFontSize;
+  const align = resolveAdhkarAlign(settings.adhkarAlign);
+  const completion: TasbeehCompletion = resolveAdhkarCompletion(settings.adhkarCompletion);
+
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
     if (focusTimer.current) clearTimeout(focusTimer.current);
   }, []);
 
-  const buzz = () => {
-    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+  const buzzTap = () => {
+    if (settings.adhkarHaptics) buzz('tap');
+  };
+
+  const adjustFont = (delta: number) => {
+    updateSettings({ adhkarFontSize: stepAdhkarFontSize(fontSize, delta) }).catch(() => {});
   };
 
   const copyEntry = async (key: string, entry: HisnEntry) => {
     try {
       await Clipboard.setStringAsync(entry.text);
-      buzz();
+      buzzTap();
       setCopied(key);
       if (copyTimer.current) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => setCopied((current) => (current === key ? null : current)), 1600);
@@ -113,8 +138,17 @@ export function HisnReader({
     const key = hisnEntryKey(chapter, index);
     const current = dhikr[key]?.count ?? 0;
     if (current >= entry.count) return;
-    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const nextCount = current + 1;
+    const cue = tapCue({
+      previous: current,
+      next: nextCount,
+      target: entry.count,
+      tapHaptics: settings.adhkarHaptics,
+      tapSound: settings.adhkarSound,
+      completion,
+    });
+    if (cue.haptic) buzz(cue.haptic);
+    if (cue.sound) playSound(cue.sound).catch(() => {});
     setDhikrItem(key, nextCount, entry.count);
     if (nextCount >= entry.count) {
       const next = nextEntry(chapter, index);
@@ -135,26 +169,64 @@ export function HisnReader({
     ]);
   };
 
+  const previewFeedback = () => {
+    if (completion === 'both' || completion === 'vibrate') buzz('done');
+    if (completion === 'both' || completion === 'sound') playSound('complete').catch(() => {});
+  };
+
   const progress = hisnChaptersProgress(chapters, dhikr);
+  const canShrink = fontSize > ADHKAR_FONT_MIN;
+  const canGrow = fontSize < ADHKAR_FONT_MAX;
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: space(24) }}
-      showsVerticalScrollIndicator={false}
-    >
-      <PageHeader title={title} subtitle={subtitle} />
-      {chapters.length === 0 ? (
-        <View style={{ paddingHorizontal: space(4) }}>
-          <Card>
-            <T variant="small" color={colors.textMuted}>
-              {emptyMessage}
-            </T>
-          </Card>
-        </View>
-      ) : (
-        <>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* The title, progress and reading controls stay put while the adhkar scroll. */}
+      <View
+        style={[
+          styles.header,
+          { paddingTop: insets.top, backgroundColor: colors.bg, borderBottomColor: colors.border },
+        ]}
+      >
+        <PageHeader
+          title={title}
+          subtitle={subtitle}
+          actions={
+            <>
+              <Pressable
+                onPress={() => adjustFont(-1)}
+                disabled={!canShrink}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.smallerText')}
+                accessibilityState={{ disabled: !canShrink }}
+              >
+                <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
+              </Pressable>
+              <Pressable
+                onPress={() => adjustFont(1)}
+                disabled={!canGrow}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.largerText')}
+                accessibilityState={{ disabled: !canGrow }}
+              >
+                <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
+              </Pressable>
+              <Pressable
+                onPress={() => setSettingsOpen(true)}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.settings')}
+              >
+                <Icon name="sliders" size={15} color={colors.text} />
+              </Pressable>
+            </>
+          }
+        />
+        {chapters.length > 0 ? (
           <View style={{ paddingHorizontal: space(4), paddingBottom: space(3), gap: space(2) }}>
             <View style={[styles.progressRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               <T variant="tiny" color={colors.textFaint}>
@@ -166,6 +238,24 @@ export function HisnReader({
             </View>
             <Meter percent={progress.percent} height={5} />
           </View>
+        ) : null}
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: space(3), paddingBottom: insets.bottom + space(24) }}
+        showsVerticalScrollIndicator={false}
+      >
+        {chapters.length === 0 ? (
+          <View style={{ paddingHorizontal: space(4) }}>
+            <Card>
+              <T variant="small" color={colors.textMuted}>
+                {emptyMessage}
+              </T>
+            </Card>
+          </View>
+        ) : (
           <View
             style={{ paddingHorizontal: space(4), gap: space(3) }}
             onLayout={(event) => {
@@ -236,7 +326,6 @@ export function HisnReader({
                             size={14}
                             color={copied === key ? colors.primary : colors.textMuted}
                           />
-                          
                         </Pressable>
                         <Pressable
                           onPress={() => shareEntry(chapter, entry)}
@@ -248,7 +337,18 @@ export function HisnReader({
                           <Icon name="share" size={14} color={colors.textMuted} />
                         </Pressable>
                       </View>
-                      <T variant="dhikr" style={[ARABIC, { marginTop: space(3) }]}>
+                      <T
+                        variant="dhikr"
+                        style={[
+                          ARABIC,
+                          {
+                            textAlign: align,
+                            marginTop: space(3),
+                            fontSize,
+                            lineHeight: adhkarLineHeight(fontSize),
+                          },
+                        ]}
+                      >
                         {entry.text}
                       </T>
                       <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -270,20 +370,128 @@ export function HisnReader({
               </React.Fragment>
             ))}
           </View>
-        </>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+
+      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t('adhkar.settingsTitle')}>
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title={t('adhkar.readingSection')} />
+          <Card>
+            <View style={[styles.sizeRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <View style={{ flex: 1 }}>
+                <T variant="body" weight="medium">
+                  {t('adhkar.textSize')}
+                </T>
+                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+                  {t('adhkar.textSizeSub')}
+                </T>
+              </View>
+              <Pressable
+                onPress={() => adjustFont(-1)}
+                disabled={!canShrink}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.smallerText')}
+              >
+                <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
+              </Pressable>
+              <View style={[styles.sizeChip, { backgroundColor: colors.surfaceAlt }]}>
+                <T variant="tiny" weight="semibold" color={colors.textMuted} style={{ writingDirection: 'ltr' }}>
+                  {String(fontSize)}
+                </T>
+              </View>
+              <Pressable
+                onPress={() => adjustFont(1)}
+                disabled={!canGrow}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.largerText')}
+              >
+                <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
+              </Pressable>
+            </View>
+          </Card>
+
+          <Card>
+            <View style={{ gap: space(2) }}>
+              <T variant="body" weight="medium">
+                {t('adhkar.align')}
+              </T>
+              <T variant="tiny" color={colors.textFaint}>
+                {t('adhkar.alignSub')}
+              </T>
+              <Segmented<AdhkarAlign>
+                options={[
+                  { key: 'right', label: t('adhkar.alignRight') },
+                  { key: 'center', label: t('adhkar.alignCenter') },
+                  { key: 'left', label: t('adhkar.alignLeft') },
+                ]}
+                value={align}
+                onChange={(v) => updateSettings({ adhkarAlign: v }).catch(() => {})}
+              />
+            </View>
+          </Card>
+
+          <SectionHeader title={t('adhkar.feedbackSection')} />
+          <Card>
+            <SwitchRow
+              label={t('adhkar.haptics')}
+              sub={Platform.OS === 'web' ? t('adhkar.hapticsWeb') : t('adhkar.hapticsSub')}
+              value={settings.adhkarHaptics}
+              onValueChange={(v) => updateSettings({ adhkarHaptics: v }).catch(() => {})}
+            />
+            <SwitchRow
+              label={t('adhkar.sound')}
+              sub={t('adhkar.soundSub')}
+              value={settings.adhkarSound}
+              onValueChange={(v) => updateSettings({ adhkarSound: v }).catch(() => {})}
+            />
+          </Card>
+
+          <View style={{ gap: space(2) }}>
+            <T variant="body" weight="medium">
+              {t('adhkar.completion')}
+            </T>
+            <T variant="tiny" color={colors.textFaint}>
+              {t('adhkar.completionSub')}
+            </T>
+            <Segmented<TasbeehCompletion>
+              options={[
+                { key: 'both', label: t('adhkar.completionBoth') },
+                { key: 'vibrate', label: t('adhkar.completionVibrate') },
+                { key: 'sound', label: t('adhkar.completionSound') },
+                { key: 'off', label: t('adhkar.completionOff') },
+              ]}
+              value={completion}
+              onChange={(v) => updateSettings({ adhkarCompletion: v }).catch(() => {})}
+            />
+            <Button label={t('adhkar.tryFeedback')} icon="bell" variant="secondary" onPress={previewFeedback} />
+          </View>
+        </View>
+      </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
+  headerBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   progressRow: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space(4) },
   head: { alignItems: 'center', gap: space(2) },
   num: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   countChip: { paddingHorizontal: space(2.5), height: 24, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   action: {
-   width: 30,
+    width: 30,
     height: 30,
     borderRadius: 15,
     alignItems: 'center',
@@ -291,4 +499,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   foot: { alignItems: 'flex-start', gap: 6, marginTop: space(3) },
+  sizeRow: { alignItems: 'center', gap: space(2) },
+  sizeChip: {
+    minWidth: 34,
+    height: 26,
+    paddingHorizontal: space(2),
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

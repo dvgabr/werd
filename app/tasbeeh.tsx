@@ -1,7 +1,6 @@
 import { weekdayShort } from '../src/lib/hijri';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, Vibration, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useStore } from '../src/store';
 import { useTheme } from '../src/theme/useTheme';
 import { useI18n } from '../src/i18n';
@@ -13,29 +12,13 @@ import { Sheet } from '../src/components/Sheet';
 import { ProgressRing } from '../src/components/ProgressRing';
 import { WeekBars } from '../src/components/Bars';
 import { Stat } from '../src/components/Stat';
-import { radius, shadows, space } from '../src/theme';
+import { radius, space } from '../src/theme';
 import { useAudioPlayer } from 'expo-audio';
 import { roundState, tapCue, tasbeehPhrases, type TasbeehPhrase } from '../src/lib/tasbeeh';
+import { buzz } from '../src/lib/feedback';
 import type { TasbeehCompletion } from '../src/types';
 
 const TARGETS = [33, 99, 100, 1000];
-
-const buzz = (kind: 'tap' | 'done') => {
-  // Vibration does not exist in a browser; the settings sheet says so.
-  if (Platform.OS === 'web') return;
-  if (kind === 'done') {
-    // A long single buzz at the target, like a physical tasbeeh; iOS gets the
-    // richer success pattern instead because its vibration length is fixed.
-    try {
-      if (Platform.OS === 'android') Vibration.vibrate(400);
-      else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } catch {
-      // Counting must continue even when the device refuses to vibrate.
-    }
-    return;
-  }
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-};
 
 type Phrase = TasbeehPhrase;
 
@@ -65,7 +48,6 @@ export default function Tasbeeh() {
 
   const choosePhrase = (id: string) => {
     setChosenId(id);
-    setConfirmReset(false);
     setShowCustomTarget(false);
     setCustomTarget('');
     updateSettings({ lastTasbeehId: id }).catch(() => {});
@@ -83,7 +65,7 @@ export default function Tasbeeh() {
   const [newText, setNewText] = useState('');
   const [newTarget, setNewTarget] = useState('33');
   const [addError, setAddError] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [week, setWeek] = useState<{ date: string; total: number }[]>([]);
 
   // Target follows the chosen phrase and its saved session until the user picks
@@ -151,7 +133,7 @@ export default function Tasbeeh() {
 
   const reset = async () => {
     await setTasbeehCount(phrase.id, 0, target);
-    setConfirmReset(false);
+    setResetOpen(false);
     refreshWeek();
   };
 
@@ -206,6 +188,15 @@ export default function Tasbeeh() {
         actions={
           <>
             <Pressable
+              onPress={() => setResetOpen(true)}
+              hitSlop={8}
+              style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('adhkar.reset')}
+            >
+              <Icon name="refresh" size={18} color={colors.text} />
+            </Pressable>
+            <Pressable
               onPress={() => setAnalyticsOpen(true)}
               hitSlop={8}
               style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
@@ -248,7 +239,30 @@ export default function Tasbeeh() {
 
       <Pressable onPress={tap} style={styles.center} accessibilityRole="button" accessibilityLabel={t('tasbeeh.tap')}>
         <View style={styles.ringWrap}>
-          <ProgressRing percent={percent} size={248} stroke={12} color={reached ? colors.success : colors.primary}>
+          <ProgressRing
+            percent={percent}
+            size={248}
+            stroke={12}
+            color={reached ? colors.success : colors.primary}
+            resetOnComplete
+            tip={
+              settings.tasbeehRounds ? (
+                <View
+                  style={[
+                    styles.tipBadge,
+                    {
+                      backgroundColor: reached ? colors.success : colors.primary,
+                      borderColor: colors.bg,
+                    },
+                  ]}
+                >
+                  <T variant="tiny" weight="semibold" color={colors.onPrimary}>
+                    {String(round.round)}
+                  </T>
+                </View>
+              ) : undefined
+            }
+          >
             <T variant="display" style={{ fontSize: 76, lineHeight: 96, writingDirection: 'ltr' }} color={colors.primary}>
               {String(round.inRound)}
             </T>
@@ -256,21 +270,6 @@ export default function Tasbeeh() {
               {`${t('common.of')} ${target}`}
             </T>
           </ProgressRing>
-          {settings.tasbeehRounds ? (
-            <View pointerEvents="none" style={styles.badgeWrap}>
-              <View
-                style={[
-                  styles.roundBadge,
-                  shadows.floating,
-                  { backgroundColor: reached ? colors.success : colors.primary, borderColor: colors.bg },
-                ]}
-              >
-                <T variant="tiny" weight="semibold" color={colors.onPrimary}>
-                  {t('tasbeeh.round', { n: round.round })}
-                </T>
-              </View>
-            </View>
-          ) : null}
         </View>
         <T variant="body" color={colors.textMuted} align="center" numberOfLines={2} style={{ marginTop: space(4), paddingHorizontal: space(6) }}>
           {phrase ? (phrase.custom ? phrase.text : phrase.title) : ''}
@@ -338,18 +337,25 @@ export default function Tasbeeh() {
             <Button label={t('common.save')} onPress={() => applyTarget(Number(customTarget) || target)} style={{ flex: 1 }} />
           </View>
         ) : null}
-
-        <View style={[styles.row, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-          {confirmReset ? (
-            <>
-              <Button label={t('tasbeeh.confirmReset')} onPress={reset} style={{ flex: 1 }} />
-              <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirmReset(false)} style={{ flex: 1 }} />
-            </>
-          ) : (
-            <Button label={t('adhkar.reset')} variant="ghost" icon="close" onPress={() => setConfirmReset(true)} style={{ flex: 1 }} />
-          )}
-        </View>
       </View>
+
+      <Sheet open={resetOpen} onClose={() => setResetOpen(false)} title={t('adhkar.reset')}>
+        <View style={{ gap: space(4) }}>
+          <T variant="body" color={colors.textMuted}>
+            {t('tasbeeh.confirmReset')}
+          </T>
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
+            <Button
+              label={t('adhkar.reset')}
+              onPress={() => {
+                reset().catch(() => {});
+              }}
+              style={{ flex: 1 }}
+            />
+            <Button label={t('common.cancel')} variant="ghost" onPress={() => setResetOpen(false)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Sheet>
 
       {/* Settings: everything that changes how the counter behaves lives here, so
           the counting screen stays a single large target. */}
@@ -556,8 +562,15 @@ export default function Tasbeeh() {
 const styles = StyleSheet.create({
   iconBtn: { width: 36, height: 36, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   ringWrap: { alignItems: 'center', justifyContent: 'center' },
-  badgeWrap: { position: 'absolute', top: -15, left: 0, right: 0, alignItems: 'center' },
-  roundBadge: { minHeight: 30, paddingHorizontal: space(3), borderRadius: radius.pill, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  tipBadge: {
+    minWidth: 26,
+    height: 26,
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   metaRow: { alignItems: 'center', gap: space(4), marginTop: space(2) },
   ltrNumbers: { writingDirection: 'ltr' },
   picker: { alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
