@@ -26,70 +26,69 @@ import { DEFAULT_SETTINGS } from './defaults';
 import { getDb, resetDatabase } from '../db';
 import {
   archiveActivity as dbArchiveActivity,
-  completeMemorizationReview,
-  deleteMemorizationReview,
-  insertHadithRead,
-  insertMemorizationReview,
-  insertTafsirRead,
+  completeMemorizationReview as completeMemorizationReviewRaw,
+  deleteMemorizationReview as deleteMemorizationReviewRaw,
+  insertHadithRead as insertHadithReadRaw,
+  insertMemorizationReview as insertMemorizationReviewRaw,
+  insertTafsirRead as insertTafsirReadRaw,
   listAllScheduleHistory,
   listHabitCategories,
   listUserOccasions,
-  insertUserOccasion,
-  setUserOccasionConfirmation,
-  deleteUserOccasion,
-  insertHabitCategory,
-  updateHabitCategory,
-  deleteHabitCategory,
+  insertUserOccasion as insertUserOccasionRaw,
+  setUserOccasionConfirmation as setUserOccasionConfirmationRaw,
+  deleteUserOccasion as deleteUserOccasionRaw,
+  insertHabitCategory as insertHabitCategoryRaw,
+  updateHabitCategory as updateHabitCategoryRaw,
+  deleteHabitCategory as deleteHabitCategoryRaw,
   listRoutines,
   listAllRoutineSteps,
   routineRecordsBetween,
-  insertRoutine,
-  updateRoutine,
-  deleteRoutine,
-  saveRoutineSteps,
-  upsertRoutineRecord,
-  recordScheduleChange,
+  insertRoutine as insertRoutineRaw,
+  updateRoutine as updateRoutineRaw,
+  deleteRoutine as deleteRoutineRaw,
+  saveRoutineSteps as saveRoutineStepsRaw,
+  upsertRoutineRecord as upsertRoutineRecordRaw,
+  recordScheduleChange as recordScheduleChangeRaw,
   listHadithReads,
   listTafsirReads,
   listMemorizationReviews,
-  rescheduleMemorizationReview,
+  rescheduleMemorizationReview as rescheduleMemorizationReviewRaw,
   reviewsDue,
   dhikrForDate,
   dhikrBetween,
   fastingForDate,
-  freezeDay,
+  freezeDay as freezeDayRaw,
   insertActivity as dbInsertActivity,
-  deleteMemorization,
-  deleteReminder,
+  deleteMemorization as deleteMemorizationRaw,
+  deleteReminder as deleteReminderRaw,
   listCustomDhikr,
   insertCustomDhikr as dbInsertCustomDhikr,
   deleteCustomDhikr as dbDeleteCustomDhikr,
-  deleteReadingSession,
+  deleteReadingSession as deleteReadingSessionRaw,
   findOpenReadingSession,
-  insertBookmark,
-  insertReadingSession,
-  updateReadingSession,
+  insertBookmark as insertBookmarkRaw,
+  insertReadingSession as insertReadingSessionRaw,
+  updateReadingSession as updateReadingSessionRaw,
   listBookmarks,
-  updateBookmarkNotes,
-  deleteBookmark,
-  insertMemorization,
-  insertQuran,
+  updateBookmarkNotes as updateBookmarkNotesRaw,
+  deleteBookmark as deleteBookmarkRaw,
+  insertMemorization as insertMemorizationRaw,
+  insertQuran as insertQuranRaw,
   listMemorization,
   quranBetween,
-  updateMemorization,
+  updateMemorization as updateMemorizationRaw,
   listActivities,
   loadSettingsRow,
   prayersForDate,
   recordsForDate,
   listReminders,
-  upsertReminder,
-  saveSettingsPatch,
+  upsertReminder as upsertReminderRaw,
+  saveSettingsPatch as saveSettingsPatchRaw,
   updateActivity as dbUpdateActivity,
-  upsertDaily,
-  upsertDhikr,
-  upsertFasting,
-  upsertPrayer,
-} from '../db/repositories';
+  upsertDaily as upsertDailyRaw,
+  upsertDhikr as upsertDhikrRaw,
+  upsertFasting as upsertFastingRaw,
+  upsertPrayer as upsertPrayerRaw,} from '../db/repositories';
 import { seedIfEmpty } from '../db/seed';
 import { addDays, dayKey, hhmm, uid } from '../lib/format';
 import { canResume, completeSession, resumeSession } from '../lib/reading-session';
@@ -98,10 +97,14 @@ import { activityDue } from '../lib/report';
 import { QURAN_UNIT_LABEL, wirdGoal, wirdValue } from '../lib/quran-wird';
 import { adhkar } from '../data/content';
 import { rescheduleAll } from '../lib/notifications';
+import { writeFailureKind } from '../lib/write-errors';
+import { rolloverDecision } from '../lib/day-rollover';
 
 type State = {
   ready: boolean;
   error: string | null;
+  /** Set when a local write failed, so the UI can say so and offer a retry (Stage 6 §12). */
+  writeError: string | null;
   settings: Settings;
   activities: Activity[];
   date: string;
@@ -136,6 +139,10 @@ type State = {
 
   init: () => Promise<void>;
   setDate: (date: string) => Promise<void>;
+  /** Called when the app comes back to the front: rolls the day over and refreshes reminders. */
+  syncDay: () => Promise<void>;
+  retryPendingWrites: () => Promise<void>;
+  dismissWriteError: () => void;
   loadDay: (date: string) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   toggleActivity: (activityId: string) => Promise<void>;
@@ -221,9 +228,75 @@ function dayRecordFor(activity: Activity, date: string, existing?: DailyRecord):
   );
 }
 
+
+/* ------------------------------ write failures ------------------------------ */
+/* Stage 6 §12: a local write that fails must never look like a success. The
+   screen still shows the tap (that is the user's intent), and the failed
+   statement is kept so it can be retried instead of being lost. */
+
+type PendingWrite = { id: string; at: string; retry: () => Promise<void> };
+let pendingWrites: PendingWrite[] = [];
+
+const writeFailureMessage = writeFailureKind;
+
+function guardWrite<T extends (...args: never[]) => Promise<unknown>>(fn: T): T {
+  return (async (...args: never[]) => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      const id = uid('w');
+      pendingWrites = [...pendingWrites, { id, at: new Date().toISOString(), retry: async () => { await fn(...args); } }].slice(-20);
+      useStore.setState({ writeError: writeFailureMessage(e) });
+      return undefined as never;
+    }
+  }) as T;
+}
+
+
+/** Repository write functions, guarded: a failed write is reported and kept for a retry. */
+const upsertDaily = guardWrite(upsertDailyRaw);
+const upsertPrayer = guardWrite(upsertPrayerRaw);
+const upsertDhikr = guardWrite(upsertDhikrRaw);
+const upsertFasting = guardWrite(upsertFastingRaw);
+const insertQuran = guardWrite(insertQuranRaw);
+const insertBookmark = guardWrite(insertBookmarkRaw);
+const deleteBookmark = guardWrite(deleteBookmarkRaw);
+const updateBookmarkNotes = guardWrite(updateBookmarkNotesRaw);
+const insertReadingSession = guardWrite(insertReadingSessionRaw);
+const updateReadingSession = guardWrite(updateReadingSessionRaw);
+const deleteReadingSession = guardWrite(deleteReadingSessionRaw);
+const insertMemorization = guardWrite(insertMemorizationRaw);
+const updateMemorization = guardWrite(updateMemorizationRaw);
+const deleteMemorization = guardWrite(deleteMemorizationRaw);
+const insertMemorizationReview = guardWrite(insertMemorizationReviewRaw);
+const completeMemorizationReview = guardWrite(completeMemorizationReviewRaw);
+const deleteMemorizationReview = guardWrite(deleteMemorizationReviewRaw);
+const rescheduleMemorizationReview = guardWrite(rescheduleMemorizationReviewRaw);
+const insertHadithRead = guardWrite(insertHadithReadRaw);
+const insertTafsirRead = guardWrite(insertTafsirReadRaw);
+const upsertReminder = guardWrite(upsertReminderRaw);
+const deleteReminder = guardWrite(deleteReminderRaw);
+const insertHabitCategory = guardWrite(insertHabitCategoryRaw);
+const updateHabitCategory = guardWrite(updateHabitCategoryRaw);
+const deleteHabitCategory = guardWrite(deleteHabitCategoryRaw);
+const insertRoutine = guardWrite(insertRoutineRaw);
+const updateRoutine = guardWrite(updateRoutineRaw);
+const deleteRoutine = guardWrite(deleteRoutineRaw);
+const saveRoutineSteps = guardWrite(saveRoutineStepsRaw);
+const upsertRoutineRecord = guardWrite(upsertRoutineRecordRaw);
+const recordScheduleChange = guardWrite(recordScheduleChangeRaw);
+const insertUserOccasion = guardWrite(insertUserOccasionRaw);
+const setUserOccasionConfirmation = guardWrite(setUserOccasionConfirmationRaw);
+const deleteUserOccasion = guardWrite(deleteUserOccasionRaw);
+const saveSettingsPatch = guardWrite(saveSettingsPatchRaw);
+const freezeDay = guardWrite(freezeDayRaw);
+const dbInsertCustomDhikrSafe = guardWrite(dbInsertCustomDhikr);
+const dbDeleteCustomDhikrSafe = guardWrite(dbDeleteCustomDhikr);
+
 export const useStore = create<State>()((set, get) => ({
   ready: false,
   error: null,
+  writeError: null,
   settings: DEFAULT_SETTINGS,
   activities: [],
   date: dayKey(),
@@ -282,7 +355,9 @@ export const useStore = create<State>()((set, get) => ({
       const reminders = await listReminders();
       const customDhikr = await listCustomDhikr();
       set({ reminders, customDhikr });
-      rescheduleAll(settings, reminders, activities, get().routines).catch(() => {});
+      rescheduleAll(settings, reminders, activities, get().routines).catch((e) => {
+        useStore.setState({ writeError: writeFailureMessage(e) });
+      });
       backfillSnapshots(45).catch(() => {});
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e), ready: true });
@@ -310,6 +385,43 @@ export const useStore = create<State>()((set, get) => ({
     await get().loadDay(date);
   },
 
+  /**
+   * Runs when the app returns to the foreground and when the clock crosses
+   * midnight. Without it, an app left open keeps writing to yesterday's records
+   * and reminders stay scheduled on the old day and the old timezone. Screens
+   * read the store, so the new day reaches them without a reload.
+   */
+  syncDay: async () => {
+    const today = dayKey();
+    const decision = rolloverDecision({
+      date: get().date,
+      todayKey: today,
+      lastRun: get().settings.notifLastRun,
+      now: Date.now(),
+    });
+    if (decision.reload) await get().loadDay(today);
+    if (!decision.reschedule) return;
+    const result = await rescheduleAll(get().settings, get().reminders, get().activities, get().routines).catch(() => null);
+    if (result) set({ settings: { ...get().settings, notifScheduledCount: result.count, notifLastRun: result.at } });
+  },
+
+  retryPendingWrites: async () => {
+    const queue = pendingWrites;
+    pendingWrites = [];
+    const failed: PendingWrite[] = [];
+    for (const item of queue) {
+      try {
+        await item.retry();
+      } catch {
+        failed.push(item);
+      }
+    }
+    pendingWrites = failed;
+    set({ writeError: failed.length ? 'WRITE_FAILED' : null });
+  },
+
+  dismissWriteError: () => set({ writeError: null }),
+
   updateSettings: async (patch: Partial<Settings>) => {
     const next = { ...get().settings, ...patch };
     set({ settings: next });
@@ -329,7 +441,11 @@ export const useStore = create<State>()((set, get) => ({
       patch.quietStart != null ||
       patch.quietEnd != null
     ) {
-      rescheduleAll(next, get().reminders, get().activities, get().routines).catch(() => {});
+      rescheduleAll(next, get().reminders, get().activities, get().routines, {
+        ask: patch.notifications === true,
+      }).catch((e) => {
+        useStore.setState({ writeError: writeFailureMessage(e) });
+      });
     }
     if (patch.quranGoal != null || patch.quranUnit != null || patch.dailyDhikrTarget != null) {
       const acts = get().activities;
@@ -927,14 +1043,18 @@ export const useStore = create<State>()((set, get) => ({
     await upsertReminder(r);
     const reminders = await listReminders();
     set({ reminders });
-    rescheduleAll(get().settings, reminders, get().activities, get().routines).catch(() => {});
+    rescheduleAll(get().settings, reminders, get().activities, get().routines).catch((e) => {
+      useStore.setState({ writeError: writeFailureMessage(e) });
+    });
   },
 
   removeReminder: async (id) => {
     await deleteReminder(id);
     const reminders = await listReminders();
     set({ reminders });
-    rescheduleAll(get().settings, reminders, get().activities, get().routines).catch(() => {});
+    rescheduleAll(get().settings, reminders, get().activities, get().routines).catch((e) => {
+      useStore.setState({ writeError: writeFailureMessage(e) });
+    });
   },
 
   undoLast: async () => {
@@ -1010,13 +1130,13 @@ export const useStore = create<State>()((set, get) => ({
       target: Math.max(1, Math.round(target) || 33),
       createdAt: new Date().toISOString(),
     };
-    await dbInsertCustomDhikr(rec);
+    await dbInsertCustomDhikrSafe(rec);
     set({ customDhikr: await listCustomDhikr() });
     return rec;
   },
 
   removeCustomDhikr: async (id) => {
-    await dbDeleteCustomDhikr(id);
+    await dbDeleteCustomDhikrSafe(id);
     const dhikr = { ...get().dhikr };
     delete dhikr[`tasbeeh_${id}`];
     set({ customDhikr: await listCustomDhikr(), dhikr });

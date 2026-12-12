@@ -1,66 +1,103 @@
 import { getDb } from './index';
+import { MIGRATIONS } from './schema';
+import { USER_TABLES, type UserTable } from './tables';
+import {
+  buildBackup,
+  parseBackup,
+  restoreStatements,
+  summarizeBackup,
+  BackupError,
+  type BackupFile,
+  type BackupTables,
+  type BackupSummary,
+} from './backup-format';
 
-/** Tables included in a backup, in insert-safe order (settings/activities first). */
-const TABLES = [
-  'settings',
-  'activities',
-  'activity_snapshots',
-  'daily_records',
-  'prayer_records',
-  'quran_records',
-  'dhikr_sessions',
-  'fasting_records',
-  'reminders',
-  'bookmarks',
-  'memorization',
-] as const;
+export type { BackupFile, BackupSummary, BackupTable } from './backup-format';
+export { BackupError, summarizeBackup } from './backup-format';
 
-export type BackupTable = (typeof TABLES)[number];
-export type Backup = {
-  app: 'ward';
-  version: 1;
-  createdAt: string;
-  counts: Partial<Record<BackupTable, number>>;
-  tables: Partial<Record<BackupTable, Record<string, unknown>[]>>;
-};
+export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
-export async function exportBackup(currentSettings?: Record<string, unknown>): Promise<Backup> {
+/** The live column list per table, read from SQLite itself. */
+export async function allowedColumns(): Promise<Record<string, string[]>> {
   const db = await getDb();
-  const tables: Backup['tables'] = {};
-  const counts: Backup['counts'] = {};
-  for (const t of TABLES) {
-    const rows = await db.getAllAsync<Record<string, unknown>>(`SELECT * FROM ${t}`);
-    tables[t] = rows;
-    counts[t] = rows.length;
+  const out: Record<string, string[]> = {};
+  for (const table of USER_TABLES) {
+    const rows = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+    out[table] = rows.map((r) => r.name);
   }
-  // Settings live in memory until something changes; always carry the effective values.
-  if (currentSettings) {
-    const rows = Object.entries(currentSettings).map(([key, value]) => ({ key, value: JSON.stringify(value) }));
-    tables.settings = rows;
-    counts.settings = rows.length;
-  }
-  return { app: 'ward', version: 1, createdAt: new Date().toISOString(), counts, tables };
+  return out;
 }
 
-export function parseBackup(text: string): Backup {
-  const data = JSON.parse(text) as Backup;
-  if (!data || data.app !== 'ward' || !data.tables) throw new Error('INVALID_BACKUP');
-  return data;
+/**
+ * Everything the user made, and nothing of the bundled content. Every table in
+ * USER_TABLES is read: a table that is in the schema but not in that list fails
+ * tests/backup.test.ts before it can be shipped.
+ */
+export async function exportBackup(currentSettings?: Record<string, unknown>): Promise<BackupFile> {
+  const db = await getDb();
+  const tables: BackupTables = {};
+  for (const table of USER_TABLES) {
+    tables[table] = await db.getAllAsync<Record<string, unknown>>(`SELECT * FROM ${table}`);
+  }
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  return buildBackup({
+    tables,
+    schemaVersion: row?.user_version ?? CURRENT_SCHEMA_VERSION,
+    settingsOverride: currentSettings,
+  });
 }
 
-/** Replaces all local data with the backup contents. */
-export async function restoreBackup(data: Backup): Promise<void> {
+/**
+ * Reads a file and validates it against the live schema without writing
+ * anything. The screen shows what the file holds before the user decides.
+ */
+export async function readBackup(text: string): Promise<{ file: BackupFile; summary: BackupSummary }> {
+  const file = parseBackup(text, {
+    allowedColumns: await allowedColumns(),
+    currentSchemaVersion: CURRENT_SCHEMA_VERSION,
+  });
+  return { file, summary: summarizeBackup(file) };
+}
+
+/**
+ * Replaces all local data with the backup. The whole write is one transaction and
+ * it re-counts every table before committing, so a partial restore can never be
+ * left behind: it either lands completely or the database is untouched.
+ */
+export async function restoreBackup(data: BackupFile): Promise<Record<string, number>> {
   const db = await getDb();
+  const allowed = await allowedColumns();
+  const statements = restoreStatements(data, allowed);
+  const restored: Record<string, number> = {};
+  for (const table of USER_TABLES) restored[table] = data.tables[table]?.length ?? 0;
+
   await db.withTransactionAsync(async () => {
-    for (const t of [...TABLES].reverse()) await db.execAsync(`DELETE FROM ${t}`);
-    for (const t of TABLES) {
-      const rows = data.tables[t] ?? [];
-      for (const row of rows) {
-        const cols = Object.keys(row);
-        if (!cols.length) continue;
-        const sql = `INSERT OR REPLACE INTO ${t} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`;
-        await db.runAsync(sql, ...cols.map((c) => (row[c] === undefined ? null : (row[c] as never))));
-      }
+    for (const { sql, params } of statements) {
+      await db.runAsync(sql, ...(params as never[]));
+    }
+    for (const table of USER_TABLES) {
+      const expected = data.tables[table]?.length ?? 0;
+      const got = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
+      if ((got?.n ?? 0) !== expected) throw new BackupError('COUNT_MISMATCH', table);
     }
   });
+
+  return restored;
+}
+
+export type { UserTable };
+
+/** Row counts per table, for the "what will be replaced" summary. */
+export async function countRows(): Promise<Record<string, number>> {
+  const db = await getDb();
+  const out: Record<string, number> = {};
+  for (const table of USER_TABLES) {
+    const row = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
+    out[table] = row?.n ?? 0;
+  }
+  return out;
+}
+
+export function totalRows(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }

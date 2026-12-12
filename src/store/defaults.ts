@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hijriOffset: 0,
   notifications: true,
   notifAsked: false,
+  notifScheduledCount: 0,
+  notifLastRun: null,
   prayerReminders: true,
   adhkarReminders: true,
   wirdReminder: true,

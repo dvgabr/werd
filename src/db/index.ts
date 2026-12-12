@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { MIGRATIONS } from './schema';
+import { resetStatements } from './tables';
 
 const DB_NAME = 'ward.db';
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -54,10 +55,18 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
+/**
+ * Empties every table the app owns. The list comes from the schema itself
+ * (`sqlite_master`), so a table added by a future migration is erased too
+ * instead of surviving a "delete everything" the user asked for.
+ */
 export async function resetDatabase(): Promise<void> {
   const db = await getDb();
-  const tables = ['daily_records', 'prayer_records', 'quran_records', 'dhikr_sessions', 'fasting_records', 'reminders', 'bookmarks', 'memorization', 'activities', 'settings'];
+  const rows = await db.getAllAsync<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_expo%'",
+  );
+  const statements = resetStatements(rows.map((r) => r.name));
   await db.withTransactionAsync(async () => {
-    for (const t of tables) await db.execAsync(`DELETE FROM ${t}`);
+    for (const sql of statements) await db.execAsync(sql);
   });
 }

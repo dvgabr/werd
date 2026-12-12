@@ -9,9 +9,9 @@ import { SwitchRow , Button } from '../../src/components/controls';
 import { radius, space } from '../../src/theme';
 import {
   getPermissionState,
+  getScheduledCount,
   openSystemSettings,
   requestPermission,
-  rescheduleAll,
   type PermState,
 } from '../../src/lib/notifications';
 import { Icon } from '../../src/components/Icon';
@@ -92,12 +92,27 @@ export default function NotificationSettings() {
   const { t, rtl } = useI18n();
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
+  const [live, setLive] = React.useState<number | null>(null);
 
+  // What the OS actually holds, read back from the system rather than assumed.
+  React.useEffect(() => {
+    let alive = true;
+    getScheduledCount().then((n) => {
+      if (alive) setLive(n);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [settings.notifLastRun, settings.notifications]);
+
+  // Scheduling happens in one place only: updateSettings, which passes every
+  // reminder, habit and routine. Calling rescheduleAll here as well used to
+  // cancel the habit and routine reminders the first call had just scheduled.
   const save = async (patch: Parameters<typeof updateSettings>[0]) => {
     await updateSettings(patch);
-    const next = { ...settings, ...patch };
-    rescheduleAll(next).catch(() => {});
   };
+
+  const scheduledNow = live ?? settings.notifScheduledCount;
 
   return (
     <Screen>
@@ -137,6 +152,18 @@ export default function NotificationSettings() {
               value={settings.dailySummary}
               onValueChange={(v) => save({ dailySummary: v })}
             />
+          </Card>
+        </View>
+
+        <View>
+          <SectionHeader title={t('notif.diagnostics')} />
+          <Card style={{ gap: space(2) }}>
+            <T variant="body" weight="medium">
+              {scheduledNow > 0 ? t('notif.diagnosticsCount', { n: scheduledNow }) : t('notif.diagNone')}
+            </T>
+            <T variant="tiny" color={colors.textMuted}>
+              {t('notif.diagnosticsSub')}
+            </T>
           </Card>
         </View>
 

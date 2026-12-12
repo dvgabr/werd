@@ -13,6 +13,8 @@ import { Icon } from '../src/components/Icon';
 import { attachNotificationActions } from '../src/lib/notification-actions';
 import { Splash } from '../src/components/Splash';
 import { UndoBar } from '../src/components/UndoBar';
+import { WriteErrorBar } from '../src/components/WriteErrorBar';
+import { useDayRollover } from '../src/hooks/useDayRollover';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 
 export default function RootLayout() {
@@ -49,6 +51,7 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => attachNotificationActions(), []);
+  useDayRollover();
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -63,6 +66,7 @@ export default function RootLayout() {
             }}
           />
           <UndoBar />
+          <WriteErrorBar />
           {showSplash ? <Splash ready={loaded && ready && minElapsed} error={error} onDone={() => setShowSplash(false)} /> : null}
         </ErrorBoundary>
       </SafeAreaProvider>

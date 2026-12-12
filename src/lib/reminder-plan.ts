@@ -1,7 +1,8 @@
-import type { Activity, Routine, Settings } from '../types';
+import type { Activity, PrayerKey, Reminder, Routine, Settings } from '../types';
 import { addDays } from './format';
 import { fastingKind } from './fasting';
 import { routineActiveDays } from './routines';
+import { PRAYER_KEYS, scheduleFor } from './prayer';
 
 /**
  * Reminder planning (Stage 4 §8), kept pure so it can be tested without the OS
@@ -13,11 +14,24 @@ import { routineActiveDays } from './routines';
 export type PlannedReminder = {
   /** Stable key so the same reminder is never scheduled twice. */
   key: string;
-  kind: 'habit' | 'routine' | 'fasting';
+  kind: 'prayer' | 'before' | 'adhkar' | 'wird' | 'summary' | 'habit' | 'routine' | 'fasting';
   title: string;
   body: string;
   at: Date;
+  /** Set on activity reminders, so the notification's buttons know what to mark. */
+  activityId?: string;
 };
+
+/** True when the clock is inside the quiet window; `start > end` means it wraps midnight. */
+export function inQuietHours(at: Date, start: string, end: string): boolean {
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  if ([sh, sm, eh, em].some((n) => !Number.isFinite(n))) return false;
+  const minutes = at.getHours() * 60 + at.getMinutes();
+  const s = sh * 60 + sm;
+  const e = eh * 60 + em;
+  return s <= e ? minutes >= s && minutes <= e : minutes >= s || minutes <= e;
+}
 
 const DAY = 86400000;
 
@@ -120,4 +134,160 @@ export function planFastingReminders(args: {
     });
   }
   return out;
+}
+
+/* ----------------------------- the whole plan ------------------------------ */
+/**
+ * Every reminder the app wants to schedule, in one pure function (Stage 6 §9).
+ *
+ * The plan is the single source of truth for notifications: the OS layer only
+ * executes it. That is what keeps a reminder from being planned twice (the old
+ * code scheduled the fasting reminder from two places), and it lets the tests
+ * count exactly what a day would produce without a device.
+ */
+export const PRAYER_DAYS = 2;
+
+/**
+ * Hard ceiling below the iOS limit of 64 pending local notifications. iOS keeps
+ * only the soonest 64 and drops the rest without telling the app, so the plan is
+ * capped and the diagnostics line reports how many were held back.
+ */
+export const MAX_SCHEDULED = 60;
+export const HABIT_DAYS = 7;
+
+const PRAYER_NAMES: Record<PrayerKey, { ar: string; en: string }> = {
+  fajr: { ar: 'الفجر', en: 'Fajr' },
+  dhuhr: { ar: 'الظهر', en: 'Dhuhr' },
+  asr: { ar: 'العصر', en: 'Asr' },
+  maghrib: { ar: 'المغرب', en: 'Maghrib' },
+  isha: { ar: 'العشاء', en: 'Isha' },
+};
+
+export function planAllReminders(args: {
+  settings: Settings;
+  reminders?: Reminder[];
+  activities?: Activity[];
+  routines?: Routine[];
+  from: Date;
+}): PlannedReminder[] {
+  const { settings, reminders = [], activities = [], routines = [], from } = args;
+  const lang: 'ar' | 'en' = settings.lang === 'ar' ? 'ar' : 'en';
+  const items: PlannedReminder[] = [];
+
+  if (settings.prayerReminders) {
+    for (let d = 0; d < PRAYER_DAYS; d += 1) {
+      const day = addDays(from, d);
+      const times = scheduleFor(day, settings);
+      for (const key of PRAYER_KEYS) {
+        const at = times[key];
+        const name = PRAYER_NAMES[key][lang];
+        items.push({
+          key: `prayer:${key}:${d}`,
+          kind: 'prayer',
+          at,
+          title: lang === 'ar' ? `حان وقت ${name}` : `Time for ${name}`,
+          body: lang === 'ar' ? 'الله أكبر' : 'Allahu Akbar',
+        });
+        if (settings.beforePrayerReminder) {
+          items.push({
+            key: `before:${key}:${d}`,
+            kind: 'before',
+            at: new Date(at.getTime() - 20 * 60000),
+            title: lang === 'ar' ? `باقي ٢٠ دقيقة على ${name}` : `20 minutes to ${name}`,
+            body: lang === 'ar' ? 'استعد للصلاة' : 'Get ready for prayer',
+          });
+        }
+      }
+    }
+  }
+
+  if (settings.adhkarReminders) {
+    const times = scheduleFor(from, settings);
+    items.push({
+      key: 'adhkar:morning',
+      kind: 'adhkar',
+      at: new Date(times.fajr.getTime() + 45 * 60000),
+      title: lang === 'ar' ? 'أذكار الصباح' : 'Morning adhkar',
+      body: lang === 'ar' ? 'وقت الورد' : 'Time for your adhkar',
+    });
+    items.push({
+      key: 'adhkar:evening',
+      kind: 'adhkar',
+      at: new Date(times.asr.getTime() + 30 * 60000),
+      title: lang === 'ar' ? 'أذكار المساء' : 'Evening adhkar',
+      body: lang === 'ar' ? 'وقت الورد' : 'Time for your adhkar',
+    });
+  }
+
+  if (settings.wirdReminder) {
+    const at = new Date(from);
+    at.setHours(20, 0, 0, 0);
+    if (at.getTime() <= from.getTime()) at.setDate(at.getDate() + 1);
+    items.push({
+      key: 'wird',
+      kind: 'wird',
+      at,
+      title: lang === 'ar' ? 'ورد القرآن' : 'Quran portion',
+      body: lang === 'ar' ? 'اقرأ وردك اليومي' : 'Read your daily portion',
+    });
+  }
+
+  if (settings.dailySummary) {
+    const at = new Date(from);
+    at.setHours(21, 30, 0, 0);
+    if (at.getTime() <= from.getTime()) at.setDate(at.getDate() + 1);
+    items.push({
+      key: 'summary',
+      kind: 'summary',
+      at,
+      title: lang === 'ar' ? 'ملخص يومك' : 'Your day',
+      body: lang === 'ar' ? 'شوف إنجازك النهاردة' : 'See how today went',
+    });
+  }
+
+  const byId = new Map(activities.map((a) => [a.id, a]));
+  for (const reminder of reminders) {
+    if (!reminder.enabled) continue;
+    const activity = byId.get(reminder.activityId);
+    if (!activity || !activity.enabled || activity.archived) continue;
+    const [hh, mm] = reminder.time.split(':').map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh > 23 || mm > 59) continue;
+    const days = reminder.days ? reminder.days.split(',').map((d) => Number(d.trim())) : null;
+    for (let d = 0; d < HABIT_DAYS; d += 1) {
+      const day = addDays(from, d);
+      if (days && days.length && !days.includes(day.getDay())) continue;
+      const at = new Date(day);
+      at.setHours(hh, mm, 0, 0);
+      items.push({
+        key: `habit:${activity.id}:${d}`,
+        kind: 'habit',
+        at,
+        activityId: activity.id,
+        title: lang === 'ar' ? activity.titleAr : activity.titleEn,
+        body:
+          lang === 'ar'
+            ? activity.tracking === 'boolean'
+              ? 'لم تسجّله النهاردة — دقيقة واحدة تكفي'
+              : `هدفك ${activity.target}${activity.unitAr ? ` ${activity.unitAr}` : ''}`
+            : activity.tracking === 'boolean'
+              ? 'Not recorded today — one tap is enough'
+              : `Today's target: ${activity.target}`,
+      });
+    }
+  }
+
+  items.push(...planRoutineReminders({ routines, lang, from, days: HABIT_DAYS }));
+  items.push(...planFastingReminders({ settings, lang, from }));
+
+  // One entry per key, never in the past, and never inside quiet hours.
+  const seen = new Set<string>();
+  const clean: PlannedReminder[] = [];
+  for (const item of items) {
+    if (seen.has(item.key)) continue;
+    if (item.at.getTime() <= from.getTime()) continue;
+    if (inQuietHours(item.at, settings.quietStart, settings.quietEnd)) continue;
+    seen.add(item.key);
+    clean.push(item);
+  }
+  return clean.sort((a, b) => a.at.getTime() - b.at.getTime());
 }

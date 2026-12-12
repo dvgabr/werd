@@ -138,6 +138,10 @@ export interface Settings {
   hijriOffset: number;
   notifications: boolean;
   notifAsked: boolean;
+  /** Diagnostics: what the OS holds after the last schedule run (Stage 6 §9). */
+  notifScheduledCount: number;
+  /** ISO time of the last schedule run, so the screen can say when it last synced reminders. */
+  notifLastRun: string | null;
   prayerReminders: boolean;
   adhkarReminders: boolean;
   wirdReminder: boolean;
