@@ -193,6 +193,10 @@ export interface Settings {
   hadithDailyTarget: number;
   hadithLastId: string | null;
   tafsirDailyTarget: number;
+  /** Tafsir ayah the user read last, so reading can continue where it stopped. */
+  tafsirLastId: string | null;
+  /** Selected full-Quran tafsir source id (one of the eight bundled sources). */
+  tafsirSource: string;
   dailyDhikrTarget: number;
 }
 

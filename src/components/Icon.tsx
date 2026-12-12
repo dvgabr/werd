@@ -32,7 +32,8 @@ export type IconName =
   | 'shuffle'
   | 'search'
   | 'copy'
-  | 'arrowUp';
+  | 'arrowUp'
+  | 'refresh';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -223,6 +224,13 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
         );
       case 'arrowUp':
         return <Path d="M12 19.4V4.6M6 10.6 12 4.6l6 6" {...common} />;
+      case 'refresh':
+        return (
+          <>
+            <Path d="M19.6 12a7.6 7.6 0 1 1-2.2-5.4" {...common} />
+            <Path d="M19.6 4.2v5h-5" {...common} />
+          </>
+        );
       default:
         return null;
     }

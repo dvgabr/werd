@@ -52,5 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hadithDailyTarget: 1,
   hadithLastId: null,
   tafsirDailyTarget: 1,
+  tafsirLastId: null,
+  tafsirSource: 'muyassar',
   dailyDhikrTarget: 100,
 };

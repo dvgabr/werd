@@ -1,6 +1,7 @@
 import rawQuran from '../data/quran.json';
 import type { HadithRead, Memorization, MemorizationReview, QuranRecord, ReadingSession, TafsirRead } from '../types';
 import { memorizedAyahs } from './memorization';
+import { parseTafsirRefId } from './tafsir';
 
 /**
  * Reading analytics for the Quran, memorization, hadith and tafsir modules
@@ -307,7 +308,13 @@ export function tafsirAnalytics(args: { reads: TafsirRead[]; todayKey: string; a
   const days = new Set(reads.map((r) => r.readAt.slice(0, 10)));
   const week = windowKeys(todayKey, 7);
   const month = windowKeys(todayKey, 30);
-  const distinct = new Set(reads.map((r) => r.tafsirId)).size;
+  const distinct = new Set(
+    reads.map((r) => {
+      const parsed = parseTafsirRefId(r.tafsirId);
+      // The same ayah in two tafsirs is still one explained ayah.
+      return parsed ? `${parsed.surah}:${parsed.ayah}` : r.tafsirId;
+    }),
+  ).size;
   return {
     total: reads.length,
     distinct,

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { dayKey } from '../lib/format';
 import { listHadithReads, listReadingSessions, listTafsirReads, quranBetween, reviewsBetween } from '../db/repositories';
-import { hadithProvider, tafsirProvider } from '../content';
+import { hadithProvider } from '../content';
+import { QURAN_AYAH_COUNT } from '../lib/tafsir';
 import {
   hadithAnalytics,
   memorizationAnalytics,
@@ -67,7 +68,7 @@ export function useReadingAnalytics(): ReadingAnalytics {
   }, [todayKey, quranVersion, hadithVersion, tafsirVersion, reviewVersion]);
 
   const collections = useMemo(() => hadithProvider.collections, []);
-  const tafsirAvailable = useMemo(() => tafsirProvider.all().length, []);
+  const tafsirAvailable = QURAN_AYAH_COUNT;
 
   return {
     quran: useMemo(

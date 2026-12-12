@@ -96,6 +96,7 @@ import { canResume, completeSession, resumeSession } from '../lib/reading-sessio
 import { scheduleFor } from '../lib/prayer';
 import { activityDue } from '../lib/report';
 import { QURAN_UNIT_LABEL, normaliseQuranUnit, wirdGoal, wirdValue } from '../lib/quran-wird';
+import { resolveTafsirSource } from '../data/tafsir-sources';
 import { adhkar } from '../data/content';
 import { rescheduleAll } from '../lib/notifications';
 import { writeFailureKind } from '../lib/write-errors';
@@ -347,6 +348,8 @@ export const useStore = create<State>()((set, get) => ({
         ...clean,
         // A minutes unit written by an older build becomes pages.
         quranUnit: normaliseQuranUnit(clean.quranUnit ?? DEFAULT_SETTINGS.quranUnit),
+        // A source removed from a future build falls back to the bundled one.
+        tafsirSource: resolveTafsirSource(clean.tafsirSource ?? DEFAULT_SETTINGS.tafsirSource).id,
       };
       await seedIfEmpty(settings);
       const activities = (await listActivities()).filter((a) => !a.archived);
@@ -363,7 +366,9 @@ export const useStore = create<State>()((set, get) => ({
       set({ reviews: await reviewsDue(reviewFrom, reviewTo) });
       set({
         hadithReads: await listHadithReads(dayKey(new Date(Date.now() - 90 * 86400000)), dayKey(new Date(Date.now() + 86400000))),
-        tafsirReads: await listTafsirReads(dayKey(new Date(Date.now() - 90 * 86400000)), dayKey(new Date(Date.now() + 86400000))),
+        // Tafsir progress is cumulative, so every read is loaded, not just the
+        // analytics window; otherwise old progress would silently disappear.
+        tafsirReads: await listTafsirReads('2000-01-01', dayKey(new Date(Date.now() + 86400000))),
       });
       set({ ready: true, error: null });
       const reminders = await listReminders();
@@ -1025,14 +1030,15 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   loadTafsirReads: async () => {
-    const from = dayKey(new Date(Date.now() - 90 * 86400000));
-    set({ tafsirReads: await listTafsirReads(from, dayKey(new Date(Date.now() + 86400000))) });
+    // Cumulative progress needs every read, so the window starts at the epoch.
+    set({ tafsirReads: await listTafsirReads('2000-01-01', dayKey(new Date(Date.now() + 86400000))) });
   },
 
   markTafsirRead: async (tafsirId, durationSeconds = 0) => {
     const rec: TafsirRead = { id: uid('tr'), tafsirId, readAt: new Date().toISOString(), durationSeconds, notes: null };
     await insertTafsirRead(rec);
     await get().loadTafsirReads();
+    await get().updateSettings({ tafsirLastId: tafsirId });
     const daily = get().activities.find((a) => a.key === 'tafsir');
     if (daily) {
       const today = dayKey(new Date());
