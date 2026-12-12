@@ -97,6 +97,9 @@ import { adhkar } from '../data/content';
 import { rescheduleAll } from '../lib/notifications';
 import { writeFailureKind } from '../lib/write-errors';
 import { rolloverDecision } from '../lib/day-rollover';
+import { daysToBackfill } from '../lib/snapshot-backfill';
+import { currentOffsetMinutes, timezoneChanged } from '../lib/timezone-watch';
+import { withQueue } from '../sync/outbox';
 
 type State = {
   ready: boolean;
@@ -254,28 +257,28 @@ function guardWrite<T extends (...args: never[]) => Promise<unknown>>(fn: T): T 
 
 
 /** Repository write functions, guarded: a failed write is reported and kept for a retry. */
-const upsertDaily = guardWrite(upsertDailyRaw);
-const upsertPrayer = guardWrite(upsertPrayerRaw);
-const upsertDhikr = guardWrite(upsertDhikrRaw);
-const upsertFasting = guardWrite(upsertFastingRaw);
-const insertQuran = guardWrite(insertQuranRaw);
-const insertBookmark = guardWrite(insertBookmarkRaw);
-const deleteBookmark = guardWrite(deleteBookmarkRaw);
+const upsertDaily = guardWrite(withQueue(upsertDailyRaw, (rec: DailyRecord) => ({ table: 'daily_records', id: rec.id, payload: rec })));
+const upsertPrayer = guardWrite(withQueue(upsertPrayerRaw, (rec: PrayerRecord) => ({ table: 'prayer_records', id: rec.id, payload: rec })));
+const upsertDhikr = guardWrite(withQueue(upsertDhikrRaw, (rec: DhikrSession) => ({ table: 'dhikr_sessions', id: rec.id, payload: rec })));
+const upsertFasting = guardWrite(withQueue(upsertFastingRaw, (rec: FastingRecord) => ({ table: 'fasting_records', id: rec.id, payload: rec })));
+const insertQuran = guardWrite(withQueue(insertQuranRaw, (rec: QuranRecord) => ({ table: 'quran_records', id: rec.id, payload: rec })));
+const insertBookmark = guardWrite(withQueue(insertBookmarkRaw, (b: Bookmark) => ({ table: 'bookmarks', id: b.id, payload: b })));
+const deleteBookmark = guardWrite(withQueue(deleteBookmarkRaw, (id: string) => ({ table: 'bookmarks', id, op: 'delete' as const })));
 const updateBookmarkNotes = guardWrite(updateBookmarkNotesRaw);
-const insertReadingSession = guardWrite(insertReadingSessionRaw);
-const updateReadingSession = guardWrite(updateReadingSessionRaw);
+const insertReadingSession = guardWrite(withQueue(insertReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
+const updateReadingSession = guardWrite(withQueue(updateReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
 const deleteReadingSession = guardWrite(deleteReadingSessionRaw);
-const insertMemorization = guardWrite(insertMemorizationRaw);
-const updateMemorization = guardWrite(updateMemorizationRaw);
-const deleteMemorization = guardWrite(deleteMemorizationRaw);
-const insertMemorizationReview = guardWrite(insertMemorizationReviewRaw);
+const insertMemorization = guardWrite(withQueue(insertMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
+const updateMemorization = guardWrite(withQueue(updateMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
+const deleteMemorization = guardWrite(withQueue(deleteMemorizationRaw, (id: string) => ({ table: 'memorization', id, op: 'delete' as const })));
+const insertMemorizationReview = guardWrite(withQueue(insertMemorizationReviewRaw, (review: MemorizationReview) => ({ table: 'memorization_reviews', id: review.id, payload: review })));
 const completeMemorizationReview = guardWrite(completeMemorizationReviewRaw);
 const deleteMemorizationReview = guardWrite(deleteMemorizationReviewRaw);
 const rescheduleMemorizationReview = guardWrite(rescheduleMemorizationReviewRaw);
-const insertHadithRead = guardWrite(insertHadithReadRaw);
-const insertTafsirRead = guardWrite(insertTafsirReadRaw);
-const upsertReminder = guardWrite(upsertReminderRaw);
-const deleteReminder = guardWrite(deleteReminderRaw);
+const insertHadithRead = guardWrite(withQueue(insertHadithReadRaw, (rec: HadithRead) => ({ table: 'hadith_reads', id: rec.id, payload: rec })));
+const insertTafsirRead = guardWrite(withQueue(insertTafsirReadRaw, (rec: TafsirRead) => ({ table: 'tafsir_reads', id: rec.id, payload: rec })));
+const upsertReminder = guardWrite(withQueue(upsertReminderRaw, (rec: Reminder) => ({ table: 'reminders', id: rec.id, payload: rec })));
+const deleteReminder = guardWrite(withQueue(deleteReminderRaw, (id: string) => ({ table: 'reminders', id, op: 'delete' as const })));
 const insertHabitCategory = guardWrite(insertHabitCategoryRaw);
 const updateHabitCategory = guardWrite(updateHabitCategoryRaw);
 const deleteHabitCategory = guardWrite(deleteHabitCategoryRaw);
@@ -358,7 +361,7 @@ export const useStore = create<State>()((set, get) => ({
       rescheduleAll(settings, reminders, activities, get().routines).catch((e) => {
         useStore.setState({ writeError: writeFailureMessage(e) });
       });
-      backfillSnapshots(45).catch(() => {});
+      void backfillSnapshots(45, settings.snapshotThrough);
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e), ready: true });
     }
@@ -393,6 +396,12 @@ export const useStore = create<State>()((set, get) => ({
    */
   syncDay: async () => {
     const today = dayKey();
+    // A new timezone moves every prayer time, so reminders are replanned even if
+    // the day itself did not change.
+    const offset = currentOffsetMinutes();
+    const moved = timezoneChanged(get().settings.tzOffsetMinutes, offset);
+    if (moved) await saveSettingsPatch({ tzOffsetMinutes: offset }).catch(() => {});
+    if (moved) set({ settings: { ...get().settings, tzOffsetMinutes: offset } });
     const decision = rolloverDecision({
       date: get().date,
       todayKey: today,
@@ -400,7 +409,7 @@ export const useStore = create<State>()((set, get) => ({
       now: Date.now(),
     });
     if (decision.reload) await get().loadDay(today);
-    if (!decision.reschedule) return;
+    if (!decision.reschedule && !moved) return;
     const result = await rescheduleAll(get().settings, get().reminders, get().activities, get().routines).catch(() => null);
     if (result) set({ settings: { ...get().settings, notifScheduledCount: result.count, notifLastRun: result.at } });
   },
@@ -1200,9 +1209,20 @@ async function freezeDaySnapshot(date: string): Promise<void> {
   }
 }
 
-/** Freeze the recent past once, so history is stable even for days never opened. */
-async function backfillSnapshots(days: number): Promise<void> {
-  for (let i = 1; i <= days; i += 1) {
-    await freezeDaySnapshot(dayKey(new Date(Date.now() - i * 86400000)));
+/**
+ * Freeze the recent past once, so history is stable even for days never opened.
+ * Only the days not covered by the stored mark are visited: the first launch does
+ * the 45-day walk, later launches do one or none.
+ */
+async function backfillSnapshots(days: number, through: string | null): Promise<void> {
+  const today = dayKey();
+  const pending = daysToBackfill({ through, today, days });
+  if (!pending.length) return;
+  try {
+    for (const key of pending) await freezeDaySnapshot(key);
+    await saveSettingsPatch({ snapshotThrough: today });
+    useStore.setState({ settings: { ...useStore.getState().settings, snapshotThrough: today } });
+  } catch {
+    // history freezing is best effort; never block the app on it
   }
 }

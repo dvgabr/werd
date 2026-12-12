@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import { T } from '../Text';
 
@@ -32,9 +32,17 @@ export function CornerOrnament({ size = 16, color = MUSHAF.rule, rotate = 0 }: {
 }
 
 /** Double rule frame with corner flourishes, drawn around the page text. */
-export function PageFrame({ children, padding = 4 }: { children: React.ReactNode; padding?: number }) {
+export function PageFrame({
+  children,
+  padding = 4,
+  style,
+}: {
+  children: React.ReactNode;
+  padding?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={[styles.frameOuter, { borderColor: MUSHAF.rule, padding }]}>
+    <View style={[styles.frameOuter, { borderColor: MUSHAF.rule, padding }, style]}>
       <View style={[styles.frameInner, { borderColor: MUSHAF.ruleSoft }]}>
         {children}
         <View pointerEvents="none" style={[styles.corner, { top: 1, left: 1 }]}>
@@ -157,8 +165,8 @@ export function Divider({ width }: { width: number }) {
 }
 
 const styles = StyleSheet.create({
-  frameOuter: { borderWidth: 1.2, borderRadius: 4 },
-  frameInner: { borderWidth: 0.7, borderRadius: 2, position: 'relative' },
+  frameOuter: { borderWidth: 1.2, borderRadius: 4, flex: 1 },
+  frameInner: { borderWidth: 0.7, borderRadius: 2, position: 'relative', flex: 1 },
   corner: { position: 'absolute' },
   band: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   bandMiddle: { height: 34, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderBottomWidth: 1, borderColor: MUSHAF.rule, backgroundColor: MUSHAF.bandFill, overflow: 'hidden' },

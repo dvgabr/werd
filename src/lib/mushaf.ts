@@ -1,6 +1,7 @@
 import rawQuran from '../data/quran.json';
 import rawPages from '../data/quran-pages.json';
 import rawWidths from '../data/quran-line-widths.json';
+import { wordTajweedClasses } from './tajweed';
 
 /** [text, page, juz, hizb-quarter] — exactly as shipped in src/data/quran.json. */
 export type AyahTuple = [string, number, number, number];
@@ -168,10 +169,22 @@ export function pageMaxEm(number: number): number {
   return widths.length ? Math.max(...widths) : WIDEST_LINE_EM;
 }
 
+export type MushafWord = {
+  text: string;
+  /** The ayah this word belongs to, so the page can colour it and mark its end. */
+  surah: number;
+  ayah: number;
+  /** 1-based word index inside the ayah. */
+  word: number;
+  /** One tajweed class code per character, or an empty string. */
+  tajweed: string;
+  ayahEnd: number | null;
+};
+
 export type MushafLine =
   | { kind: 'band'; surah: number }
   | { kind: 'basmala' }
-  | { kind: 'text'; words: { text: string; ayahEnd: number | null }[] }
+  | { kind: 'text'; words: MushafWord[] }
   | { kind: 'blank' };
 
 const wordCache = new Map<string, string[]>();
@@ -187,11 +200,6 @@ function wordsOf(key: string): string[] {
   return words;
 }
 
-/**
- * The printed page: 15 lines, taken from the bundled page layout and mapped onto
- * the exact words of quran.json. Nothing here rewrites the text, it only decides
- * which word sits on which line.
- */
 /**
  * Where the surah bands and basmalas sit on a page.
  *
@@ -255,8 +263,12 @@ function decorationsFor(pageNumber: number): Map<number, { band?: number; basmal
  * the exact words of quran.json. Nothing here rewrites the text, it only decides
  * which word sits on which line.
  */
+const layoutCache = new Map<number, MushafLine[]>();
+
 export function pageLayout(number: number): MushafLine[] {
   const n = Math.max(1, Math.min(TOTAL_PAGES, Math.floor(number) || 1));
+  const cached = layoutCache.get(n);
+  if (cached) return cached;
   const page = LAYOUT[n - 1];
   const marks = decorationsFor(n);
   const out: MushafLine[] = [];
@@ -274,20 +286,30 @@ export function pageLayout(number: number): MushafLine[] {
       }
       continue;
     }
-    const words: { text: string; ayahEnd: number | null }[] = [];
+    const words: MushafWord[] = [];
     segments.forEach((seg) => {
       const all = wordsOf(seg.k);
+      const [surah, ayah] = seg.k.split(':').map(Number);
       // `f` in the layout data is 1-based, so the first token of a segment is f - 1.
       const start = Math.max(0, seg.f - 1);
       const slice = all.slice(start, start + seg.n);
       const endsAyah = start + seg.n >= all.length;
       slice.forEach((w, idx) => {
         const last = idx === slice.length - 1;
-        words.push({ text: w, ayahEnd: last && endsAyah ? Number(seg.k.split(':')[1]) : null });
+        const word = start + idx + 1;
+        words.push({
+          text: w,
+          surah,
+          ayah,
+          word,
+          tajweed: wordTajweedClasses(surah, ayah, word),
+          ayahEnd: last && endsAyah ? ayah : null,
+        });
       });
     });
     out.push({ kind: 'text', words });
   }
+  layoutCache.set(n, out);
   return out;
 }
 

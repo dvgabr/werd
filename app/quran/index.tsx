@@ -1,6 +1,6 @@
 import { weekdayShort } from '../../src/lib/hijri';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
@@ -15,9 +15,7 @@ import { dayKey, num } from '../../src/lib/format';
 import { WeekBars } from '../../src/components/Bars';
 import { quranPeriod, quranProgress } from '../../src/lib/quran-progress';
 import { unitLabel, wirdGoal, wirdValue } from '../../src/lib/quran-wird';
-import { quranProvider } from '../../src/content';
-
-const SURAHS = quranProvider.surahs;
+import { quranProvider, surahDisplayName, surahLabel } from '../../src/content';
 
 export default function QuranScreen() {
   const router = useRouter();
@@ -57,11 +55,37 @@ export default function QuranScreen() {
   }, [query]);
 
   return (
-    <Screen>
+    <Screen scroll={false}>
+      <FlatList
+        data={list}
+        keyExtractor={(s) => String(s.n)}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
+        contentContainerStyle={{ paddingTop: space(2), paddingBottom: space(24) }}
+        ListHeaderComponent={
+      <>
       <PageHeader title={t('quran.title')} subtitle={t('quran.subtitle')} />
-
       <View style={{ paddingHorizontal: space(4), gap: space(5) }}>
 
+        <Pressable
+          onPress={() => router.push(`/quran/mushaf?page=${settings.quranPage ?? 1}`)}
+          style={[styles.mushafCard, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+        >
+          <View style={[styles.mushafIcon, { backgroundColor: colors.primarySoft }]}>
+            <Icon name="book" size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T variant="body" weight="medium">
+              {t('mushaf.open')}
+            </T>
+            <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+              {`${t('mushaf.lastPage')} · ${t('mushaf.pageLabel').replace('{n}', String(settings.quranPage ?? 1))}`}
+            </T>
+          </View>
+          <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
+        </Pressable>
         <Pressable
           onPress={() => router.push('/quran/bookmarks')}
           style={[styles.linkRow, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
@@ -89,7 +113,7 @@ export default function QuranScreen() {
               {last ? (
                 <Pressable onPress={() => router.push(`/quran/${last.surah}`)} style={{ marginTop: space(3) }}>
                   <T variant="small" color={colors.primary}>
-                    {`${t('quran.continueFrom')} ${SURAHS[last.surah - 1]?.name ?? ''} · ${t('quran.ayah')} ${last.ayahEnd}`}
+                    {`${t('quran.continueFrom')} ${surahLabel(last.surah)} · ${t('quran.ayah')} ${last.ayahEnd}`}
                   </T>
                 </Pressable>
               ) : null}
@@ -173,7 +197,7 @@ export default function QuranScreen() {
               >
                 <Icon name="book" size={15} color={colors.primary} />
                 <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
-                  {`${t('quran.position')}: ${SURAHS[progress.last.surah - 1]?.name ?? ''} · ${t('quran.ayah')} ${progress.last.ayahEnd}`}
+                  {`${t('quran.position')}: ${surahLabel(progress.last.surah)} · ${t('quran.ayah')} ${progress.last.ayahEnd}`}
                 </T>
                 <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
               </Pressable>
@@ -249,15 +273,33 @@ export default function QuranScreen() {
               )}
             </Card>
           ) : null}
-          <Card padded={false} style={{ marginTop: space(3) }}>
-            {list.map((s, i) => (
+        </View>
+      </View>
+      </>
+        }
+        ItemSeparatorComponent={() => (
+          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: space(4) }} />
+        )}
+        renderItem={({ item: s, index: i }) => (
               <Pressable
                 key={s.n}
                 onPress={() => router.push(`/quran/${s.n}`)}
                 style={[
                   styles.row,
-                  { flexDirection: rtl ? 'row-reverse' : 'row' },
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                  {
+                    flexDirection: rtl ? 'row-reverse' : 'row',
+                    marginHorizontal: space(4),
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    borderLeftWidth: StyleSheet.hairlineWidth,
+                    borderRightWidth: StyleSheet.hairlineWidth,
+                    borderTopWidth: i === 0 ? StyleSheet.hairlineWidth : 0,
+                    borderBottomWidth: i === list.length - 1 ? StyleSheet.hairlineWidth : 0,
+                    borderTopLeftRadius: i === 0 ? radius.md : 0,
+                    borderTopRightRadius: i === 0 ? radius.md : 0,
+                    borderBottomLeftRadius: i === list.length - 1 ? radius.md : 0,
+                    borderBottomRightRadius: i === list.length - 1 ? radius.md : 0,
+                  },
                 ]}
               >
                 <View style={[styles.num, { backgroundColor: colors.primarySoft }]}>
@@ -267,7 +309,7 @@ export default function QuranScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <T variant="body" weight="medium">
-                    {s.name}
+                    {surahDisplayName(s.name)}
                   </T>
                   <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                     {`${num(s.ayahs.length, lang)} ${t('quran.ayahs')} · ${t(s.type === 'makki' ? 'quran.makki' : 'quran.madani')}`}
@@ -275,10 +317,8 @@ export default function QuranScreen() {
                 </View>
                 <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
               </Pressable>
-            ))}
-          </Card>
-        </View>
-      </View>
+        )}
+      />
     </Screen>
   );
 }

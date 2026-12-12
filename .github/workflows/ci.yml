@@ -1,0 +1,28 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      # npm ci, not npm install: the lockfile is the build, and a partial or
+      # drifted install is exactly what makes a green local run fail here.
+      - run: npm ci --no-audit --no-fund
+      # A missing file inside a package looks like a code error later; fail early.
+      - name: install sanity
+        run: |
+          node -e "const fs=require('fs');const need=['node_modules/zustand/index.d.ts','node_modules/expo/package.json','node_modules/react-native/package.json'];const missing=need.filter(p=>!fs.existsSync(p));if(missing.length){console.error('incomplete install:',missing.join(', '));process.exit(1)}"
+      - run: npm run verify
+      # The app must still bundle: catches a broken import that typechecking misses.
+      - run: npx expo export -p web
+      - name: dependency audit
+        run: npm audit --omit=dev --audit-level=high

@@ -23,7 +23,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     const err = error instanceof Error ? error : new Error(String(error));
      
-    console.error('[ward] render error:', err.message, err.stack, info.componentStack);
+    // Only the message: a stack can carry screen data, and logs leave the device.
+    console.error('[ward] render error:', err.message);
   }
 
   render() {

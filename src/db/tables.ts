@@ -37,6 +37,13 @@ export const USER_TABLES = [
 
 export type UserTable = (typeof USER_TABLES)[number];
 
+/**
+ * Tables that belong to the app's machinery rather than to the user's record.
+ * They are never part of a backup (a queue of pending uploads is not something to
+ * restore onto another device) but they are still emptied by "delete everything".
+ */
+export const NOT_BACKED_UP = ['sync_ops', 'sync_conflicts'] as const;
+
 /** Tables in the order rows must be deleted (children first). */
 export const USER_TABLES_DELETE_ORDER = [...USER_TABLES].reverse();
 

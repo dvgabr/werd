@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useStore } from '../store';
+import { maybeAutoBackup } from '../lib/auto-backup';
+import { maybeAutoSync } from '../sync/auto';
+import { watchConnectivity } from '../sync/network';
 
 /**
  * Keeps the app on the right day (Stage 6 Phase A).
@@ -30,15 +33,23 @@ export function useDayRollover(): void {
     };
 
     armMidnight();
+    // The queue moves the moment the network comes back, not only on foreground.
+    const stopWatching = watchConnectivity(() => {
+      void maybeAutoSync(useStore.getState().settings.syncLastAt, Date.now(), { force: true });
+    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       void syncDay();
+      const current = useStore.getState().settings;
+      void maybeAutoBackup(current);
+      void maybeAutoSync(current.syncLastAt);
       armMidnight();
     });
 
     return () => {
       if (timer) clearTimeout(timer);
       sub.remove();
+      stopWatching();
     };
   }, [syncDay]);
 }

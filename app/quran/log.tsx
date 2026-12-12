@@ -2,6 +2,7 @@ import { dayMonthLabel } from '../../src/lib/hijri';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useStore } from '../../src/store';
+import { surahLabel } from '../../src/content';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -66,7 +67,7 @@ export default function QuranLog() {
                   >
                     <View style={{ flex: 1 }}>
                       <T variant="body" weight="medium">
-                        {SURAHS[r.surah - 1]?.name ?? ''}
+                        {surahLabel(r.surah)}
                       </T>
                       <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                         {`${t('quran.ayah')} ${r.ayahStart}–${r.ayahEnd}`}

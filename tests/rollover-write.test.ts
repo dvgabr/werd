@@ -44,3 +44,34 @@ test('D5: a failed write is described as space, busy, or general, never as the r
   assert.equal(writeFailureKind(new Error('constraint failed')), 'WRITE_FAILED');
   assert.equal(writeFailureKind('something odd'), 'WRITE_FAILED');
 });
+
+test('D6: startup only freezes the days that are not covered yet', async () => {
+  const { daysToBackfill } = await import('../src/lib/snapshot-backfill');
+  const first = daysToBackfill({ through: null, today: '2026-12-12', days: 3 });
+  assert.deepEqual(first, ['2026-12-11', '2026-12-10', '2026-12-09']);
+  const next = daysToBackfill({ through: '2026-12-11', today: '2026-12-12', days: 3 });
+  assert.deepEqual(next, [], 'nothing new to do on the same day');
+  const tomorrow = daysToBackfill({ through: '2026-12-11', today: '2026-12-13', days: 3 });
+  assert.deepEqual(tomorrow, ['2026-12-12'], 'one new day after midnight');
+});
+
+test('D7: failures are classified once, and every screen shows the same sentence', async () => {
+  const { classifyError, errorMessageKey } = await import('../src/lib/errors');
+  const { CloudError } = await import('../src/sync/types');
+  const { BackupError } = await import('../src/db/backup-format');
+
+  assert.equal(classifyError(new CloudError('NETWORK')), 'network');
+  assert.equal(classifyError(new CloudError('NO_SESSION')), 'auth');
+  assert.equal(classifyError(new CloudError('INVALID_CREDENTIALS')), 'auth');
+  assert.equal(classifyError(new CloudError('UNCONFIGURED')), 'unconfigured');
+  assert.equal(errorMessageKey('unconfigured'), 'account.notConfigured');
+  assert.equal(classifyError(new BackupError('CHECKSUM_MISMATCH')), 'validation');
+  assert.equal(classifyError(new Error('database or disk is full')), 'storage');
+  assert.equal(classifyError(new Error('SQLITE_BUSY: database is locked')), 'database');
+  assert.equal(classifyError(new Error('Network request failed')), 'network');
+  assert.equal(classifyError(new Error('Unexpected token in JSON')), 'validation');
+  assert.equal(classifyError('weird'), 'unknown');
+
+  assert.equal(errorMessageKey('network'), 'err.network');
+  assert.equal(errorMessageKey('unknown'), 'err.unknown');
+});

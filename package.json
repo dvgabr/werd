@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/netinfo": "^12.0.1",
     "@tanstack/react-query": "^5.108.7",
     "adhan": "^4.4.6",
     "expo": "~58.1.3",
@@ -21,6 +22,7 @@
     "expo-notifications": "~58.1.11",
     "expo-print": "~58.0.9",
     "expo-router": "~58.1.0",
+    "expo-secure-store": "~15.0.7",
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.19",
@@ -56,6 +58,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "tsx --test tests/*.test.ts",
+    "gen:tajweed": "node scripts/generate-tajweed.cjs",
     "lint": "eslint .",
     "approve": "npm install-scripts approve --all",
     "build": "npx expo prebuild --platform android --clean &&  cd android && ./gradlew assembleRelease && cd ..",
@@ -63,6 +66,7 @@
   },
   "private": true,
   "allowScripts": {
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
   }
 }

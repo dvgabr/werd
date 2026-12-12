@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Alert, FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -95,8 +95,16 @@ export default function AdhkarReading() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: space(4), paddingBottom: space(28), gap: space(3) }} showsVerticalScrollIndicator={false}>
-        {list.map((d) => {
+      <FlatList
+        data={list}
+        keyExtractor={(d) => d.id}
+        contentContainerStyle={{ padding: space(4), paddingBottom: space(28), gap: space(3) }}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews
+        renderItem={({ item: d }) => {
           const count = dhikr[d.id]?.count ?? 0;
           const complete = count >= d.count;
           return (
@@ -137,8 +145,8 @@ export default function AdhkarReading() {
               </View>
             </Pressable>
           );
-        })}
-      </ScrollView>
+        }}
+      />
 
       <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: insets.bottom + space(3) }]}>
         <View style={{ flex: 1 }}>

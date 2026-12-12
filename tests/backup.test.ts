@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from '../src/db/schema';
-import { USER_TABLES, resetStatements } from '../src/db/tables';
+import { NOT_BACKED_UP, USER_TABLES, resetStatements } from '../src/db/tables';
 import {
   BackupError,
   buildBackup,
@@ -84,9 +84,12 @@ function rowsOf(db: DatabaseSync, table: string): string[] {
 test('B1: the backup covers every table the migrations create', () => {
   const db = migrate();
   const inSchema = tablesOf(db).filter((t) => !t.startsWith('sqlite_'));
-  const missing = inSchema.filter((t) => !USER_TABLES.includes(t as never));
+  const covered = new Set<string>([...USER_TABLES, ...NOT_BACKED_UP]);
+  const missing = inSchema.filter((t) => !covered.has(t));
   assert.deepEqual(missing, [], `tables the backup would skip: ${missing.join(', ')}`);
-  assert.equal(USER_TABLES.length, inSchema.length);
+  assert.equal(covered.size, inSchema.length);
+  // machinery tables are deliberately outside the backup
+  for (const table of NOT_BACKED_UP) assert.ok(!USER_TABLES.includes(table as never));
 });
 
 test('B2: a backup round trip restores every row of every table', () => {

@@ -8,10 +8,11 @@ import { T } from '../../src/components/Text';
 import { Card, PageHeader } from '../../src/components/layout';
 import { Icon } from '../../src/components/Icon';
 import { Sheet } from '../../src/components/Sheet';
-import { tafsirProvider , quranProvider } from '../../src/content';
+import { tafsirProvider } from '../../src/content';
 import { Button, Stepper } from '../../src/components/controls';
 import { radius, space } from '../../src/theme';
 import { dayKey, latinDigits, num } from '../../src/lib/format';
+import { quranProvider, surahDisplayName } from '../../src/content';
 import { hizbStarts, juzStarts } from '../../src/lib/quran-index';
 
 const SURAHS = quranProvider.surahs;
@@ -127,7 +128,7 @@ export default function SurahScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <View style={{ backgroundColor: colors.bg }}>
-        <PageHeader title={surah.name} subtitle={`${num(surah.ayahs.length, lang)} ${t('quran.ayahs')} · ${t(surah.type === 'makki' ? 'quran.makki' : 'quran.madani')}`} />
+        <PageHeader title={surahDisplayName(surah.name)} subtitle={`${num(surah.ayahs.length, lang)} ${t('quran.ayahs')} · ${t(surah.type === 'makki' ? 'quran.makki' : 'quran.madani')}`} />
       </View>
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10) }} showsVerticalScrollIndicator={false}>
         <Pressable
@@ -147,6 +148,20 @@ export default function SurahScreen() {
           <Icon name="list" size={15} color={colors.primary} />
           <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
             {`${t('jump.title')} · ${t('jump.juz')} · ${t('jump.hizb')}`}
+          </T>
+          <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
+        </Pressable>
+        <Pressable
+          onPress={() =>
+            router.push(
+              `/quran/mushaf?page=${surah.ayahs[Math.min(start, surah.ayahs.length) - 1]?.[1] ?? 1}`,
+            )
+          }
+          style={[styles.readerRow, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+        >
+          <Icon name="book" size={15} color={colors.primary} />
+          <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
+            {t('mushaf.open')}
           </T>
           <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
         </Pressable>
@@ -257,7 +272,7 @@ export default function SurahScreen() {
       >
         <View style={{ gap: space(4) }}>
           <T variant="small" color={colors.textMuted}>
-            {`${surah.name} · ${t('quran.from')} ${num(start, lang)} ${t('quran.to')} ${num(Math.max(start, end), lang)}`}
+            {`${surahDisplayName(surah.name)} · ${t('quran.from')} ${num(start, lang)} ${t('quran.to')} ${num(Math.max(start, end), lang)}`}
           </T>
           {openHere ? null : (
             <>

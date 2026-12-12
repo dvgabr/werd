@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useRouter } from 'expo-router';
 import { useStore } from '../../src/store';
 import { buildMemorizationEntries, memoOverview, type PickedSurah } from '../../src/lib/memorization';
-import { quranProvider } from '../../src/content';
+import { quranProvider, surahDisplayName, surahLabel } from '../../src/content';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -48,7 +48,7 @@ export default function HifzScreen() {
   const results = useMemo(() => {
     const q = query.trim();
     if (!q) return SURAHS;
-    return SURAHS.filter((s) => s.name.includes(q) || String(s.n) === q || s.en.toLowerCase().includes(q.toLowerCase()));
+    return SURAHS.filter((s) => s.name.includes(q) || surahDisplayName(s.name).includes(q) || String(s.n) === q || s.en.toLowerCase().includes(q.toLowerCase()));
   }, [query]);
 
   const focused = picked.find((p) => p.surah === focus) ?? null;
@@ -150,7 +150,7 @@ export default function HifzScreen() {
             {overview.surahs.length === 0 ? null : (
               <View style={{ gap: space(2), marginTop: space(1) }}>
                 {overview.surahs.slice(0, 6).map((row) => {
-                  const label = quranProvider.surah(row.surah)?.name ?? '';
+                  const label = surahLabel(row.surah);
                   const stateColor =
                     row.state === 'complete' ? colors.success : row.state === 'needsRevision' ? colors.warning : colors.primary;
                   const stateLabel =
@@ -204,7 +204,7 @@ export default function HifzScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <T variant="body" weight="medium">
-                        {`${s?.name ?? ''} · ${t('hifz.from')} ${num(m.ayahStart, lang)} ${t('hifz.to')} ${num(m.ayahEnd, lang)}`}
+                        {`${s ? surahDisplayName(s.name) : ''} · ${t('hifz.from')} ${num(m.ayahStart, lang)} ${t('hifz.to')} ${num(m.ayahEnd, lang)}`}
                       </T>
                       <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                         {m.nextReview
@@ -251,7 +251,7 @@ export default function HifzScreen() {
                 >
                   {picked.some((p) => p.surah === s.n) ? <Icon name="check" size={14} color={colors.primary} /> : null}
                   <T variant="small" style={{ flex: 1 }}>
-                    {`${num(s.n, lang)}. ${s.name}`}
+                    {`${num(s.n, lang)}. ${surahDisplayName(s.name)}`}
                   </T>
                   <T variant="tiny" color={colors.textFaint}>
                     {`${num(s.ayahs.length, lang)} ${t('quran.ayahs')}`}
@@ -281,7 +281,7 @@ export default function HifzScreen() {
                     ]}
                   >
                     <T variant="tiny" color={focus === item.surah ? colors.primary : colors.textMuted}>
-                      {`${SURAHS[item.surah - 1]?.name ?? ''} · ${num(item.from, lang)}-${num(item.to, lang)}`}
+                      {`${surahLabel(item.surah)} · ${num(item.from, lang)}-${num(item.to, lang)}`}
                     </T>
                   </Pressable>
                 ))}
@@ -359,7 +359,7 @@ export default function HifzScreen() {
         {reviewed ? (
           <View style={{ gap: space(4) }}>
             <T variant="body" weight="medium">
-              {`${SURAHS[reviewed.surah - 1]?.name ?? ''} · ${t('hifz.from')} ${num(reviewed.ayahStart, lang)} ${t('hifz.to')} ${num(reviewed.ayahEnd, lang)}`}
+              {`${surahLabel(reviewed.surah)} · ${t('hifz.from')} ${num(reviewed.ayahStart, lang)} ${t('hifz.to')} ${num(reviewed.ayahEnd, lang)}`}
             </T>
             <T variant="small" color={colors.textMuted}>
               {t('hifz.qualityHint')}

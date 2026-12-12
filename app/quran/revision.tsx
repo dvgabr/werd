@@ -7,7 +7,7 @@ import { T } from '../../src/components/Text';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { latinDigits } from '../../src/lib/format';
-import { quranProvider } from '../../src/content';
+import { quranProvider, surahLabel } from '../../src/content';
 
 const POSTPONE_DAYS = [1, 3, 7];
 const SCHEDULE_DAYS = [0, 1, 3, 7, 14];
@@ -26,7 +26,7 @@ export default function RevisionScreen() {
   const rangeLabel = (memorizationId: string) => {
     const range = memorization.find((m) => m.id === memorizationId);
     if (!range) return '';
-    const name = quranProvider.surah(range.surah)?.name ?? '';
+    const name = surahLabel(range.surah);
     return `${name} · ${latinDigits(String(Math.min(range.ayahStart, range.ayahEnd)))}–${latinDigits(String(Math.max(range.ayahStart, range.ayahEnd)))}`;
   };
 

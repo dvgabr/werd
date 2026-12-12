@@ -14,21 +14,28 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gabrwerd.app",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "نستخدم موقعك لحساب مواقيت الصلاة بدقة. Use your location to calculate accurate prayer times."
-      }
+        "NSLocationWhenInUseUsageDescription": "نستخدم موقعك لحساب مواقيت الصلاة بدقة. Use your location to calculate accurate prayer times.",
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.gabrwerd.app",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
         "backgroundColor": "#F7F6F1"
-      }
+      },
+      "versionCode": 1
     },
     "web": {
       "bundler": "metro",
@@ -37,7 +44,13 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-localization",
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true
+        }
+      ],
       "expo-sharing",
       "expo-font",
       [
@@ -56,9 +69,6 @@
           "backgroundColor": "#F7F6F1"
         }
       ]
-    ],
-    "extra": {
-      "supportsRTL": true
-    }
+    ]
   }
 }

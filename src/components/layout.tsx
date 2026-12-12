@@ -192,9 +192,20 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   pageHeader: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingBottom: space(4) },
   backBtn: { width: 36, height: 36, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { alignItems: 'center', gap: space(2) },
 });
 
-export function PageHeader({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack?: () => void }) {
+export function PageHeader({
+  title,
+  subtitle,
+  onBack,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  onBack?: () => void;
+  actions?: React.ReactNode;
+}) {
   const { colors } = useTheme();
   const { rtl } = useI18n();
   const goBack = useGoBack();
@@ -218,6 +229,7 @@ export function PageHeader({ title, subtitle, onBack }: { title: string; subtitl
           </T>
         ) : null}
       </View>
+      {actions ? <View style={[styles.headerActions, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>{actions}</View> : null}
     </View>
   );
 }

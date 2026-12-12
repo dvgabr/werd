@@ -1,3 +1,5 @@
+import type { TasbeehCompletion } from '../types';
+
 /**
  * Tasbeeh counting rules: the round the user is in, and exactly when the app may
  * alert. Kept pure so the behaviour can be tested without a screen.
@@ -73,6 +75,38 @@ export function feedbackFor(args: {
   if (!haptics && !sound) return 'none';
   if (isTargetHit(next, target)) return 'complete';
   return 'tick';
+}
+
+export type TapCue = {
+  haptic: 'tap' | 'done' | null;
+  sound: 'tick' | 'complete' | null;
+};
+
+/**
+ * The exact feedback for one tap. Reaching the target is its own choice: the
+ * completion alert still fires when the per-tap vibration/sound are both off,
+ * which is the behaviour people expect from a tasbeeh (a long buzz at 33).
+ */
+export function tapCue(args: {
+  previous: number;
+  next: number;
+  target: number;
+  tapHaptics: boolean;
+  tapSound: boolean;
+  completion: TasbeehCompletion;
+}): TapCue {
+  const { previous, next, target, tapHaptics, tapSound, completion } = args;
+  if (next <= previous) return { haptic: null, sound: null };
+  if (isTargetHit(next, target)) {
+    return {
+      haptic: completion === 'both' || completion === 'vibrate' ? 'done' : null,
+      sound: completion === 'both' || completion === 'sound' ? 'complete' : null,
+    };
+  }
+  return {
+    haptic: tapHaptics ? 'tap' : null,
+    sound: tapSound ? 'tick' : null,
+  };
 }
 
 /** Strip Arabic diacritics and unify letter shapes so "سبحان الله" matches "سُبْحَانَ اللَّهِ". */

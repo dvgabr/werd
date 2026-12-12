@@ -9,7 +9,7 @@ import { Icon } from '../../src/components/Icon';
 import { Card, PageHeader, Screen } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { latinDigits } from '../../src/lib/format';
-import { quranProvider } from '../../src/content';
+import { quranProvider, surahDisplayName } from '../../src/content';
 
 export default function QuranBookmarksScreen() {
   const router = useRouter();
@@ -51,7 +51,7 @@ export default function QuranBookmarksScreen() {
               >
                 <View style={{ flex: 1 }}>
                   <T variant="body" weight="medium">
-                    {`${r.surah?.name ?? ''} · ${t('quran.ayah')} ${latinDigits(String(r.ayahNo))}`}
+                    {`${r.surah ? surahDisplayName(r.surah.name) : ''} · ${t('quran.ayah')} ${latinDigits(String(r.ayahNo))}`}
                   </T>
                   <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                     {`${t('quran.page')} ${latinDigits(String(r.ayah?.page ?? 1))} · ${t('mushaf.juz')} ${latinDigits(String(r.ayah?.juz ?? 1))}`}

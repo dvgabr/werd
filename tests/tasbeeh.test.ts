@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BUILTIN_PHRASES, feedbackFor, isTargetHit, missingBuiltins, normalizeArabic, roundState } from '../src/lib/tasbeeh';
+import { BUILTIN_PHRASES, feedbackFor, isTargetHit, missingBuiltins, normalizeArabic, roundState, tapCue } from '../src/lib/tasbeeh';
 
 test('T1: rounds restart progress while the total keeps counting', () => {
   const at33 = roundState(33, 33, true);
@@ -54,6 +54,19 @@ test('T4: feedback never repeats for the same number and respects the switches',
   assert.equal(feedbackFor({ ...base, previous: 31, next: 32, haptics: false, sound: false }), 'none');
   assert.equal(feedbackFor({ ...base, previous: 32, next: 33, haptics: false, sound: true }), 'complete', 'sound alone still alerts');
   assert.equal(feedbackFor({ ...base, previous: 32, next: 33, haptics: true, sound: false }), 'complete');
+});
+
+test('T7: reaching the target alerts even when tap feedback is off', () => {
+  const base = { previous: 32, next: 33, target: 33, tapHaptics: false, tapSound: false };
+  assert.deepEqual(tapCue({ ...base, completion: 'both' }), { haptic: 'done', sound: 'complete' });
+  assert.deepEqual(tapCue({ ...base, completion: 'vibrate' }), { haptic: 'done', sound: null });
+  assert.deepEqual(tapCue({ ...base, completion: 'sound' }), { haptic: null, sound: 'complete' });
+  assert.deepEqual(tapCue({ ...base, completion: 'off' }), { haptic: null, sound: null });
+  assert.deepEqual(
+    tapCue({ ...base, previous: 33, next: 34, tapHaptics: true, tapSound: true, completion: 'off' }),
+    { haptic: 'tap', sound: 'tick' },
+  );
+  assert.deepEqual(tapCue({ ...base, previous: 33, next: 33, completion: 'both' }), { haptic: null, sound: null });
 });
 
 test('T5: the four short phrases are offered once, with their own default counts', () => {

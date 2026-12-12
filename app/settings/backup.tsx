@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -20,35 +20,115 @@ import {
   type BackupFile,
 } from '../../src/db/backup';
 import { incompleteTables } from '../../src/db/backup-format';
+import { errorKeyFor } from '../../src/lib/errors';
+import { cloudProvider } from '../../src/cloud';
+import { createBackupStore } from '../../src/cloud/backup-store';
+import { resolveCloudConfig } from '../../src/cloud/config';
+import { secureSessionStore } from '../../src/auth/session';
+import { backupObjectPath } from '../../src/lib/backup-schedule';
+import { SectionHeader } from '../../src/components/layout';
+import { useRouter } from 'expo-router';
 
 export default function BackupScreen() {
   const { colors } = useTheme();
   const { t } = useI18n();
   const init = useStore((s) => s.init);
   const resetWriteQueue = useStore((s) => s.resetWriteQueue);
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const router = useRouter();
+  const configured = cloudProvider().id !== 'none';
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    secureSessionStore.load().then((session) => {
+      if (alive) setSignedIn(Boolean(session?.accessToken));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const cloudStore = async () => {
+    const config = resolveCloudConfig(process.env);
+    const session = await secureSessionStore.load();
+    if (!config || !session?.accessToken) return null;
+    return { store: createBackupStore(config, session.accessToken), userId: session.userId };
+  };
+
+  const uploadToCloud = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const cloud = await cloudStore();
+      if (!cloud) {
+        setStatus(t('backup.needAccount'));
+        return;
+      }
+      const data = await exportBackup(settings as unknown as Record<string, unknown>);
+      await cloud.store.upload(backupObjectPath(cloud.userId, new Date()), JSON.stringify(data));
+      await updateSettings({ backupLastAt: new Date().toISOString(), backupLastError: null });
+      setStatus(t('backup.uploaded', { n: totalRows(data.counts) }));
+    } catch {
+      setStatus(t('backup.uploadFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreFromCloud = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const cloud = await cloudStore();
+      if (!cloud) {
+        setStatus(t('backup.needAccount'));
+        return;
+      }
+      const text = await cloud.store.download(backupObjectPath(cloud.userId, new Date()));
+      setBusy(false);
+      if (!text) {
+        setStatus(t('backup.cloudEmpty'));
+        return;
+      }
+      const { file, summary } = await readBackup(text);
+      const current = totalRows(await countRows());
+      Alert.alert(
+        t('backup.confirmTitle'),
+        t('backup.confirmBody', { current, incoming: summary.totalRows, date: summary.createdAt.slice(0, 10) }),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('backup.confirmAction'),
+            style: 'destructive',
+            onPress: () => {
+              void (async () => {
+                let safetyPath: string | null = null;
+                try {
+                  const safety = await exportBackup(settings as unknown as Record<string, unknown>);
+                  safetyPath = await writeFile(
+                    JSON.stringify(safety),
+                    `ward-before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
+                  );
+                } catch {
+                  safetyPath = null;
+                }
+                await applyRestore(file, safetyPath);
+              })();
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      setBusy(false);
+      setStatus(failMessage(e));
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
-  const failMessage = (e: unknown): string => {
-    if (e instanceof BackupError) {
-      switch (e.code) {
-        case 'INVALID_JSON':
-        case 'NOT_A_BACKUP':
-        case 'UNKNOWN_TABLE':
-        case 'UNKNOWN_COLUMN':
-          return t('backup.errNotOurs');
-        case 'UNSUPPORTED_VERSION':
-          return t('backup.errVersion');
-        case 'NEWER_SCHEMA':
-          return t('backup.errNewer');
-        case 'COUNT_MISMATCH':
-        case 'CHECKSUM_MISMATCH':
-        case 'BAD_ROW':
-          return t('backup.errCorrupt');
-      }
-    }
-    return t('backup.failed');
-  };
+  const failMessage = (e: unknown): string => t(errorKeyFor(e));
 
   const writeFile = async (json: string, name: string): Promise<string | null> => {
     if (Platform.OS === 'web') {
@@ -174,6 +254,51 @@ export default function BackupScreen() {
             </T>
           ) : null}
         </Card>
+        <View>
+          <SectionHeader title={t('backup.cloudTitle')} />
+          <Card style={{ gap: space(3) }}>
+            <T variant="small" color={colors.textMuted}>
+              {!configured ? t('account.notConfiguredBody') : signedIn ? t('backup.cloudOn') : t('backup.needAccount')}
+            </T>
+            {configured && signedIn ? (
+              <>
+                <View style={{ gap: space(2) }}>
+                  <Button
+                    label={t('backup.freqOff')}
+                    variant={settings.backupFrequency === 'off' ? 'primary' : 'secondary'}
+                    onPress={() => updateSettings({ backupFrequency: 'off' })}
+                    disabled={busy}
+                  />
+                  <Button
+                    label={t('backup.freqDaily')}
+                    variant={settings.backupFrequency === 'daily' ? 'primary' : 'secondary'}
+                    onPress={() => updateSettings({ backupFrequency: 'daily' })}
+                    disabled={busy}
+                  />
+                  <Button
+                    label={t('backup.freqWeekly')}
+                    variant={settings.backupFrequency === 'weekly' ? 'primary' : 'secondary'}
+                    onPress={() => updateSettings({ backupFrequency: 'weekly' })}
+                    disabled={busy}
+                  />
+                </View>
+                <T variant="tiny" color={colors.textFaint}>
+                  {settings.backupLastAt ? t('backup.lastAt', { at: settings.backupLastAt.slice(0, 16).replace('T', ' ') }) : t('backup.never')}
+                </T>
+                {settings.backupLastError ? (
+                  <T variant="tiny" color={colors.warning}>
+                    {t('backup.lastError')}
+                  </T>
+                ) : null}
+                <Button label={t('backup.uploadNow')} onPress={uploadToCloud} disabled={busy} />
+                <Button label={t('backup.restoreCloud')} variant="secondary" onPress={restoreFromCloud} disabled={busy} />
+              </>
+            ) : (
+              <Button label={t('account.title')} variant="secondary" onPress={() => router.push('/settings/account')} />
+            )}
+          </Card>
+        </View>
+
         <T variant="tiny" color={colors.textFaint}>
           {t('profile.dataNote')}
         </T>

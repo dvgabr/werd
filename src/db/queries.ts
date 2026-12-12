@@ -2,18 +2,20 @@
  * SQL that more than one place needs. They live here so the tests can run the
  * exact statements the app runs (see tests/repositories.test.ts).
  *
- * Range queries compare `substr(timestamp, 1, 10)` against a day key: the stored
- * values are full ISO timestamps, and comparing them directly with a day key
- * silently drops everything recorded on the last day of the range.
+ * Range queries take day keys and turn them into full timestamp bounds inside the
+ * statement: `read_at >= '2026-12-01T00:00:00'`. Comparing a stored ISO timestamp
+ * with a bare day key would silently drop everything recorded on the last day of
+ * the range, and wrapping the column in `substr()` (the earlier form) made SQLite
+ * scan the whole table instead of using the index on the timestamp column.
  */
 export const SQL_HADITH_READS_RANGE =
-  'SELECT * FROM hadith_reads WHERE substr(read_at, 1, 10) >= ? AND substr(read_at, 1, 10) <= ? ORDER BY read_at DESC';
+  'SELECT * FROM hadith_reads WHERE read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
 
 export const SQL_TAFSIR_READS_RANGE =
-  'SELECT * FROM tafsir_reads WHERE substr(read_at, 1, 10) >= ? AND substr(read_at, 1, 10) <= ? ORDER BY read_at DESC';
+  'SELECT * FROM tafsir_reads WHERE read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
 
 export const SQL_REVIEWS_RANGE =
-  'SELECT * FROM memorization_reviews WHERE substr(scheduled_at, 1, 10) >= ? AND substr(scheduled_at, 1, 10) <= ? ORDER BY scheduled_at ASC';
+  'SELECT * FROM memorization_reviews WHERE scheduled_at >= ? || \'T00:00:00\' AND scheduled_at <= ? || \'T23:59:59.999Z\' ORDER BY scheduled_at ASC';
 
 export const SQL_SESSIONS_RANGE =
-  'SELECT * FROM reading_sessions WHERE content_type = ? AND substr(started_at, 1, 10) >= ? AND substr(started_at, 1, 10) <= ? ORDER BY started_at DESC';
+  'SELECT * FROM reading_sessions WHERE content_type = ? AND started_at >= ? || \'T00:00:00\' AND started_at <= ? || \'T23:59:59.999Z\' ORDER BY started_at DESC';

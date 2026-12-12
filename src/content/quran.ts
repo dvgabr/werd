@@ -47,7 +47,9 @@ export const quranProvider: Provider<Surah> & QuranContent = {
     const q = query.trim();
     if (!q) return SURAHS;
     const lower = q.toLowerCase();
-    return SURAHS.filter((s) => arabicIncludes(s.name, q) || String(s.n) === q || s.en.toLowerCase().includes(lower));
+    return SURAHS.filter(
+      (s) => arabicIncludes(s.name, q) || arabicIncludes(surahDisplayName(s.name), q) || String(s.n) === q || s.en.toLowerCase().includes(lower),
+    );
   },
   /**
    * Text search inside the verses themselves. Both sides are normalised (see
@@ -61,7 +63,7 @@ export const quranProvider: Provider<Surah> & QuranContent = {
     for (const surah of SURAHS) {
       for (let i = 0; i < surah.ayahs.length; i += 1) {
         if (arabicIncludes(surah.ayahs[i][0], q)) {
-          out.push({ surah: surah.n, surahName: surah.name, ayah: i + 1, text: surah.ayahs[i][0], page: surah.ayahs[i][1] });
+          out.push({ surah: surah.n, surahName: surahDisplayName(surah.name), ayah: i + 1, text: surah.ayahs[i][0], page: surah.ayahs[i][1] });
           if (out.length >= limit) return out;
         }
       }
@@ -69,3 +71,22 @@ export const quranProvider: Provider<Surah> & QuranContent = {
     return out;
   },
 };
+
+/**
+ * The surah name as a reader expects to see it in a list («الفاتحة», «البقرة»).
+ *
+ * The bundled text keeps the Uthmani spelling with its case endings, which is
+ * right inside the mushaf and wrong in a menu. Only the display name is derived:
+ * the verses themselves are never touched.
+ */
+const TASHKEEL = /[\u064B-\u0652\u0670\u06D6-\u06ED\u0640]/g;
+const ALEF_WASLA = /\u0671/g;
+
+export function surahDisplayName(name: string): string {
+  return name.replace(TASHKEEL, '').replace(ALEF_WASLA, 'ا').trim();
+}
+
+export function surahLabel(n: number): string {
+  const surah = SURAHS[n - 1];
+  return surah ? surahDisplayName(surah.name) : '';
+}

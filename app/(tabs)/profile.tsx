@@ -101,6 +101,10 @@ export default function ProfileScreen() {
             <Row icon="star" label={t('profile.goals')} onPress={() => router.push('/settings/goals')} />
             <Row icon="list" label={t('profile.activities')} onPress={() => router.push('/habits')} />
             <Row icon="database" label={t('profile.backup')} onPress={() => router.push('/settings/backup')} />
+            <Row icon="user" label={t('account.title')} onPress={() => router.push('/settings/account')} />
+            <Row icon="share" label={t('sync.title')} onPress={() => router.push('/settings/sync')} />
+            <Row icon="info" label={t('privacy.title')} onPress={() => router.push('/settings/privacy')} />
+            <Row icon="database" label={t('storage.title')} onPress={() => router.push('/settings/storage')} />
             <Row icon="share" label={t('profile.export')} onPress={exportStats} last />
           </Card>
         </View>
