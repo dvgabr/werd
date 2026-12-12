@@ -1,0 +1,131 @@
+/**
+ * Tasbeeh counting rules: the round the user is in, and exactly when the app may
+ * alert. Kept pure so the behaviour can be tested without a screen.
+ */
+
+export type RoundState = {
+  /** 1-based round number. */
+  round: number;
+  /** Count inside the current round, 1..target. */
+  inRound: number;
+  /** Cumulative count across rounds. */
+  total: number;
+  target: number;
+  percent: number;
+  /** True when the round is exactly at its target. */
+  roundComplete: boolean;
+};
+
+/**
+ * Count inside a round. At 33 with a target of 33 the round is finished, and the
+ * 34th tap starts round 2 at 1 — progress restarts, the total keeps growing.
+ */
+export function roundState(total: number, target: number, rounds: boolean): RoundState {
+  const safeTarget = Math.max(1, Math.round(target));
+  const safeTotal = Math.max(0, Math.round(total));
+  if (!rounds) {
+    return {
+      round: 1,
+      inRound: safeTotal,
+      total: safeTotal,
+      target: safeTarget,
+      percent: Math.min(100, Math.round((safeTotal / safeTarget) * 100)),
+      roundComplete: safeTotal > 0 && safeTotal % safeTarget === 0,
+    };
+  }
+  const finished = Math.floor(safeTotal / safeTarget);
+  const remainder = safeTotal % safeTarget;
+  const onTarget = remainder === 0 && safeTotal > 0;
+  const inRound = onTarget ? safeTarget : remainder;
+  return {
+    // Landing exactly on the target finishes the round it belongs to; the next
+    // tap is what opens a new one.
+    round: onTarget ? finished : finished + 1,
+    inRound,
+    total: safeTotal,
+    target: safeTarget,
+    percent: Math.min(100, Math.round((inRound / safeTarget) * 100)),
+    roundComplete: inRound === safeTarget,
+  };
+}
+
+/** The alert fires only when the count lands exactly on a multiple of the target. */
+export function isTargetHit(total: number, target: number): boolean {
+  const safeTarget = Math.max(1, Math.round(target));
+  return total > 0 && total % safeTarget === 0;
+}
+
+export type Feedback = 'complete' | 'tick' | 'none';
+
+/**
+ * What the app may do on a tap. The completion alert only fires on the exact
+ * number, never twice for the same count, and never when the count did not move.
+ */
+export function feedbackFor(args: {
+  previous: number;
+  next: number;
+  target: number;
+  haptics: boolean;
+  sound: boolean;
+}): Feedback {
+  const { previous, next, target, haptics, sound } = args;
+  if (next <= previous) return 'none';
+  if (!haptics && !sound) return 'none';
+  if (isTargetHit(next, target)) return 'complete';
+  return 'tick';
+}
+
+/** Strip Arabic diacritics and unify letter shapes so "سبحان الله" matches "سُبْحَانَ اللَّهِ". */
+export function normalizeArabic(text: string): string {
+  return text
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export type BuiltinPhrase = { id: string; text: string; target: number };
+
+/** The short tasbeeh phrases, with a sensible default count each. */
+export const BUILTIN_PHRASES: BuiltinPhrase[] = [
+  { id: 'tb_subhan', text: 'سُبْحَانَ اللَّهِ', target: 33 },
+  { id: 'tb_hamd', text: 'الْحَمْدُ لِلَّهِ', target: 33 },
+  { id: 'tb_akbar', text: 'اللَّهُ أَكْبَرُ', target: 33 },
+  { id: 'tb_hawla', text: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', target: 100 },
+];
+
+/**
+ * Built-in phrases the user does not already have, compared on the normalised
+ * text so a phrase is never listed twice under two spellings.
+ */
+export function missingBuiltins(existing: string[]): BuiltinPhrase[] {
+  const seen = new Set(existing.map(normalizeArabic));
+  return BUILTIN_PHRASES.filter((phrase) => !seen.has(normalizeArabic(phrase.text)));
+}
+
+
+/**
+ * The preset titles as they are shown in the tasbeeh picker, fully vocalised so
+ * they match the short phrases. Wording is byte-for-byte the same as the Adhkar
+ * entries; only the harakat were added, and a test proves it.
+ */
+export const PRESET_DISPLAY_TITLES: Record<string, string> = {
+  m17: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+  m22: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ',
+  m6: 'اللَّهُمَّ إِنِّي أَصْبَحْتُ أُشْهِدُكَ',
+  a6: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+};
+
+/** True when the text carries at least one harakah. */
+export function hasDiacritics(text: string): boolean {
+  return /[\u064B-\u0652]/.test(text);
+}
+
+/** The vocalised form of a preset title, falling back to the stored title. */
+export function displayTitle(id: string, stored: string): string {
+  return PRESET_DISPLAY_TITLES[id] ?? stored;
+}

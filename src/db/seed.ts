@@ -1,0 +1,111 @@
+import type { Activity , Settings } from '../types';
+import { adhkarByGroup } from '../data/content';
+import { listActivities, insertActivity } from './repositories';
+import { uid } from '../lib/format';
+
+function base(
+  key: string,
+  category: Activity['category'],
+  titleAr: string,
+  titleEn: string,
+  tracking: Activity['tracking'],
+  target: number,
+  sortOrder: number,
+  extra: Partial<Activity> = {},
+): Activity {
+  return {
+    id: `act_${key}`,
+    key,
+    category,
+    titleAr,
+    titleEn,
+    descAr: null,
+    descEn: null,
+    tracking,
+    target,
+    unitAr: null,
+    unitEn: null,
+    frequency: 'daily',
+    days: null,
+    icon: null,
+    sortOrder,
+    enabled: true,
+    archived: false,
+    createdAt: new Date().toISOString(),
+    ...extra,
+  };
+}
+
+export function defaultActivities(settings: Settings): Activity[] {
+  const morningCount = adhkarByGroup('morning').length;
+  const afterCount = adhkarByGroup('after').length;
+  return [
+    // One activity per rawatib position, so each can be tracked on its own
+    // (Stage 5). The counts follow the commonly described form and the screen
+    // notes that they differ between schools.
+    base('rawatib_fajr', 'sunnah', 'راتبة الفجر', 'Rawatib of Fajr', 'boolean', 1, 10, {
+      descAr: 'ركعتان قبل فريضة الفجر',
+      descEn: 'Two rakʿahs before Fajr',
+      verification: 'sunnah_muakkadah',
+    }),
+    base('rawatib_dhuhr_before', 'sunnah', 'راتبة الظهر القبلية', 'Rawatib before Dhuhr', 'boolean', 1, 10.1, {
+      descAr: 'أربع ركعات قبل فريضة الظهر (أو ركعتان)',
+      descEn: 'Four rakʿahs before Dhuhr (or two)',
+      verification: 'sunnah',
+    }),
+    base('rawatib_dhuhr_after', 'sunnah', 'راتبة الظهر البعدية', 'Rawatib after Dhuhr', 'boolean', 1, 10.2, {
+      descAr: 'ركعتان بعد فريضة الظهر',
+      descEn: 'Two rakʿahs after Dhuhr',
+      verification: 'sunnah_muakkadah',
+    }),
+    base('rawatib_maghrib_after', 'sunnah', 'راتبة المغرب', 'Rawatib of Maghrib', 'boolean', 1, 10.3, {
+      descAr: 'ركعتان بعد فريضة المغرب',
+      descEn: 'Two rakʿahs after Maghrib',
+      verification: 'sunnah_muakkadah',
+    }),
+    base('rawatib_isha_after', 'sunnah', 'راتبة العشاء', 'Rawatib of Isha', 'boolean', 1, 10.4, {
+      descAr: 'ركعتان بعد فريضة العشاء',
+      descEn: 'Two rakʿahs after Isha',
+      verification: 'sunnah_muakkadah',
+    }),
+    base('witr', 'sunnah', 'الوتر', 'Witr', 'boolean', 1, 11, {
+      descAr: 'ختام صلاة الليل',
+      descEn: 'The odd prayer that closes the night',
+    }),
+    base('duha', 'sunnah', 'الضحى', 'Duha', 'boolean', 1, 12, {
+      descAr: 'ركعتان أو أكثر بعد ارتفاع الشمس',
+      descEn: 'Two or more rakʿahs after sunrise',
+    }),
+    base('qiyam', 'sunnah', 'قيام الليل', 'Night prayer', 'boolean', 1, 13, {
+      descAr: 'ما تيسر من الليل',
+      descEn: 'Whatever is easy of the night prayer',
+    }),
+    base('adhkar_morning', 'adhkar', 'أذكار الصباح والمساء', 'Morning & evening adhkar', 'counter', morningCount, 20, {
+      unitAr: 'ذكر',
+      unitEn: 'adhkar',
+    }),
+    base('adhkar_after', 'adhkar', 'أذكار بعد الصلاة', 'After-prayer adhkar', 'counter', afterCount, 21, {
+      unitAr: 'ذكر',
+      unitEn: 'adhkar',
+    }),
+    base('quran_wird', 'quran', 'ورد القرآن', 'Quran portion', 'counter', settings.quranGoal, 30, {
+      unitAr: 'صفحة',
+      unitEn: 'pages',
+    }),
+    base('hadith', 'hadith', 'ورد الحديث', 'Hadith portion', 'boolean', 1, 31),
+    base('tafsir', 'tafsir', 'التفسير', 'Tafsir', 'boolean', 1, 32),
+    base('dhikr', 'dhikr', 'الذكر اليومي', 'Daily dhikr', 'counter', settings.dailyDhikrTarget, 33, {
+      unitAr: 'مرة',
+      unitEn: 'times',
+    }),
+    base('fasting', 'fasting', 'صوم النافلة', 'Voluntary fast', 'boolean', 1, 40),
+  ];
+}
+
+export async function seedIfEmpty(settings: Settings): Promise<void> {
+  const existing = await listActivities();
+  if (existing.length > 0) return;
+  for (const a of defaultActivities(settings)) {
+    await insertActivity({ ...a, id: a.id || uid('act') });
+  }
+}

@@ -1,0 +1,371 @@
+export type Lang = 'ar' | 'en';
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+export type MethodKey =
+  | 'egyptian'
+  | 'mwl'
+  | 'ummAlQura'
+  | 'dubai'
+  | 'moonsighting'
+  | 'isna'
+  | 'kuwait'
+  | 'qatar'
+  | 'singapore'
+  | 'turkey'
+  | 'tehran';
+
+export type Madhab = 'shafi' | 'hanafi';
+export type HighLat = 'none' | 'middleOfNight' | 'seventhOfNight' | 'angleBased';
+
+export type PrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+export type PrayerStatus = 'none' | 'ontime' | 'late' | 'missed';
+
+export type Category =
+  | 'prayer'
+  | 'sunnah'
+  | 'adhkar'
+  | 'quran'
+  | 'hadith'
+  | 'tafsir'
+  | 'dhikr'
+  | 'fasting'
+  | 'habit'
+  | 'learning';
+
+export type TrackingType = 'boolean' | 'counter' | 'duration' | 'quantity' | 'checklist' | 'percent';
+export type Frequency = 'daily' | 'weekly' | 'days';
+
+/** How firmly a practice is established, so the UI never calls a habit a Sunnah (Stage 4 §1.1). */
+export type Verification = 'sunnah_muakkadah' | 'sunnah' | 'mustahabb' | 'personal';
+/** Whether the target applies per day, per week or per month (Stage 4 §2.3). */
+export type TargetPeriod = 'day' | 'week' | 'month';
+export type ScheduleKind = 'daily' | 'weekdays' | 'monthDays' | 'weeklyTarget' | 'monthlyTarget' | 'once';
+
+export type HabitSchedule = {
+  kind: ScheduleKind;
+  /** 0 = Sunday, for `weekdays`. */
+  weekdays?: number[];
+  /** 1..31, for `monthDays`. */
+  monthDays?: number[];
+  perWeek?: number;
+  perMonth?: number;
+  /** ISO day for `once`. */
+  date?: string;
+};
+
+export interface HabitCategory {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  descAr: string | null;
+  descEn: string | null;
+  icon: string | null;
+  color: string | null;
+  sortOrder: number;
+  createdAt: string;
+}
+
+/** One change of schedule or target, kept so old days keep their meaning (Stage 4 §10). */
+export interface ScheduleHistoryEntry {
+  id: string;
+  activityId: string;
+  scheduleConfig: string | null;
+  targetValue: number;
+  targetPeriod: TargetPeriod;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+}
+
+export interface Routine {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  descAr: string | null;
+  descEn: string | null;
+  icon: string | null;
+  preferredTime: string | null;
+  reminderTime: string | null;
+  /** Comma separated weekday numbers, null means every day. */
+  activeDays: string | null;
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface RoutineStep {
+  id: string;
+  routineId: string;
+  activityId: string;
+  sortOrder: number;
+}
+
+export type RoutineStatus = 'open' | 'completed' | 'partial';
+export interface RoutineRecord {
+  id: string;
+  routineId: string;
+  date: string;
+  status: RoutineStatus;
+  notes: string | null;
+  completedAt: string | null;
+}
+
+export interface IslamicEvent {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  hijriMonth: number;
+  hijriDay: number;
+  eventType: string;
+  source: string;
+  /** `calculated` until a local sighting is confirmed; never claim otherwise. */
+  confirmation: 'calculated' | 'confirmed';
+  createdAt: string;
+}
+
+export interface Settings {
+  lang: Lang;
+  theme: ThemeMode;
+  onboarded: boolean;
+  firstName: string;
+  city: string;
+  country: string;
+  lat: number;
+  lon: number;
+  useGps: boolean;
+  method: MethodKey;
+  madhab: Madhab;
+  highLat: HighLat;
+  hijriOffset: number;
+  notifications: boolean;
+  notifAsked: boolean;
+  prayerReminders: boolean;
+  adhkarReminders: boolean;
+  wirdReminder: boolean;
+  beforePrayerReminder: boolean;
+  dailySummary: boolean;
+  fastingReminder: boolean;
+  quietStart: string;
+  quietEnd: string;
+  quranGoal: number;
+  /** Last mushaf page the reader was on (1..604). */
+  quranPage: number;
+  /** Whole-page zoom on the mushaf screen: 1, 1.3, 1.6 or 2. */
+  quranZoom: number;
+  /** Reading-screen text size in points. */
+  quranFontSize: number;
+  /** Multiplier applied to the ayah font size in the reader (Stage 3 §1.3). */
+  quranLineHeight: number;
+  /** Reader palette: paper (app theme), sepia, or night. */
+  quranReadingTheme: 'paper' | 'sepia' | 'night';
+  lastTasbeehId: string;
+  quranUnit: 'pages' | 'verses' | 'minutes';
+  /** UI typeface chosen in Settings → Fonts. */
+  fontFamily: 'plex' | 'cairo' | 'amiri' | 'aref';
+  /** Typeface used for Quran text, kept separate so diacritics stay intact. */
+  quranFont: 'hafs' | 'amiriQuran';
+  /** Tasbeeh feedback: vibration, sound, and counting in rounds. */
+  tasbeehHaptics: boolean;
+  tasbeehSound: boolean;
+  tasbeehRounds: boolean;
+  /** Hadith module: how many hadith a day, and where the user stopped (Stage 3 §3.2/3.4). */
+  hadithDailyTarget: number;
+  hadithLastId: string | null;
+  tafsirDailyTarget: number;
+  dailyDhikrTarget: number;
+}
+
+export interface Activity {
+  id: string;
+  key: string | null;
+  category: Category;
+  titleAr: string;
+  titleEn: string;
+  descAr: string | null;
+  descEn: string | null;
+  tracking: TrackingType;
+  target: number;
+  unitAr: string | null;
+  unitEn: string | null;
+  frequency: Frequency;
+  days: string | null;
+  icon: string | null;
+  sortOrder: number;
+  enabled: boolean;
+  archived: boolean;
+  createdAt: string;
+  /** Stage 4 additions: categories, provenance, richer schedules. Optional so older rows keep working. */
+  categoryId?: string | null;
+  color?: string | null;
+  verification?: Verification;
+  scheduleConfig?: string | null;
+  /** JSON array of checklist steps for `checklist` tracking. */
+  checklist?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  paused?: boolean;
+  targetPeriod?: TargetPeriod;
+  updatedAt?: string | null;
+}
+
+export interface DailyRecord {
+  id: string;
+  activityId: string;
+  date: string;
+  value: number;
+  target: number;
+  completed: boolean;
+  completedAt: string | null;
+  notes: string | null;
+}
+
+export interface PrayerRecord {
+  id: string;
+  prayer: PrayerKey;
+  date: string;
+  scheduled: string | null;
+  actual: string | null;
+  status: PrayerStatus;
+  congregation: boolean | null;
+  notes: string | null;
+}
+
+export interface QuranRecord {
+  id: string;
+  date: string;
+  surah: number;
+  ayahStart: number;
+  ayahEnd: number;
+  pages: number;
+  minutes: number;
+  kind: 'reading' | 'memorization' | 'revision';
+  notes: string | null;
+}
+
+export interface Memorization {
+  id: string;
+  surah: number;
+  ayahStart: number;
+  ayahEnd: number;
+  kind: 'new' | 'revision';
+  quality: number | null;
+  lastReview: string | null;
+  nextReview: string | null;
+  createdAt: string;
+  /** Session detail (Stage 3 §2.2). */
+  notes: string | null;
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  durationMinutes: number;
+  /** New memorization, revision, or a comprehensive review. */
+  type: 'new' | 'revision' | 'comprehensive';
+}
+
+export interface DhikrSession {
+  id: string;
+  dhikrId: string;
+  date: string;
+  count: number;
+  target: number;
+  completedAt: string | null;
+}
+
+export interface CustomDhikr {
+  id: string;
+  text: string;
+  target: number;
+  createdAt: string;
+}
+
+export type FastingStatus = 'planned' | 'completed' | 'cancelled';
+export interface FastingRecord {
+  id: string;
+  date: string;
+  type: string;
+  planned: boolean;
+  completed: boolean;
+  notes: string | null;
+  /** Stage 4: an explicit status, so a planned fast that was cancelled is not "missed". */
+  status?: FastingStatus;
+  startedAt?: string | null;
+  endedAt?: string | null;
+}
+
+export type ReminderKind = 'activity' | 'routine' | 'fasting';
+export interface Reminder {
+  id: string;
+  activityId: string;
+  time: string;
+  days: string | null;
+  enabled: boolean;
+  /** Stage 4: what the reminder is about, and how many days before the event. */
+  kind?: ReminderKind;
+  routineId?: string | null;
+  offsetDays?: number;
+}
+
+export interface UndoAction {
+  id: string;
+  message: string;
+  revert: () => Promise<void>;
+}
+
+export interface Bookmark {
+  id: string;
+  contentType: string;
+  reference: string;
+  notes: string | null;
+  createdAt: string;
+  /** Optional bookmark collection (Stage 3 §1.4). */
+  collectionId: string | null;
+}
+
+/* ------------------------------ Stage 3 additions ------------------------------ */
+
+export type ContentType = 'quran' | 'memorization' | 'revision' | 'hadith' | 'tafsir';
+export type SessionStatus = 'open' | 'paused' | 'completed';
+
+/** One reading session, shared by every content type (see Stage 3 §5). */
+export interface ReadingSession {
+  id: string;
+  contentType: ContentType;
+  /** Surah number, hadith id, tafsir id — whatever the content type points at. */
+  contentRef: string;
+  startRef: string;
+  endRef: string;
+  startedAt: string;
+  completedAt: string | null;
+  durationSeconds: number;
+  targetValue: number;
+  achievedValue: number;
+  status: SessionStatus;
+  notes: string | null;
+}
+
+export interface MemorizationReview {
+  id: string;
+  memorizationId: string;
+  scheduledAt: string;
+  completedAt: string | null;
+  quality: number | null;
+  notes: string | null;
+}
+
+export interface HadithRead {
+  id: string;
+  hadithId: string;
+  readAt: string;
+  notes: string | null;
+}
+
+export interface TafsirRead {
+  id: string;
+  tafsirId: string;
+  readAt: string;
+  durationSeconds: number;
+  notes: string | null;
+}
+
+export interface BookmarkCollection {
+  id: string;
+  name: string;
+  createdAt: string;
+}

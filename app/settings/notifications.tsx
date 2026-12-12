@@ -1,0 +1,178 @@
+import React from 'react';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import { useStore } from '../../src/store';
+import { useTheme } from '../../src/theme/useTheme';
+import { useI18n } from '../../src/i18n';
+import { T } from '../../src/components/Text';
+import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
+import { SwitchRow , Button } from '../../src/components/controls';
+import { radius, space } from '../../src/theme';
+import {
+  getPermissionState,
+  openSystemSettings,
+  requestPermission,
+  rescheduleAll,
+  type PermState,
+} from '../../src/lib/notifications';
+import { Icon } from '../../src/components/Icon';
+
+
+function PermissionCard() {
+  const { colors } = useTheme();
+  const { t, rtl } = useI18n();
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const [state, setState] = React.useState<PermState | null>(null);
+
+  React.useEffect(() => {
+    let alive = true;
+    getPermissionState().then((v) => {
+      if (alive) setState(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ask = async () => {
+    const next = await requestPermission();
+    await updateSettings({ notifAsked: true });
+    setState(next);
+  };
+
+  // The system only offers its dialog once. After a refusal (or after we already
+  // asked), point at the system settings instead of prompting again.
+  const blocked = state === 'denied' || (state === 'undetermined' && settings.notifAsked);
+  const howTo = Platform.OS === 'ios' ? t('notif.permHowIos') : t('notif.permHowAndroid');
+
+  if (state === null) return null;
+
+  const tone = state === 'granted' ? colors.success : blocked ? colors.warning : colors.primary;
+
+  return (
+    <Card style={{ gap: space(2) }}>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(2) }}>
+        <Icon name={state === 'granted' ? 'check' : 'bell'} size={16} color={tone} />
+        <T variant="body" style={{ flex: 1, fontWeight: '600' }}>
+          {state === 'granted'
+            ? t('notif.permGranted')
+            : state === 'unsupported'
+              ? t('notif.permWeb')
+              : blocked
+                ? t('notif.permDenied')
+                : t('notif.permAsk')}
+        </T>
+      </View>
+      <T variant="small" color={colors.textMuted}>
+        {state === 'granted'
+          ? t('notif.permGrantedSub')
+          : state === 'unsupported'
+            ? t('notif.permWebSub')
+            : blocked
+              ? t('notif.permDeniedSub')
+              : t('notif.permAskSub')}
+      </T>
+      {blocked ? (
+        <>
+          <T variant="small" color={colors.textMuted}>
+            {howTo}
+          </T>
+          <Button label={t('notif.permOpen')} variant="secondary" onPress={openSystemSettings} />
+        </>
+      ) : null}
+      {state === 'undetermined' && !settings.notifAsked ? (
+        <Button label={t('notif.permAskBtn')} onPress={ask} />
+      ) : null}
+    </Card>
+  );
+}
+
+export default function NotificationSettings() {
+  const { colors } = useTheme();
+  const { t, rtl } = useI18n();
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+
+  const save = async (patch: Parameters<typeof updateSettings>[0]) => {
+    await updateSettings(patch);
+    const next = { ...settings, ...patch };
+    rescheduleAll(next).catch(() => {});
+  };
+
+  return (
+    <Screen>
+      <PageHeader title={t('profile.notifications')} subtitle={t('notif.note')} />
+      <View style={{ paddingHorizontal: space(4), gap: space(5) }}>
+        <PermissionCard />
+        <Card>
+          <SwitchRow
+            label={t('notif.master')}
+            sub={t('notif.masterSub')}
+            value={settings.notifications}
+            onValueChange={(v) => save({ notifications: v })}
+          />
+        </Card>
+
+        <View>
+          <SectionHeader title={t('profile.notifications')} />
+          <Card style={{ opacity: settings.notifications ? 1 : 0.5 }}>
+            <SwitchRow label={t('notif.prayers')} value={settings.prayerReminders} onValueChange={(v) => save({ prayerReminders: v })} />
+            <SwitchRow label={t('notif.adhkar')} value={settings.adhkarReminders} onValueChange={(v) => save({ adhkarReminders: v })} />
+            <SwitchRow label={t('notif.wird')} value={settings.wirdReminder} onValueChange={(v) => save({ wirdReminder: v })} />
+            <SwitchRow
+              label={t('notif.beforePrayer')}
+              sub={t('notif.beforePrayerSub')}
+              value={settings.beforePrayerReminder}
+              onValueChange={(v) => save({ beforePrayerReminder: v })}
+            />
+            <SwitchRow
+              label={t('notif.fasting')}
+              sub={t('notif.fastingSub')}
+              value={settings.fastingReminder}
+              onValueChange={(v) => save({ fastingReminder: v })}
+            />
+            <SwitchRow
+              label={t('notif.summary')}
+              sub={t('notif.summarySub')}
+              value={settings.dailySummary}
+              onValueChange={(v) => save({ dailySummary: v })}
+            />
+          </Card>
+        </View>
+
+        <View>
+          <SectionHeader title={t('profile.quietHours')} />
+          <Card>
+            <View style={[styles.quietRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <View style={{ flex: 1 }}>
+                <T variant="body" weight="medium">
+                  {t('profile.quietHours')}
+                </T>
+                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
+                  {t('notif.quietSub')}
+                </T>
+              </View>
+              <TextInput
+                value={settings.quietStart}
+                onChangeText={(v) => save({ quietStart: v })}
+                style={[styles.timeInput, { borderColor: colors.border, color: colors.text }]}
+                keyboardType="numbers-and-punctuation"
+              />
+              <TextInput
+                value={settings.quietEnd}
+                onChangeText={(v) => save({ quietEnd: v })}
+                style={[styles.timeInput, { borderColor: colors.border, color: colors.text }]}
+                keyboardType="numbers-and-punctuation"
+              />
+            </View>
+          </Card>
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  quietRow: { alignItems: 'center', gap: space(2) },
+  timeInput: { width: 66, height: 40, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, textAlign: 'center', fontFamily: 'PlexMedium', fontSize: 14 },
+});
