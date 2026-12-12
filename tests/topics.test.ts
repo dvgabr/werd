@@ -4,8 +4,10 @@ import topicsFile from '../src/data/topics.json';
 import { quranProvider } from '../src/content';
 import {
   TOPIC_AYAH_COUNT,
+  TOPIC_CATEGORY_COUNTS,
   TOPIC_COUNT,
   TOPIC_FAMILIES,
+  TOPIC_FAMILY_COUNTS,
   TOPIC_SOURCE,
   TOPIC_SURAHS,
   ayahCategory,
@@ -176,6 +178,33 @@ test('search and the filter agree on the shared text rules', () => {
   const proverbs = filterTopics({ family: 'ضرب الأمثال' });
   assert.ok(proverbs.length >= 29);
   assert.equal(proverbs.every((match) => topicMatchesFilter(match.topic, { family: 'ضرب الأمثال' })), true);
+});
+
+test('family and category counts match what the filter returns', () => {
+  assert.equal(TOPIC_FAMILY_COUNTS.size, TOPIC_FAMILIES.length);
+  assert.equal(TOPIC_CATEGORY_COUNTS.size, 21);
+
+  let familyTotal = 0;
+  for (const family of TOPIC_FAMILIES) {
+    const count = TOPIC_FAMILY_COUNTS.get(family.family) ?? 0;
+    assert.equal(count, filterTopics({ family: family.family }).length, `${family.family} family count`);
+    assert.ok(count > 0);
+    familyTotal += count;
+
+    for (const category of family.categories) {
+      const categoryCount = TOPIC_CATEGORY_COUNTS.get(category.category) ?? 0;
+      assert.ok(categoryCount > 0, `${category.category} has topics`);
+      assert.equal(
+        categoryCount,
+        filterTopics({ category: category.category }).length,
+        `${category.category} category count`,
+      );
+    }
+  }
+
+  // Secondary categories can make one topic count for two families.
+  assert.ok(familyTotal >= TOPIC_COUNT);
+  assert.equal(TOPIC_FAMILY_COUNTS.get('ضرب الأمثال'), filterTopics({ family: 'ضرب الأمثال' }).length);
 });
 
 test('the surah list matches the source file', () => {

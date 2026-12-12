@@ -50,6 +50,8 @@ export const DEFAULT_SETTINGS: Settings = {
   adhkarSound: false,
   adhkarCompletion: 'vibrate',
   adhkarAlign: 'right',
+  tafsirFontSize: 15,
+  tafsirAlign: 'right',
   quranLineHeight: 1.9,
   quranReadingTheme: 'paper',
   lastTasbeehId: 'm17',

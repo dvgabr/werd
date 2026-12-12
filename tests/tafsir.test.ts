@@ -14,8 +14,16 @@ import {
 import type { TafsirRead } from '../src/types';
 import {
   QURAN_AYAH_COUNT,
+  TAFSIR_FONT_MAX,
+  TAFSIR_FONT_MIN,
+  DEFAULT_TAFSIR_FONT_SIZE,
+  clampTafsirFontSize,
   groupTafsirBySurah,
   parseTafsirRefId,
+  stepTafsirFontSize,
+  tafsirAyahLineHeight,
+  tafsirAyahSize,
+  tafsirLineHeight,
   tafsirProgress,
   tafsirReadsBySurah,
   tafsirRefId,
@@ -25,6 +33,12 @@ import {
   tafsirSurahNumber,
   tafsirSurahProgress,
 } from '../src/lib/tafsir';
+import {
+  DEFAULT_READER_ALIGN,
+  READER_ALIGN_OPTIONS,
+  resolveReaderAlign,
+} from '../src/lib/reader';
+import { DEFAULT_SETTINGS } from '../src/store/defaults';
 
 const all = tafsirProvider.all();
 
@@ -197,4 +211,39 @@ test('the bundled Muyassar tafsir covers every ayah of the mushaf', () => {
     counted += surah.ayahs.length;
   }
   assert.equal(counted, QURAN_AYAH_COUNT);
+});
+
+test('tafsir reading preferences stay on their scale', () => {
+  assert.equal(TAFSIR_FONT_MIN, 13);
+  assert.equal(TAFSIR_FONT_MAX, 27);
+  assert.equal(DEFAULT_TAFSIR_FONT_SIZE, 15);
+
+  assert.equal(clampTafsirFontSize(undefined), 15);
+  assert.equal(clampTafsirFontSize(null), 15);
+  assert.equal(clampTafsirFontSize('19'), 15, 'strings fall back to the default');
+  assert.equal(clampTafsirFontSize(9), 13);
+  assert.equal(clampTafsirFontSize(90), 27);
+  assert.equal(clampTafsirFontSize(19), 19);
+
+  assert.equal(stepTafsirFontSize(15, 1), 17);
+  assert.equal(stepTafsirFontSize(15, -1), 13);
+  assert.equal(stepTafsirFontSize(13, -1), 13);
+  assert.equal(stepTafsirFontSize(27, 1), 27);
+  assert.equal(stepTafsirFontSize(26, 1), 27, 'an off-scale value snaps before stepping');
+
+  assert.equal(tafsirLineHeight(15), 29, 'matches the previous commentary line height');
+  assert.equal(tafsirAyahSize(15), 22, 'matches the previous ayah size');
+  assert.equal(tafsirAyahLineHeight(15), 40, 'matches the previous ayah line height');
+
+  assert.equal(DEFAULT_SETTINGS.tafsirFontSize, 15);
+  assert.equal(DEFAULT_SETTINGS.tafsirAlign, 'right');
+});
+
+test('text alignment is shared by the adhkar and tafsir readers', () => {
+  assert.deepEqual(READER_ALIGN_OPTIONS, ['right', 'center', 'left']);
+  assert.equal(DEFAULT_READER_ALIGN, 'right');
+  for (const value of READER_ALIGN_OPTIONS) assert.equal(resolveReaderAlign(value), value);
+  assert.equal(resolveReaderAlign('nope'), 'right');
+  assert.equal(resolveReaderAlign(undefined), 'right');
+  assert.equal(resolveReaderAlign(null), 'right');
 });

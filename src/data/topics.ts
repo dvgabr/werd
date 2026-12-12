@@ -192,3 +192,25 @@ export function searchTopics(query: string, limit = 60): TopicMatch[] {
   if (!query.trim()) return [];
   return filterTopics({ query, limit });
 }
+
+/**
+ * How many topics each family/category holds. Secondary categories printed
+ * inside a topic count for every family they mention, matching the filter.
+ */
+function countTopics(key: 'family' | 'category'): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const surah of DATA.surahs) {
+    for (const topic of surah.topics) {
+      const values = new Set(
+        [topic[key], ...(topic.more_categories ?? []).map((entry) => entry[key])].filter(
+          (value): value is string => typeof value === 'string' && value.length > 0,
+        ),
+      );
+      for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export const TOPIC_FAMILY_COUNTS = countTopics('family');
+export const TOPIC_CATEGORY_COUNTS = countTopics('category');

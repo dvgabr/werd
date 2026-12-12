@@ -20,8 +20,8 @@ export type HighLat = 'none' | 'middleOfNight' | 'seventhOfNight' | 'angleBased'
 /** What happens when the tasbeeh count lands exactly on its target. */
 export type TasbeehCompletion = 'both' | 'vibrate' | 'sound' | 'off';
 
-/** Text alignment inside the adhkar reader cards. */
-export type AdhkarAlign = 'left' | 'center' | 'right';
+/** Text alignment inside reader cards (adhkar, tafsir). */
+export type ReaderAlign = 'left' | 'center' | 'right';
 
 export type PrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type PrayerStatus = 'none' | 'ontime' | 'late' | 'missed';
@@ -197,7 +197,10 @@ export interface Settings {
   /** What happens when an invocation reaches its count. */
   adhkarCompletion: TasbeehCompletion;
   /** How the invocation text is aligned inside its card. */
-  adhkarAlign: AdhkarAlign;
+  adhkarAlign: ReaderAlign;
+  /** Tafsir reader: commentary size in points and text alignment. */
+  tafsirFontSize: number;
+  tafsirAlign: ReaderAlign;
   /** Show the running total and round under the counter. */
   tasbeehShowTotal: boolean;
   /** Hadith module: how many hadith a day, and where the user stopped (Stage 3 §3.2/3.4). */

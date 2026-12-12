@@ -22,14 +22,14 @@ import {
   ADHKAR_FONT_MAX,
   ADHKAR_FONT_MIN,
   adhkarLineHeight,
-  resolveAdhkarAlign,
   resolveAdhkarCompletion,
   stepAdhkarFontSize,
 } from '../../lib/adhkar';
+import { resolveReaderAlign } from '../../lib/reader';
 import { buzz } from '../../lib/feedback';
 import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
 import { tapCue } from '../../lib/tasbeeh';
-import type { AdhkarAlign, TasbeehCompletion } from '../../types';
+import type { ReaderAlign, TasbeehCompletion } from '../../types';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
 const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
@@ -70,7 +70,7 @@ export function HisnReader({
   const contentOffset = useRef(0);
 
   const fontSize = settings.adhkarFontSize;
-  const align = resolveAdhkarAlign(settings.adhkarAlign);
+  const align = resolveReaderAlign(settings.adhkarAlign);
   const completion: TasbeehCompletion = resolveAdhkarCompletion(settings.adhkarCompletion);
 
   useEffect(() => () => {
@@ -422,7 +422,7 @@ export function HisnReader({
               <T variant="tiny" color={colors.textFaint}>
                 {t('adhkar.alignSub')}
               </T>
-              <Segmented<AdhkarAlign>
+              <Segmented<ReaderAlign>
                 options={[
                   { key: 'right', label: t('adhkar.alignRight') },
                   { key: 'center', label: t('adhkar.alignCenter') },

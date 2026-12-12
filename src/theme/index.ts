@@ -22,23 +22,23 @@ export type Palette = {
 };
 
 export const light: Palette = {
-  bg: '#F7F6F1',
+  bg: '#F2F7F6',
   surface: '#FFFFFF',
-  surfaceAlt: '#F0EEE5',
-  text: '#242824',
-  textMuted: '#5F645D',
-  textFaint: '#92958E',
-  border: '#E5E2D6',
-  borderStrong: '#D3CFBF',
-  primary: '#205D4B',
-  primarySoft: '#E6EFEA',
+  surfaceAlt: '#E5EFED',
+  text: '#1C302F',
+  textMuted: '#607674',
+  textFaint: '#96AAA7',
+  border: '#D9E6E3',
+  borderStrong: '#BFCFCB',
+  primary: '#176F70',
+  primarySoft: '#DCEFED',
   onPrimary: '#FFFFFF',
-  sage: '#A6B9A6',
-  success: '#1F7A5C',
-  warning: '#B8842B',
-  error: '#C0554F',
-  track: '#E5E2D6',
-  overlay: 'rgba(20,24,21,0.38)',
+  sage: '#8EAAA0',
+  success: '#26836A',
+  warning: '#B88A42',
+  error: '#C45D5D',
+  track: '#D9E6E3',
+  overlay: 'rgba(19,39,38,0.42)',
 };
 
 export const dark: Palette = {

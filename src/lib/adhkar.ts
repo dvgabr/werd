@@ -2,7 +2,8 @@
  * Adhkar reader display preferences. Kept pure so the controls, the persisted
  * setting and the tests all agree on the same bounds and steps.
  */
-import type { AdhkarAlign, TasbeehCompletion } from '../types';
+import type { TasbeehCompletion } from '../types';
+import { DEFAULT_READER_ALIGN, READER_ALIGN_OPTIONS, resolveReaderAlign } from './reader';
 
 export const ADHKAR_FONT_MIN = 15;
 export const ADHKAR_FONT_MAX = 31;
@@ -13,13 +14,9 @@ export const ADHKAR_COMPLETION_OPTIONS: TasbeehCompletion[] = ['both', 'vibrate'
 export const DEFAULT_ADHKAR_COMPLETION: TasbeehCompletion = 'vibrate';
 
 /** The reader offers right (the Arabic default), centred, and left alignment. */
-export const ADHKAR_ALIGN_OPTIONS: AdhkarAlign[] = ['right', 'center', 'left'];
-export const DEFAULT_ADHKAR_ALIGN: AdhkarAlign = 'right';
-
-/** A stored value from an older build or a bad write falls back to right-aligned. */
-export function resolveAdhkarAlign(value: unknown): AdhkarAlign {
-  return ADHKAR_ALIGN_OPTIONS.includes(value as AdhkarAlign) ? (value as AdhkarAlign) : DEFAULT_ADHKAR_ALIGN;
-}
+export const ADHKAR_ALIGN_OPTIONS = READER_ALIGN_OPTIONS;
+export const DEFAULT_ADHKAR_ALIGN = DEFAULT_READER_ALIGN;
+export const resolveAdhkarAlign = resolveReaderAlign;
 
 /** A stored value from an older build or a bad write falls back to vibration-only. */
 export function resolveAdhkarCompletion(value: unknown): TasbeehCompletion {

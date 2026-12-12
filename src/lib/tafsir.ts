@@ -131,3 +131,39 @@ export function tafsirResumeAyah(
   }
   return ayahCount;
 }
+
+/* --------------------------- reading preferences --------------------------- */
+
+export const TAFSIR_FONT_MIN = 13;
+export const TAFSIR_FONT_MAX = 27;
+export const TAFSIR_FONT_STEP = 2;
+export const DEFAULT_TAFSIR_FONT_SIZE = 15;
+
+/** Snap a stored size onto the supported 13, 15, … 27 scale. */
+export function clampTafsirFontSize(value: unknown): number {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_TAFSIR_FONT_SIZE;
+  const steps = Math.round((raw - TAFSIR_FONT_MIN) / TAFSIR_FONT_STEP);
+  const snapped = TAFSIR_FONT_MIN + Math.max(0, steps) * TAFSIR_FONT_STEP;
+  return Math.min(TAFSIR_FONT_MAX, Math.max(TAFSIR_FONT_MIN, snapped));
+}
+
+/** Move one step up or down; the ends of the scale stay put. */
+export function stepTafsirFontSize(current: unknown, delta: number): number {
+  const size = clampTafsirFontSize(current);
+  if (delta === 0) return size;
+  return clampTafsirFontSize(size + Math.sign(delta) * TAFSIR_FONT_STEP);
+}
+
+/** Commentary lines need room for Arabic diacritics; keep the ratio in one place. */
+export function tafsirLineHeight(fontSize: unknown): number {
+  return Math.round(clampTafsirFontSize(fontSize) * 1.9);
+}
+
+/** The ayah shown above the commentary scales with it, keeping the same ratio. */
+export function tafsirAyahSize(fontSize: unknown): number {
+  return Math.round(clampTafsirFontSize(fontSize) * 1.45);
+}
+
+export function tafsirAyahLineHeight(fontSize: unknown): number {
+  return Math.round(tafsirAyahSize(fontSize) * 1.8);
+}
