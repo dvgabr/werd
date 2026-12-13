@@ -36,11 +36,10 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
 
   const scale = variant === 'quran' || variant === 'dhikr' || variant === 'number' ? typeScale.body : typeScale[variant];
   // Arabic headings use a dedicated face; body keeps the user's font choice.
-  const arabicHeading = rtl && (variant === 'display' || variant === 'h1' || variant === 'h2');
   const family =
     variant === 'quran'
       ? quranFamily(quranFont)
-      : arabicHeading ? 'ArefRuqaaBold'
+      
       : variant === 'display'
         ? fontFamilyFor(uiFont, 'semibold')
         : weight === 'semibold'
