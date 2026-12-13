@@ -1,6 +1,5 @@
-import { cloudProvider } from '../cloud';
+import { cloudProvider, resolveCloudConfig } from '../cloud';
 import { createBackupStore } from '../cloud/backup-store';
-import { resolveCloudConfig } from '../cloud/config';
 import { restoreCloudSession } from '../auth/session';
 import { exportBackup } from '../db/backup';
 import { saveSettingsPatch } from '../db/repositories';
@@ -20,7 +19,7 @@ export async function maybeAutoBackup(settings: Settings): Promise<{ uploaded: b
   if (!isBackupDue({ frequency: settings.backupFrequency, lastAt: settings.backupLastAt, now: Date.now() })) {
     return { uploaded: false, error: null };
   }
-  const config = resolveCloudConfig(process.env);
+  const config = resolveCloudConfig();
   if (!config) return { uploaded: false, error: null };
   try {
     const provider = cloudProvider();

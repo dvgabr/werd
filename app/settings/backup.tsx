@@ -21,9 +21,8 @@ import {
 } from '../../src/db/backup';
 import { incompleteTables } from '../../src/db/backup-format';
 import { errorKeyFor } from '../../src/lib/errors';
-import { cloudProvider } from '../../src/cloud';
+import { cloudProvider, resolveCloudConfig } from '../../src/cloud';
 import { createBackupStore } from '../../src/cloud/backup-store';
-import { resolveCloudConfig } from '../../src/cloud/config';
 import { secureSessionStore } from '../../src/auth/session';
 import { backupObjectPath } from '../../src/lib/backup-schedule';
 import { SectionHeader } from '../../src/components/layout';
@@ -51,7 +50,7 @@ export default function BackupScreen() {
   }, []);
 
   const cloudStore = async () => {
-    const config = resolveCloudConfig(process.env);
+    const config = resolveCloudConfig();
     const session = await secureSessionStore.load();
     if (!config || !session?.accessToken) return null;
     return { store: createBackupStore(config, session.accessToken), userId: session.userId };
