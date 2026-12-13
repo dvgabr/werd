@@ -30,6 +30,7 @@ export default function AdhkarGroupScreen() {
       subtitle={t('adhkar.hisnBook')}
       chapters={chapters}
       emptyMessage={t('adhkar.groupEmpty')}
+      prayerSelector={group === 'after'}
     />
   );
 }

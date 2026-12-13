@@ -239,12 +239,14 @@ export default function Tasbeeh() {
         </Pressable>
       </View>
 
-      <Pressable onPress={tap} style={styles.center} accessibilityRole="button" accessibilityLabel={t('tasbeeh.tap')}>
+      <Pressable onPress={tap} style={[styles.center, { backgroundColor: colors.surface, borderColor: colors.border }]} accessibilityRole="button" accessibilityLabel={t('tasbeeh.tap')}>
         <View style={styles.ringWrap}>
           <ProgressRing
             percent={percent}
-            size={248}
-            stroke={12}
+            size={224}
+            stroke={16}
+            track={colors.ringTrack}
+            trackStroke={8}
             color={reached ? colors.success : colors.primary}
             resetOnComplete
             tip={
@@ -263,7 +265,7 @@ export default function Tasbeeh() {
               </View>
             }
           >
-            <T variant="display" style={{ fontSize: 76, lineHeight: 96, writingDirection: 'ltr' }} color={colors.primary}>
+            <T variant="display" style={{ fontFamily: 'PlexSemiBold', fontSize: 64, lineHeight: 76, writingDirection: 'ltr' }} color={colors.primary}>
               {String(round.inRound)}
             </T>
             <T variant="small" color={colors.textFaint}>
@@ -273,6 +275,9 @@ export default function Tasbeeh() {
         </View>
         <T variant="body" color={colors.textMuted} align="center" numberOfLines={2} style={{ marginTop: space(4), paddingHorizontal: space(6) }}>
           {phrase ? (phrase.custom ? phrase.text : phrase.title) : ''}
+        </T>
+        <T variant="body" weight="semibold" color={reached ? colors.success : colors.primary} style={{ marginTop: space(2) }}>
+          {reached ? t('tasbeeh.reached') : t('counterReset.tap')}
         </T>
         {settings.tasbeehShowTotal ? (
           <View style={[styles.metaRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -556,7 +561,7 @@ const styles = StyleSheet.create({
   metaRow: { alignItems: 'center', gap: space(4), marginTop: space(2) },
   ltrNumbers: { writingDirection: 'ltr' },
   picker: { alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
-  center: { alignItems: 'center', justifyContent: 'center', paddingVertical: space(5) },
+  center: { alignItems: 'center', justifyContent: 'center', margin: space(4), borderRadius: radius.xl, borderWidth: 1, paddingVertical: space(5) },
   row: { alignItems: 'center', gap: space(2), flexWrap: 'wrap' },
   targetPill: { minWidth: minTouch, minHeight: minTouch, paddingHorizontal: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   input: { height: 44, minWidth: 80, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3), fontFamily: 'PlexMedium', fontSize: 16, textAlign: 'center', writingDirection: 'ltr' },

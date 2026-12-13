@@ -50,14 +50,7 @@ export function PrayerRow({
       accessibilityLabel={`${name}، ${time}، ${t(`prayer.${status}`)}`}
       accessibilityState={{ disabled: !onPress }}
     >
-      <View
-        style={[
-          styles.dot,
-          { borderColor: status === 'none' ? colors.borderStrong : color, backgroundColor: status === 'none' ? 'transparent' : color },
-        ]}
-      >
-        {status !== 'none' ? <Icon name="check" size={12} color={colors.onPrimary} strokeWidth={3} /> : null}
-      </View>
+      <View style={[styles.dot, { backgroundColor: status === 'none' ? colors.borderStrong : color }]} />
       <View style={{ flex: 1 }}>
         <T variant="body" weight={next ? 'semibold' : 'medium'} color={next ? colors.primary : colors.text}>
           {name}
@@ -66,7 +59,7 @@ export function PrayerRow({
       <T variant="body" weight="medium" color={colors.text} style={{ fontVariant: ['tabular-nums'], letterSpacing: 0.4 }}>
         {time}
       </T>
-      <View style={[styles.chip, { backgroundColor: status === 'none' ? colors.surfaceAlt : `${color}1F` }]}>
+      <View style={[styles.chip, { backgroundColor: status === 'none' ? 'transparent' : `${color}14` }]}>
         <T variant="tiny" color={status === 'none' ? colors.textFaint : color} weight="medium">
           {t(`prayer.${status}`)}
         </T>
@@ -78,6 +71,6 @@ export function PrayerRow({
 
 const styles = StyleSheet.create({
   row: { minHeight: minTouch, alignItems: 'center', gap: space(2), paddingVertical: space(2) },
-  dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.4, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 6, height: 6, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chip: { paddingHorizontal: space(2.5), paddingVertical: 3, borderRadius: radius.pill, minWidth: 62, alignItems: 'center' },
 });

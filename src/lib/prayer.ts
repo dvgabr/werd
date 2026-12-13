@@ -99,6 +99,19 @@ export function currentPrayer(cfg: PrayerConfig, now: Date = new Date()): Prayer
   return current;
 }
 
+/**
+ * The prayer whose time most recently began today: the one a person has just
+ * prayed. Before Fajr it is yesterday's Isha.
+ */
+export function lastPrayerKey(cfg: PrayerConfig, now: Date = new Date()): PrayerKey {
+  const today = scheduleFor(now, cfg);
+  let key: PrayerKey | null = null;
+  for (const prayer of PRAYER_KEYS) {
+    if (today[prayer].getTime() <= now.getTime()) key = prayer;
+  }
+  return key ?? 'isha';
+}
+
 /** When the current prayer's window ends: sunrise for Fajr, the next prayer otherwise. */
 export function currentPrayerEnd(cfg: PrayerConfig, now: Date = new Date()): Date | null {
   const current = currentPrayer(cfg, now);

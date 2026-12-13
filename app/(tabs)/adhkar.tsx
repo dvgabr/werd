@@ -10,7 +10,9 @@ import { Card, Screen, SectionHeader } from '../../src/components/layout';
 import { Meter } from '../../src/components/Bars';
 import { radius, space } from '../../src/theme';
 import type { DhikrGroup } from '../../src/data/content';
-import { HISN_CHAPTERS, hisnChaptersProgress, hisnGroupChapters } from '../../src/data/hisn';
+import { HISN_CHAPTERS, hisnGroupChapters } from '../../src/data/hisn';
+import { adhkarChaptersProgress } from '../../src/lib/adhkar-cards';
+import { lastPrayerKey } from '../../src/lib/prayer';
 
 const GROUPS: { key: DhikrGroup; labelKey: string; icon: 'sun' | 'beads' | 'moon' | 'mosque'; noteKey?: string }[] = [
   { key: 'morning', labelKey: 'adhkar.morning', icon: 'sun' },
@@ -27,6 +29,10 @@ export default function AdhkarScreen() {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const dhikr = useStore((s) => s.dhikr);
+  const settings = useStore((s) => s.settings);
+  // The post-prayer group counts the prayer that most recently began, the same
+  // default the reader opens with.
+  const afterPrayer = lastPrayerKey(settings);
 
   return (
     <Screen>
@@ -42,7 +48,8 @@ export default function AdhkarScreen() {
       <View style={{ paddingHorizontal: space(4), gap: space(3) }}>
         <SectionHeader title={t('ux.adhkarGroups')} />
         {GROUPS.map((g) => {
-          const progress = hisnChaptersProgress(hisnGroupChapters(g.key), dhikr);
+          const chapters = hisnGroupChapters(g.key);
+          const progress = adhkarChaptersProgress(chapters, dhikr, g.key === 'after' ? afterPrayer : undefined);
           const percent = progress.percent;
           return (
             <Pressable key={g.key} accessibilityRole="button" accessibilityLabel={t(g.labelKey)} onPress={() => router.push(`/adhkar/${g.key}`)}>

@@ -13,7 +13,7 @@ import { ProgressRing } from '../../src/components/ProgressRing';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
 import { Button, Stepper } from '../../src/components/controls';
-import { PrayerRow, statusColor } from '../../src/features/prayers/PrayerRow';
+import { PrayerRow } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
 import { minTouch, radius, space } from '../../src/theme';
 import { clock, countdownClock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
@@ -188,70 +188,35 @@ export default function TodayScreen() {
     <Screen>
       <View style={styles.header}>
         <View style={[styles.headerTop, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-          <T variant="small" color={colors.textMuted}>
-            {t('today.greeting')}
-          </T>
-          <Pressable onPress={() => router.push('/settings/location')} style={[styles.city, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Icon name="location" size={14} color={colors.primary} />
-            <T variant="tiny" color={colors.textMuted}>
-              {settings.city}
-            </T>
+          <View style={{ flex: 1 }}>
+            <T variant="small" color={colors.textMuted}>{t('today.greeting')} {settings.firstName || ""}</T>
+            <T variant="h1">{todayHijri}</T>
+            <T variant="small" color={colors.textMuted}>{`${weekdayName(now, lang)} · ${gregorianLabel(now, lang)}`}</T>
+          </View>
+          <Pressable onPress={() => router.push('/settings/location')} accessibilityRole="button"
+            accessibilityLabel={`${t('profile.location')}، ${settings.city}`}
+            style={[styles.city, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Icon name="location" size={16} color={colors.primary} />
+            <T variant="small" color={colors.textMuted}>{settings.city}</T>
           </Pressable>
         </View>
-        <T variant="display" style={{ marginTop: space(3) }}>
-          {todayHijri}
-        </T>
-        <T variant="small" color={colors.textFaint} style={{ marginTop: 2 }}>
-          {`${weekdayName(now, lang)} · ${gregorianLabel(now, lang)}`}
-        </T>
       </View>
 
       <View style={{ paddingHorizontal: space(4), gap: space(4) }}>
-        <Card tone="primarySoft" style={{ borderColor: 'transparent' }}>
-          <View style={[styles.nextRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            <View style={{ flex: 1 }}>
-              <T variant="tiny" color={colors.primary} weight="medium" style={{ letterSpacing: 0.6 }}>
-                {t('today.next')}
-              </T>
-              <View style={[styles.nextNameRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <T variant="h1" weight="semibold" style={{ marginTop: 2 }}>
-                  {t(`prayer.${next.key}`)}
-                </T>
-                <T variant="h1" weight="medium" color={colors.textMuted} style={{ marginTop: 2 }}>
-                  {clock(next.at, lang)}
-                </T>
-              </View>
-              <View style={[styles.countdownRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <Icon name="clock" size={15} color={colors.textMuted} />
-                <T variant="body" weight="medium" color={colors.textMuted}>
-                  {t('today.remaining')}
-                </T>
-                <T
-                  variant="body"
-                  weight="semibold"
-                  color={colors.textMuted}
-                  style={{ fontVariant: ['tabular-nums'], writingDirection: 'ltr' }}
-                >
-                  {remainingClock}
-                </T>
-              </View>
-            </View>
-            {current ? (
-              <View style={[styles.currentBox, { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}>
-                <T variant="tiny" color={colors.textMuted}>
-                  {t('today.current')}
-                </T>
-                <T variant="body" weight="semibold" color={statusColor(prayers[current]?.status ?? 'none', colors)}>
-                  {t(`prayer.${current}`)}
-                </T>
-                <T variant="tiny" color={colors.textFaint}>
-                  {currentEnd && currentEnd.getDate() === now.getDate() ? `${t('today.until')} ${clock(currentEnd, lang)}` : ''}
-                </T>
-              </View>
-            ) : null}
+        {/* <View style={[styles.hero, { backgroundColor: colors.hero }]}>
+          <View pointerEvents="none" accessible={false} style={[styles.heroArch, { borderColor: colors.heroRule, [rtl ? 'left' : 'right']: -space(2) }]} />
+          <View pointerEvents="none" accessible={false} style={[styles.heroArch, styles.heroArchInner, { borderColor: colors.heroRule, [rtl ? 'left' : 'right']: space(2) }]} />
+          <T variant="small" weight="semibold" color={colors.heroMuted}>{t('today.next')}</T>
+          <T variant="display" color={colors.heroInk}>{t(`prayer.${next.key}`)}</T>
+          <T variant="h2" color={colors.heroInk} weight="semibold" style={{ fontFamily: 'PlexSemiBold' }}>{clock(next.at, lang)}</T>
+          <View style={[styles.countdownRow, { flexDirection: rtl ? 'row-reverse' : 'row', borderTopColor: colors.heroRule }]}>
+            <Icon name="clock" size={16} color={colors.heroMuted} />
+            <T variant="small" color={colors.heroMuted}>{t('today.remaining')}</T>
+            <T variant="small" weight="semibold" color={colors.heroInk} style={{ writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>{remainingClock}</T>
           </View>
-        </Card>
-
+          {current && currentEnd && currentEnd.getDate() === now.getDate() ?
+            <T variant="small" color={colors.heroMuted}>{`${t(`prayer.${current}`)} · ${t('today.until')} ${clock(currentEnd, lang)}`}</T> : null}
+        </View>
         <View style={{ gap: space(2) }}>
           <Button label={prayerToLog ? t('ux.logPrayer', { prayer: t(`prayer.${prayerToLog}`) }) : t('ux.openPrayers')} icon="mosque"
             onPress={() => prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers')} />
@@ -261,10 +226,62 @@ export default function TodayScreen() {
             <Button label={t('tasbeeh.title')} icon="beads" variant="secondary" onPress={() => router.push('/tasbeeh')} style={styles.quickLink} />
           </View>
         </View>
+         */}
 
+<View style={[styles.hero, { backgroundColor: colors.hero }]}>
+  {/* decorative arches (unchanged) */}
+  <View pointerEvents="none" accessible={false} style={[styles.heroArch, { borderColor: colors.heroRule, [rtl ? 'left' : 'right']: -space(2) }]} />
+  <View pointerEvents="none" accessible={false} style={[styles.heroArch, styles.heroArchInner, { borderColor: colors.heroRule, [rtl ? 'left' : 'right']: space(2) }]} />
+
+  <T variant="small" weight="semibold" color={colors.heroMuted} style={styles.heroLabel}>
+    {t('today.next')}
+  </T>
+
+  {/* name + time */}
+  <View style={[styles.heroMain, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+    <T variant="display" color={colors.heroInk} numberOfLines={1} style={styles.heroName}>
+      {t(`prayer.${next.key}`)}
+    </T>
+    <T variant="h2" color={colors.heroInk} style={{ fontFamily: 'PlexSemiBold', fontVariant: ['tabular-nums'] }}>
+      {clock(next.at, lang)}
+    </T>
+  </View>
+
+  {/* countdown */}
+  <View
+    accessible
+    accessibilityLabel={`${t('today.remaining')} ${remainingClock}`}
+    style={[styles.countdownRow, { flexDirection: rtl ? 'row-reverse' : 'row', borderTopColor: colors.heroRule }]}>
+    <Icon name="clock" size={16} color={colors.heroMuted} />
+    <T variant="small" color={colors.heroMuted} style={{ flex: 1 }}>{t('today.remaining')}</T>
+    <T variant="h2" weight="semibold" color={colors.heroInk}
+       style={{ writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>
+      {remainingClock}
+    </T>
+  </View>
+
+  {current && currentEnd && currentEnd.getDate() === now.getDate() ? (
+    <T variant="small" color={colors.heroMuted}>
+      {`${t(`prayer.${current}`)} · ${t('today.until')} ${clock(currentEnd, lang)}`}
+    </T>
+  ) : null}
+</View>
+
+<View style={{ gap: space(2) }}>
+  <Button
+    label={prayerToLog ? t('ux.logPrayer', { prayer: t(`prayer.${prayerToLog}`) }) : t('ux.openPrayers')}
+    icon="mosque"
+    onPress={() => (prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers'))}
+  />
+  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
+    <Button label={t('today.adhkar')} icon="sun" variant="secondary" onPress={() => router.navigate('/adhkar')} style={styles.quickLink} />
+    <Button label={t('ux.quran')} icon="book" variant="secondary" onPress={() => router.push('/quran')} style={styles.quickLink} />
+    <Button label={t('tasbeeh.title')} icon="beads" variant="secondary" onPress={() => router.push('/tasbeeh')} style={styles.quickLink} />
+  </View>
+</View>
         <View>
           <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />
-          <Card padded={false} style={{ paddingHorizontal: space(4), paddingVertical: space(1) }}>
+          <View style={{ borderTopWidth: 1, borderTopColor: colors.border }}>
             {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as PrayerKey[]).map((key, idx) => (
               <View key={key} style={idx < 4 ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border } : undefined}>
                 <PrayerRow
@@ -277,7 +294,7 @@ export default function TodayScreen() {
                 />
               </View>
             ))}
-          </Card>
+          </View>
         </View>
 
         <Card>
@@ -666,15 +683,65 @@ export default function TodayScreen() {
   );
 }
 
+const hereoStyles = StyleSheet.create({
+  hero: {
+    borderRadius: space(3),
+    padding: space(3),
+    gap: space(1.5),
+    overflow: 'hidden',          // clips the arches at the card edge
+  },
+  heroLabel: {
+    letterSpacing: 0.4,
+  },
+  heroMain: {
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: space(2),
+  },
+  heroName: {
+    flexShrink: 1,               // long names never push the time off the card
+  },
+  countdownRow: {
+    alignItems: 'center',
+    gap: space(1),
+    marginTop: space(1),
+    paddingTop: space(1.5),
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  heroArch: {
+    position: 'absolute',
+    top: -space(4),
+    width: 150,
+    height: 210,
+    borderWidth: 1,
+    borderTopLeftRadius: 75,     // arch shape
+    borderTopRightRadius: 75,
+    opacity: 0.55,
+  },
+  heroArchInner: {
+    width: 110,
+    height: 170,
+    top: -space(2),
+    borderTopLeftRadius: 55,
+    borderTopRightRadius: 55,
+    opacity: 0.35,
+  },
+  quickLink: {
+    flex: 1,                     // three equal columns
+    minHeight: space(9),
+    paddingHorizontal: space(1),
+  },
+});
+
 const styles = StyleSheet.create({
-  quickLink: { flex: 1, paddingHorizontal: space(1), gap: space(1) },
-  header: { paddingHorizontal: space(5), paddingBottom: space(5) },
-  headerTop: { alignItems: 'center', justifyContent: 'space-between' },
+  // quickLink: { flex: 1, paddingHorizontal: space(1), gap: space(1) },
+  header: { paddingHorizontal: space(4), paddingBottom: space(4) },
+  headerTop: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
   city: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space(2.5), minHeight: minTouch, paddingVertical: space(1), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
-  nextRow: { alignItems: 'flex-start', justifyContent: 'space-between', gap: space(3) },
-  nextNameRow: { alignItems: 'flex-end', gap: space(2) },
-  countdownRow: { alignItems: 'center', gap: 6, marginTop: space(2) },
-  currentBox: { alignItems: 'center', paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.md },
+  // hero: { overflow: 'hidden', borderRadius: radius.xl, padding: space(5), gap: space(1) },
+  // heroArch: { position: 'absolute', width: 130, height: 205, top: 22, borderTopLeftRadius: 70, borderTopRightRadius: 70, borderWidth: 1 },
+  // heroArchInner: { width: 98, top: 36 },
+  // countdownRow: { alignItems: 'center', gap: space(2), marginTop: space(2), paddingTop: space(2), borderTopWidth: StyleSheet.hairlineWidth },
   progressRow: { alignItems: 'center', gap: space(4) },
   streakRow: { alignItems: 'center', gap: 6 },
   flame: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
@@ -688,4 +755,5 @@ const styles = StyleSheet.create({
   dhikrMeter: { marginTop: space(4) },
   contentActions: { gap: space(3) },
   contentAction: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', gap: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  ...hereoStyles,
 });

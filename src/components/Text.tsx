@@ -35,10 +35,12 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
     align === 'center' ? 'center' : align === 'end' ? (rtl ? 'left' : 'right') : rtl ? 'right' : 'left';
 
   const scale = variant === 'quran' || variant === 'dhikr' || variant === 'number' ? typeScale.body : typeScale[variant];
-  // Quran text keeps its own typeface; everything else follows the UI choice.
+  // Arabic headings use a dedicated face; body keeps the user's font choice.
+  const arabicHeading = rtl && (variant === 'display' || variant === 'h1' || variant === 'h2');
   const family =
     variant === 'quran'
       ? quranFamily(quranFont)
+      : arabicHeading ? 'ArefRuqaaBold'
       : variant === 'display'
         ? fontFamilyFor(uiFont, 'semibold')
         : weight === 'semibold'
@@ -60,7 +62,6 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
           textAlign,
           writingDirection: rtl ? 'rtl' : 'ltr',
         },
-        variant === 'display' && { fontSize: 30, lineHeight: 44 },
         style,
       ]}
     />

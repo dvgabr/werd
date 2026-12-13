@@ -17,6 +17,7 @@ export type IconName =
   | 'globe'
   | 'moon'
   | 'sliders'
+  | 'more'
   | 'database'
   | 'share'
   | 'trash'
@@ -180,6 +181,8 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
             <Path d="M14.4 5.4l4 4" {...common} />
           </>
         );
+      case 'more':
+        return <>{[5, 12, 19].map((cx) => <Circle key={cx} cx={cx} cy={12} r={1.6} fill={color} />)}</>;
       case 'close':
         return <Path d="M6 6l12 12M18 6 6 18" {...common} />;
       case 'info':

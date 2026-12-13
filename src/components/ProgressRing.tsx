@@ -24,6 +24,7 @@ export function ProgressRing({
   stroke = 13,
   color,
   track,
+  trackStroke = stroke,
   resetOnComplete,
   tip,
   children,
@@ -33,6 +34,7 @@ export function ProgressRing({
   stroke?: number;
   color?: string;
   track?: string;
+  trackStroke?: number;
   /** Empty the ring shortly after it fills, ready for the next round. */
   resetOnComplete?: boolean;
   /** Rendered at the moving end of the stroke (the round badge). */
@@ -72,7 +74,7 @@ export function ProgressRing({
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track ?? colors.track} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track ?? colors.track} strokeWidth={trackStroke} fill="none" />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}

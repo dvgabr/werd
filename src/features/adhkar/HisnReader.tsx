@@ -16,12 +16,9 @@ import { Card, PageHeader, SectionHeader } from '../../components/layout';
 import { Button, Segmented, SwitchRow } from '../../components/controls';
 import { Sheet } from '../../components/Sheet';
 import { minTouch, radius, space } from '../../theme';
-import {
-  hisnChaptersProgress,
-  hisnEntryKey,
-  type HisnChapter,
-  type HisnEntry,
-} from '../../data/hisn';
+import { type HisnChapter } from '../../data/hisn';
+import { adhkarCards, adhkarCardsProgress, type AdhkarCard } from '../../lib/adhkar-cards';
+import { PRAYER_KEYS, lastPrayerKey } from '../../lib/prayer';
 import {
   ADHKAR_FONT_MAX,
   ADHKAR_FONT_MIN,
@@ -33,7 +30,7 @@ import { resolveReaderAlign } from '../../lib/reader';
 import { buzz } from '../../lib/feedback';
 import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
 import { tapCue } from '../../lib/tasbeeh';
-import type { ReaderAlign, TasbeehCompletion } from '../../types';
+import type { PrayerKey, ReaderAlign, TasbeehCompletion } from '../../types';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
 const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
@@ -48,11 +45,14 @@ export function HisnReader({
   subtitle,
   chapters,
   emptyMessage,
+  prayerSelector = false,
 }: {
   title: string;
   subtitle?: string;
   chapters: HisnChapter[];
   emptyMessage: string;
+  /** Post-prayer adhkar: pick the prayer, and the list follows it. */
+  prayerSelector?: boolean;
 }) {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
@@ -66,6 +66,7 @@ export function HisnReader({
   const [copied, setCopied] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [prayer, setPrayer] = useState<PrayerKey>(() => lastPrayerKey(useStore.getState().settings));
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -91,9 +92,9 @@ export function HisnReader({
     updateSettings({ adhkarFontSize: stepAdhkarFontSize(fontSize, delta) }).catch(() => {});
   };
 
-  const copyEntry = async (key: string, entry: HisnEntry) => {
+  const copyEntry = async (key: string, text: string) => {
     try {
-      await Clipboard.setStringAsync(entry.text);
+      await Clipboard.setStringAsync(text);
       buzzTap();
       setCopied(key);
       if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -103,12 +104,12 @@ export function HisnReader({
     }
   };
 
-  const shareEntry = async (chapter: HisnChapter, entry: HisnEntry) => {
-    const source = entry.reference ? `\n${entry.reference}` : '';
+  const shareEntry = async (chapter: HisnChapter, card: AdhkarCard) => {
+    const source = card.reference ? `\n${card.reference}` : '';
     try {
       await Share.share({
         title: chapter.title,
-        message: `${entry.text}${source}\n\n— ${chapter.title}\n${t('app.name')}`,
+        message: `${card.text}${source}\n\n— ${chapter.title}\n${t('app.name')}`,
       });
       setCopied(null);
     } catch {
@@ -131,37 +132,40 @@ export function HisnReader({
     });
   };
 
-  /** The invocation after this one, crossing into the next chapter when needed. */
-  const nextEntry = (chapter: HisnChapter, index: number): { chapter: HisnChapter; index: number } | null => {
-    if (index + 1 < chapter.entries.length) return { chapter, index: index + 1 };
-    const nextChapter = chapters[chapters.findIndex((item) => item.id === chapter.id) + 1];
-    if (nextChapter && nextChapter.entries.length > 0) return { chapter: nextChapter, index: 0 };
-    return null;
+  const cardsByChapter = chapters.map((chapter) => ({
+    chapter,
+    cards: adhkarCards(chapter, prayerSelector ? prayer : undefined),
+  }));
+  const allCards = cardsByChapter.flatMap(({ chapter, cards }) => cards.map((card) => ({ chapter, card })));
+
+  /** The card after this one, crossing into the next chapter when needed. */
+  const nextCard = (key: string): AdhkarCard | null => {
+    const at = allCards.findIndex((row) => row.card.key === key);
+    return at >= 0 ? allCards[at + 1]?.card ?? null : null;
   };
 
-  const countEntry = (chapter: HisnChapter, index: number, entry: HisnEntry) => {
-    const key = hisnEntryKey(chapter, index);
-    const current = dhikr[key]?.count ?? 0;
-    if (current >= entry.count) return;
+  const countCard = (card: AdhkarCard) => {
+    const current = dhikr[card.key]?.count ?? 0;
+    if (current >= card.count) return;
     const nextCount = current + 1;
     const cue = tapCue({
       previous: current,
       next: nextCount,
-      target: entry.count,
+      target: card.count,
       tapHaptics: settings.adhkarHaptics,
       tapSound: settings.adhkarSound,
       completion,
     });
     if (cue.haptic) buzz(cue.haptic);
     if (cue.sound) playSound(cue.sound).catch(() => {});
-    setDhikrItem(key, nextCount, entry.count);
-    if (nextCount >= entry.count) {
-      const next = nextEntry(chapter, index);
-      if (next) focusNext(hisnEntryKey(next.chapter, next.index));
+    setDhikrItem(card.key, nextCount, card.count);
+    if (nextCount >= card.count) {
+      const next = nextCard(card.key);
+      if (next) focusNext(next.key);
     }
   };
 
-  const keys = chapters.flatMap((chapter) => chapter.entries.map((_, index) => hisnEntryKey(chapter, index)));
+  const keys = allCards.map(({ card }) => card.key);
   const resetPlan = counterResetPlan(date, keys, dhikr);
   const resetGroup = () => resetDisplayedCounters(date, resetPlan, () => {
     const active = useStore.getState().date;
@@ -173,7 +177,7 @@ export function HisnReader({
     if (completion === 'both' || completion === 'sound') playSound('complete').catch(() => {});
   };
 
-  const progress = hisnChaptersProgress(chapters, dhikr);
+  const progress = adhkarCardsProgress(cardsByChapter.flatMap(({ cards }) => cards), dhikr);
   const canShrink = fontSize > ADHKAR_FONT_MIN;
   const canGrow = fontSize < ADHKAR_FONT_MAX;
 
@@ -217,6 +221,18 @@ export function HisnReader({
             <CounterReset scope="group" disabled={!resetPlan.length || date !== dayKey()} onConfirm={resetGroup} />
           </View>
         ) : null}
+        {prayerSelector ? (
+          <View style={{ paddingHorizontal: space(4), paddingBottom: space(3), gap: space(2) }}>
+            <T variant="tiny" color={colors.textFaint}>
+              {t('adhkar.afterWhichPrayer')}
+            </T>
+            <Segmented<PrayerKey>
+              options={PRAYER_KEYS.map((key) => ({ key, label: t(`prayer.${key}`) }))}
+              value={prayer}
+              onChange={setPrayer}
+            />
+          </View>
+        ) : null}
       </View>
 
       <ScrollView
@@ -240,7 +256,7 @@ export function HisnReader({
               contentOffset.current = event.nativeEvent.layout.y;
             }}
           >
-            {chapters.map((chapter, chapterIndex) => (
+            {cardsByChapter.map(({ chapter, cards }, chapterIndex) => (
               <React.Fragment key={chapter.id}>
                 {chapters.length > 1 ? (
                   <T
@@ -251,14 +267,14 @@ export function HisnReader({
                     {chapter.title}
                   </T>
                 ) : null}
-                {chapter.entries.map((entry, index) => {
-                  const key = hisnEntryKey(chapter, index);
-                  const count = Math.min(dhikr[key]?.count ?? 0, entry.count);
-                  const complete = count >= entry.count;
+                {cards.map((card, index) => {
+                  const key = card.key;
+                  const count = Math.min(dhikr[key]?.count ?? 0, card.count);
+                  const complete = count >= card.count;
                   return (
                     <Pressable
                       key={key}
-                      onPress={() => countEntry(chapter, index, entry)}
+                      onPress={() => countCard(card)}
                       onLayout={(event) => {
                         cardOffset.current[key] = event.nativeEvent.layout.y;
                       }}
@@ -272,7 +288,7 @@ export function HisnReader({
                         },
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`${t('counterReset.count')} ${count} / ${entry.count}`}
+                      accessibilityLabel={`${t('counterReset.count')} ${count} / ${card.count}`}
                     >
                       <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                         <View style={[styles.num, { backgroundColor: complete ? colors.primary : colors.surfaceAlt }]}>
@@ -287,12 +303,12 @@ export function HisnReader({
                             color={complete ? colors.onPrimary : colors.textMuted}
                             style={{ writingDirection: 'ltr' }}
                           >
-                            {`${count} / ${entry.count}`}
+                            {`${count} / ${card.count}`}
                           </T>
                         </View>
                         <View style={{ flex: 1 }} />
                         <Pressable
-                          onPress={() => copyEntry(key, entry)}
+                          onPress={() => copyEntry(key, card.text)}
                           hitSlop={10}
                           style={[styles.action, { borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                           accessibilityRole="button"
@@ -305,7 +321,7 @@ export function HisnReader({
                           />
                         </Pressable>
                         <Pressable
-                          onPress={() => shareEntry(chapter, entry)}
+                          onPress={() => shareEntry(chapter, card)}
                           hitSlop={10}
                           style={[styles.action, { borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                           accessibilityRole="button"
@@ -326,14 +342,14 @@ export function HisnReader({
                           },
                         ]}
                       >
-                        {entry.text}
+                        {card.text}
                       </T>
                       <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                        {entry.reference ? (
+                        {card.reference ? (
                           <>
                             <Icon name="info" size={12} color={colors.textFaint} />
                             <T variant="tiny" color={colors.success} style={[ARABIC, { flex: 1 }]}>
-                              {entry.reference}
+                              {card.reference}
                             </T>
                           </>
                         ) : (

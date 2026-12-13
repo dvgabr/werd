@@ -50,12 +50,12 @@ export default function PrayerTimesMonth() {
       <View style={{ paddingHorizontal: space(4), gap: space(4) }}>
         <View>
           <SectionHeader title={t('ux.todayPrayers')} />
-          <Card padded={false} style={{ paddingHorizontal: space(4) }}>
+          <View style={{ borderTopWidth: 1, borderTopColor: colors.border }}>
             {PRAYER_KEYS.map((key, index) => <View key={key} style={index ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border } : undefined}>
               <PrayerRow name={t(`prayer.${key}`)} time={clock(times[key], lang)} status={prayers[key]?.status ?? 'none'}
                 due={due.includes(key)} onPress={due.includes(key) ? () => setSelected(key) : undefined} />
             </View>)}
-          </Card>
+          </View>
         </View>
         <PrayerSheet prayer={selected} visible={selected !== null} onClose={() => setSelected(null)}
           scheduled={selected ? clock(times[selected], lang) : ''} />

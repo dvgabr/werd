@@ -19,8 +19,12 @@ export type Palette = {
   error: string;
   track: string;
   overlay: string;
+  hero: string;
+  heroInk: string;
+  heroMuted: string;
+  heroRule: string;
+  ringTrack: string;
 };
-
 export const light: Palette = {
   bg: '#F2F7F6',
   surface: '#FFFFFF',
@@ -39,6 +43,11 @@ export const light: Palette = {
   error: '#9F3F42',
   track: '#D9E6E3',
   overlay: 'rgba(19,39,38,0.42)',
+  hero: '#0F4A4B',
+  heroInk: '#F2FAF8',
+  heroMuted: '#BFDCD8',
+  heroRule: '#3F7F7C',
+  ringTrack: '#D0E1DE',
 };
 
 export const dark: Palette = {
@@ -50,8 +59,8 @@ export const dark: Palette = {
   textFaint: '#A2ABBB',
   border: '#222836',
   borderStrong: '#333B4D',
-  primary: '#12c3ab',
-  primarySoft: '#12c3ab33',
+  primary: '#069683',
+  primarySoft: '#0dcdb311',
   onPrimary: '#14100A',
   sage: '#B7A98F',
   success: '#5FBF8F',
@@ -59,6 +68,11 @@ export const dark: Palette = {
   error: '#E5817A',
   track: '#222836',
   overlay: 'rgba(0,0,0,0.60)',
+  hero: '#0E3A3A',
+  heroInk: '#EEF8F6',
+  heroMuted: '#B4D2CE',
+  heroRule: '#2F6E69',
+  ringTrack: '#262D3B',
 };
 
 export const palettes = { light, dark } as const;

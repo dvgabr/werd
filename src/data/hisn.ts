@@ -119,7 +119,8 @@ export function hisnEntryKey(chapter: HisnChapter, index: number): string {
 export function hisnByDhikrId(
   key: string,
 ): { chapter: HisnChapter; index: number; entry: HisnEntry } | undefined {
-  const match = /^hisn_(\d+)_(\d+)$/.exec(key);
+  // Card keys carry the split part and, for the post-prayer chapter, the prayer.
+  const match = /^hisn_(\d+)_(\d+)(?:_(\d+))?(?:@[a-z]+)?$/.exec(key);
   if (!match) return undefined;
   const chapter = HISN_CHAPTERS.find((item) => item.number === Number(match[1]));
   const index = Number(match[2]);

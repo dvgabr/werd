@@ -208,20 +208,20 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   const { colors } = useTheme();
-  const { rtl } = useI18n();
+  const { rtl, t } = useI18n();
   const goBack = useGoBack();
   return (
     <View style={[styles.pageHeader, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
       <Pressable
         onPress={onBack ?? goBack}
-        hitSlop={10}
         style={[styles.backBtn, { borderColor: colors.border }]}
         accessibilityRole="button"
+        accessibilityLabel={t('common.back')}
       >
         <Icon name="back" size={18} color={colors.text} flip={rtl} />
       </Pressable>
       <View style={{ flex: 1 }}>
-        <T variant="title" weight="semibold">
+        <T variant="h1" weight="semibold">
           {title}
         </T>
         {subtitle ? (
