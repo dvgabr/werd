@@ -297,6 +297,12 @@ export interface KhatmaPlan {
   page?: number;
   /** The entered page before the last entry, so that entry can be undone. */
   previousPage?: number;
+  /**
+   * The reading records a page entry wrote for a day, so a second entry on the
+   * same day replaces them and an undo can take them back without touching the
+   * records a marked day wrote.
+   */
+  pageRecord?: { date: string; from: number; to: number };
 }
 
 export interface Memorization {

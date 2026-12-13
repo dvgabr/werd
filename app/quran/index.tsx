@@ -1,6 +1,6 @@
 import { weekdayShort } from '../../src/lib/hijri';
-import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useStore } from '../../src/store';
 import { useTheme } from '../../src/theme/useTheme';
@@ -14,11 +14,13 @@ import { DatePickerSheet } from '../../src/components/DatePicker';
 import { radius, space } from '../../src/theme';
 import { dayKey, dayLabel, num } from '../../src/lib/format';
 import { WeekBars } from '../../src/components/Bars';
+import { PageSlider } from '../../src/components/PageSlider';
 import { quranPeriod, quranProgress } from '../../src/lib/quran-progress';
 import { activeWird, unitLabel } from '../../src/lib/quran-wird';
 import { surahLabel } from '../../src/content';
 import { TOPIC_AYAH_COUNT, TOPIC_COUNT } from '../../src/data/topics';
 import {
+  khatmaPortionRangeLabel,
   KHATMA_JUZ,
   KHATMA_PAGES,
   khatmaPagesPerDay,
@@ -26,6 +28,22 @@ import {
   khatmaStats,
   type KhatmaDay,
 } from '../../src/lib/khatma';
+
+type Colors = ReturnType<typeof useTheme>['colors'];
+
+// One small stat inside the khatma hero (value on top, label below).
+function HeroStat({ label, value, colors }: { label: string; value: string; colors: Colors }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+      <T variant="body" weight="semibold" color={colors.heroInk} style={{ fontVariant: ['tabular-nums'], writingDirection: 'ltr' }}>
+        {value}
+      </T>
+      <T variant="tiny" color={colors.heroMuted}>
+        {label}
+      </T>
+    </View>
+  );
+}
 
 export default function QuranScreen() {
   const router = useRouter();
@@ -40,15 +58,28 @@ export default function QuranScreen() {
   const unmarkKhatmaDay = useStore((s) => s.unmarkKhatmaDay);
   const setKhatmaPage = useStore((s) => s.setKhatmaPage);
   const undoKhatmaPage = useStore((s) => s.undoKhatmaPage);
+  const listRef = useRef<FlatList>(null);
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const [days, setDays] = useState(30);
   const [startDate, setStartDate] = useState(() => dayKey(new Date()));
   const [pickingDate, setPickingDate] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pageInput, setPageInput] = useState('');
+  // The "page reached" slider is secondary, so it stays collapsed until asked for.
+  const [showPage, setShowPage] = useState(false);
+  // While the slider moves the card shows the draft page; the plan keeps the
+  // committed one, so a drag never writes a record until the finger lifts.
+  const [draftPage, setDraftPage] = useState<number | null>(null);
   const [startPageInput, setStartPageInput] = useState('');
   // A khatma can span a year, so the picked date always carries its year.
   const startLabel = `${dayLabel(startDate, lang)} ${startDate.slice(0, 4)}`;
+
+  // Live preview of the last day of the plan being created.
+  const endLabel = useMemo(() => {
+    const d = new Date(`${startDate}T12:00:00`);
+    d.setDate(d.getDate() + days - 1);
+    const k = dayKey(d);
+    return `${dayLabel(k, lang)} ${k.slice(0, 4)}`;
+  }, [startDate, days, lang]);
 
   const today = dayKey(new Date());
   // The card follows the next unfinished khatma portion, so missed days stay in
@@ -71,7 +102,10 @@ export default function QuranScreen() {
   const live = useMemo(() => (plan ? khatmaProgress(plan, today) : null), [plan, today]);
   const schedule = stats?.schedule ?? [];
   const pagesPerDay = khatmaPagesPerDay(days);
+  // The slider follows the finger while it moves and the plan once it settles.
+  const sliderValue = Math.max(1, draftPage ?? live?.position ?? 1);
   const focusDay = plan && focus.source === 'khatma' ? schedule.find((d) => d.day === focus.day) ?? null : null;
+  const focusDone = !!plan && !!focusDay && plan.completed.includes(focusDay.day);
   const currentDay = focus.day ?? stats?.today?.day ?? (plan ? (stats?.state === 'upcoming' ? 1 : plan.days) : 1);
   const delayText = (focus.source === 'khatma' ? t('quran.behindDays') : t('quran.noReadingDays')).replace(
     '{days}',
@@ -91,13 +125,12 @@ export default function QuranScreen() {
     }
   };
 
-  const recordPage = async () => {
-    const page = Number(pageInput.replace(/[^0-9]/g, ''));
-    if (busy || !Number.isFinite(page) || page < 1) return;
+  const commitPage = async (page: number) => {
+    setDraftPage(null);
+    if (busy || !Number.isFinite(page)) return;
     setBusy(true);
     try {
       await setKhatmaPage(page);
-      setPageInput('');
     } catch {
       // The store reports the failed write.
     } finally {
@@ -153,15 +186,33 @@ export default function QuranScreen() {
     }
   };
 
+  // Clearing wipes the plan and its progress, so it always asks first.
+  const confirmClear = () =>
+    Alert.alert(t('khatma.clear'), t('khatma.clearConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('khatma.clear'), style: 'destructive', onPress: clear },
+    ]);
+
+  const jumpToCurrent = () => {
+    if (!schedule.length) return;
+    const index = Math.max(0, Math.min(schedule.length - 1, currentDay - 1));
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.2, animated: true });
+  };
+
   return (
     <Screen scroll={false}>
       <FlatList
+        ref={listRef}
         data={schedule}
         keyExtractor={(d) => String(d.day)}
         initialNumToRender={14}
         maxToRenderPerBatch={14}
         windowSize={7}
         removeClippedSubviews
+        // Rows have variable height, so fall back to an estimated offset when a jump misses.
+        onScrollToIndexFailed={(info) =>
+          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })
+        }
         contentContainerStyle={{ paddingTop: space(2), paddingBottom: space(24) }}
         ListHeaderComponent={
           <>
@@ -232,19 +283,19 @@ export default function QuranScreen() {
                 <Card>
                   <View style={[styles.statGrid, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                     <View style={styles.stat}>
-                      <T variant="tiny" color={colors.textFaint} style={{fontSize:10}}>{t('quran.totalPages')}</T>
+                      <T variant="tiny" color={colors.textFaint} style={{ fontSize: 10 }}>{t('quran.totalPages')}</T>
                       <T variant="title" weight="semibold" style={{ writingDirection: 'ltr' }}>{String(progress.pagesTotal)}</T>
                     </View>
                     <View style={styles.stat}>
-                      <T variant="tiny" color={colors.textFaint} style={{fontSize:10}}>{t('quran.juz')}</T>
+                      <T variant="tiny" color={colors.textFaint} style={{ fontSize: 10 }}>{t('quran.juz')}</T>
                       <T variant="title" weight="semibold" style={{ writingDirection: 'ltr' }}>{String(progress.juz)}</T>
                     </View>
                     <View style={styles.stat}>
-                      <T variant="tiny" color={colors.textFaint} style={{fontSize:10}}>{t('quran.streak')}</T>
+                      <T variant="tiny" color={colors.textFaint} style={{ fontSize: 10 }}>{t('quran.streak')}</T>
                       <T variant="title" weight="semibold" style={{ writingDirection: 'ltr' }}>{String(progress.streak)}</T>
                     </View>
                     <View style={styles.stat}>
-                      <T variant="tiny" color={colors.textFaint} style={{fontSize:10}}>{t('quran.avg')}</T>
+                      <T variant="tiny" color={colors.textFaint} style={{ fontSize: 10 }}>{t('quran.avg')}</T>
                       <T variant="title" weight="semibold" style={{ writingDirection: 'ltr' }}>{String(progress.avgPerDay)}</T>
                     </View>
                   </View>
@@ -328,111 +379,168 @@ export default function QuranScreen() {
                 <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
               </Pressable>
 
+              {/* ───────────── Khatma ───────────── */}
               <View>
                 <SectionHeader title={t('khatma.title')} />
                 {plan && stats ? (
-                  <Card tone="primarySoft" style={{ borderColor: 'transparent' }}>
-                    <View style={[styles.khatmaHead, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                      <View style={{ flex: 1 }}>
-                        <T variant="tiny" color={colors.primary}>
-                          {t('khatma.progressLabel')}
-                        </T>
-                        <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(1) }}>
-                          {stats.complete
-                            ? t('khatma.finishedTitle')
-                            : `${t('khatma.day')} ${num(currentDay, lang)} ${t('khatma.of')} ${num(plan.days, lang)}`}
-                        </T>
-                        <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
-                          {`${dayLabel(plan.startDate, lang)} ${plan.startDate.slice(0, 4)} · ${plan.days} ${t('khatma.daysUnit')}`}
-                        </T>
-                      </View>
-                      <ProgressRing percent={stats.percent} size={84}>
-                        <T variant="title" weight="semibold" color={colors.primary}>
+                  <View style={{ gap: space(3) }}>
+                    {/* A. Hero: where am I overall */}
+                    <View style={[styles.khHero, { backgroundColor: colors.hero }]}>
+                      <View style={[styles.khHeroTop, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                        <View style={{ flex: 1 }}>
+                          <T variant="tiny" weight="semibold" color={colors.heroMuted}>
+                            {t('khatma.progressLabel')}
+                          </T>
+                          <T variant="h2" weight="semibold" color={colors.heroInk} style={{ marginTop: space(1) }}>
+                            {stats.complete
+                              ? t('khatma.finishedTitle')
+                              : `${t('khatma.day')} ${num(currentDay, lang)} ${t('khatma.of')} ${num(plan.days, lang)}`}
+                          </T>
+                        </View>
+                        <T
+                          variant="display"
+                          color={colors.heroInk}
+                          style={{ fontVariant: ['tabular-nums'], writingDirection: 'ltr' }}
+                        >
                           {`${stats.percent}%`}
                         </T>
-                      </ProgressRing>
+                      </View>
+
+                      {live ? (
+                        <>
+                          <View style={[styles.progressTrack, { backgroundColor: colors.heroRule, marginTop: space(3) }]}>
+                            <View
+                              style={[
+                                styles.progressFill,
+                                {
+                                  width: `${Math.min(100, Math.round((live.position / KHATMA_PAGES) * 100))}%`,
+                                  backgroundColor: colors.heroInk,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <View style={[styles.khStats, { flexDirection: rtl ? 'row-reverse' : 'row', borderTopColor: colors.heroRule }]}>
+                            <HeroStat
+                              label={t('quran.pagesShort')}
+                              value={`${num(live.position, lang)}/${num(KHATMA_PAGES, lang)}`}
+                              colors={colors}
+                            />
+                            <HeroStat
+                              label={t('khatma.daysUnit')}
+                              value={`${num(live.daysDone, lang)}/${num(plan.days, lang)}`}
+                              colors={colors}
+                            />
+                            <HeroStat label={t('khatma.daysLeft')} value={num(live.daysLeft, lang)} colors={colors} />
+                          </View>
+                        </>
+                      ) : null}
+
+                      <T variant="tiny" color={colors.heroMuted} style={{ marginTop: space(3) }}>
+                        {`${dayLabel(plan.startDate, lang)} ${plan.startDate.slice(0, 4)} · ${plan.days} ${t('khatma.daysUnit')}`}
+                      </T>
                     </View>
 
-                    <T variant="tiny" color={colors.primary} style={{ marginTop: space(3) }}>
-                      {live
-                        ? `${num(live.position, lang)} / ${num(KHATMA_PAGES, lang)} ${t('quran.pagesShort')} · ${num(live.daysDone, lang)} / ${num(plan.days, lang)} ${t('khatma.daysUnit')}`
-                        : ''}
-                    </T>
-
+                    {/* B. Today's portion: the one thing to do */}
                     {stats.complete ? (
-                      <T variant="small" weight="semibold" color={colors.primary} style={{ marginTop: space(3) }}>
-                        {t('khatma.completeNote')}
-                      </T>
-                    ) : (
-                      <>
-                        {focus.state === 'upcoming' && !focusDay ? (
-                          <T variant="small" color={colors.primary} style={{ marginTop: space(3) }}>
-                            {t('khatma.startsOn').replace('{date}', `${dayLabel(plan.startDate, lang)} ${plan.startDate.slice(0, 4)}`)}
+                      <Card tone="primarySoft" style={{ borderColor: 'transparent' }}>
+                        <T variant="small" weight="semibold" color={colors.primary}>
+                          {t('khatma.completeNote')}
+                        </T>
+                      </Card>
+                    ) : focus.state === 'upcoming' && !focusDay ? (
+                      <Card>
+                        <T variant="small" color={colors.textMuted}>
+                          {t('khatma.startsOn').replace('{date}', `${dayLabel(plan.startDate, lang)} ${plan.startDate.slice(0, 4)}`)}
+                        </T>
+                      </Card>
+                    ) : live ? (
+                      <Card>
+                        <View style={[styles.chips, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                          <T variant="tiny" weight="semibold" color={colors.primary} style={{ flex: 1 }}>
+                            {live.surplus > 0
+                              ? t('khatma.carriedPortion')
+                              : focusDone
+                                ? t('khatma.nextPortion')
+                                : t('khatma.todayPortion')}
                           </T>
-                        ) : live ? (
-                          <View style={[styles.portion, { borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                            <View style={{ flex: 1 }}>
-                              <T variant="tiny" color={colors.primary}>
-                                {live.surplus > 0
-                                  ? t('khatma.carriedPortion')
-                                  : focusDay && plan.completed.includes(focusDay.day)
-                                    ? t('khatma.nextPortion')
-                                    : t('khatma.todayPortion')}
+                          {focus.delayDays > 0 ? (
+                            <View style={[styles.chip, { borderColor: colors.warning, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                              <Icon name="clock" size={12} color={colors.warning} />
+                              <T variant="tiny" weight="medium" color={colors.warning}>
+                                {delayText}
                               </T>
-                              <T variant="body" weight="semibold" color={colors.primary} style={{ marginTop: 2 }}>
-                                {`${t('khatma.pages')} ${num(live.fromPage, lang)}–${num(live.toPage, lang)}`}
-                              </T>
-                              <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
-                                {`${num(live.toPage - live.fromPage + 1, lang)} ${t('quran.pagesShort')} · ${t('khatma.targetShort')} ${num(live.targetPerDay, lang)}`}
-                              </T>
-                              {live.surplus > 0 ? (
-                                <T variant="tiny" weight="medium" color={colors.primary} style={{ marginTop: 2 }}>
-                                  {t('khatma.surplus').replace('{pages}', num(live.surplus, lang))}
-                                </T>
-                              ) : null}
                             </View>
-                            {focusDay && plan.completed.includes(focusDay.day) ? (
-                              <View style={[styles.doneBadge, { backgroundColor: colors.primary }]}>
-                                <Icon name="check" size={14} color={colors.onPrimary} />
-                                <T variant="tiny" weight="semibold" color={colors.onPrimary}>
-                                  {t('khatma.done')}
-                                </T>
-                              </View>
-                            ) : (
-                              <Button
-                                label={t('khatma.markDone')}
-                                onPress={() => (focusDay ? complete(focusDay) : undefined)}
-                                disabled={busy || !focusDay}
-                                style={{ height: 44 }}
-                              />
-                            )}
-                          </View>
-                        ) : null}
+                          ) : live.surplus > 0 ? (
+                            <View style={[styles.chip, { borderColor: colors.success, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                              <T variant="tiny" weight="medium" color={colors.success}>
+                                {t('khatma.surplus').replace('{pages}', num(live.surplus, lang))}
+                              </T>
+                            </View>
+                          ) : null}
+                        </View>
 
-                        {live ? (
-                          <View style={{ marginTop: space(3), gap: space(2) }}>
-                            <T variant="tiny" color={colors.primary}>
-                              {t('khatma.pageReached')}
+                        <T
+                          variant="display"
+                          weight="semibold"
+                          style={{ marginTop: space(2), writingDirection: 'ltr', alignSelf: rtl ? 'flex-end' : 'flex-start' }}
+                        >
+                          {`${num(live.fromPage, lang)}–${num(live.toPage, lang)}`}
+                        </T>
+                        <T variant="small" color={colors.textMuted} style={{ marginTop: space(1) }}>
+                          {`${num(live.toPage - live.fromPage + 1, lang)} ${t('quran.pagesShort')} · ${khatmaPortionRangeLabel(
+                            live.fromPage,
+                            live.toPage,
+                            (n) => num(n, lang),
+                          )}`}
+                        </T>
+
+                        {focusDone ? (
+                          <View style={[styles.doneRow, { backgroundColor: colors.primarySoft, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                            <Icon name="check" size={16} color={colors.primary} />
+                            <T variant="small" weight="semibold" color={colors.primary}>
+                              {t('khatma.done')}
                             </T>
-                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }]}>
-                              <Field
-                                value={pageInput}
-                                onChangeText={setPageInput}
-                                keyboardType="number-pad"
-                                placeholder={String(live.fromPage)}
-                                placeholderTextColor={colors.textFaint}
-                                accessibilityLabel={t('khatma.pageReached')}
-                                style={[styles.pageInput, { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text }]}
-                              />
-                              <Button
-                                label={t('khatma.savePage')}
-                                onPress={recordPage}
-                                disabled={busy || !pageInput.trim()}
-                                style={{ height: 44 }}
-                              />
-                            </View>
-                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }]}>
-                              <T variant="tiny" color={colors.primary} style={{ flex: 1 }}>
+                          </View>
+                        ) : (
+                          <Button
+                            label={t('khatma.markDone')}
+                            icon="check"
+                            onPress={() => (focusDay ? complete(focusDay) : undefined)}
+                            disabled={busy || !focusDay}
+                            style={{ marginTop: space(4) }}
+                          />
+                        )}
+
+                        {/* C. Collapsible: update the page reached */}
+                        <Pressable
+                          onPress={() => setShowPage((v) => !v)}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: showPage }}
+                          style={[styles.expandRow, { borderTopColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                        >
+                          <T variant="small" weight="medium" color={colors.textMuted} style={{ flex: 1 }}>
+                            {`${t('khatma.pageReached')} · ${num(sliderValue, lang)}`}
+                          </T>
+                          <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
+                        </Pressable>
+
+                        {showPage ? (
+                          <View style={{ marginTop: space(2) }}>
+                            <T variant="tiny" color={colors.textFaint}>
+                              {t('khatma.sliderHint')}
+                            </T>
+                            <PageSlider
+                              min={1}
+                              max={KHATMA_PAGES}
+                              value={sliderValue}
+                              onChange={setDraftPage}
+                              onCommit={commitPage}
+                              disabled={busy}
+                              accessibilityLabel={t('khatma.pageReached')}
+                              format={(value) => num(value, lang)}
+                            />
+                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                              <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
                                 {t('khatma.remainingLine')
                                   .replace('{remaining}', num(live.remaining, lang))
                                   .replace('{days}', num(live.daysLeft, lang))}
@@ -453,17 +561,22 @@ export default function QuranScreen() {
                             </View>
                           </View>
                         ) : null}
-                      </>
-                    )}
+                      </Card>
+                    ) : null}
 
-                    <Button
-                      variant="ghost"
-                      label={t('khatma.clear')}
-                      onPress={clear}
+                    {/* D. Destructive action: quiet, and confirmed */}
+                    <Pressable
+                      onPress={confirmClear}
                       disabled={busy}
-                      style={{ marginTop: space(3) }}
-                    />
-                  </Card>
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      style={{ alignSelf: 'center', paddingVertical: space(2) }}
+                    >
+                      <T variant="tiny" weight="medium" color={colors.error}>
+                        {t('khatma.clear')}
+                      </T>
+                    </Pressable>
+                  </View>
                 ) : (
                   <Card>
                     <View style={[styles.khatmaIntro, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -479,16 +592,9 @@ export default function QuranScreen() {
                         </T>
                       </View>
                     </View>
-                    <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                      <T variant="body" style={{ flex: 1 }}>
-                        {t('khatma.duration')}
-                      </T>
-                      <Stepper value={days} min={1} max={KHATMA_PAGES} onChange={setDays} />
-                    </View>
-                    <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(2) }}>
-                      {pagesPerDay.min === pagesPerDay.max
-                        ? `${pagesPerDay.min} ${t('quran.pagesShort')} ${t('khatma.perDay')}`
-                        : `${pagesPerDay.min}–${pagesPerDay.max} ${t('quran.pagesShort')} ${t('khatma.perDay')}`}
+
+                    <T variant="tiny" weight="medium" color={colors.textMuted}>
+                      {t('khatma.duration')}
                     </T>
                     <View style={[styles.presets, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                       {[7, 30, 60, 90, 180, 365].map((option) => (
@@ -511,43 +617,66 @@ export default function QuranScreen() {
                         </Pressable>
                       ))}
                     </View>
-                    {days === KHATMA_JUZ ? (
-                      <T variant="tiny" color={colors.primary} style={{ marginTop: space(1) }}>
-                        {t('khatma.juzPlan')}
-                      </T>
-                    ) : null}
                     <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
-                      <T variant="body" style={{ flex: 1 }}>
-                        {t('khatma.startDate')}
+                      <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
+                        {t('khatma.customDays')}
                       </T>
+                      <Stepper value={days} min={1} max={KHATMA_PAGES} onChange={setDays} />
                     </View>
-                    <Pressable
-                      onPress={() => setPickingDate(true)}
-                      style={[styles.dateField, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, flexDirection: rtl ? 'row-reverse' : 'row' }]}
-                    >
-                      <Icon name="calendar" size={16} color={colors.primary} />
-                      <T variant="body" weight="medium" style={{ flex: 1 }}>
-                        {startLabel}
+
+                    {/* Live summary of what the choice means */}
+                    <View style={[styles.summary, { backgroundColor: colors.primarySoft }]}>
+                      <T variant="small" weight="semibold" color={colors.primary}>
+                        {pagesPerDay.min === pagesPerDay.max
+                          ? `${pagesPerDay.min} ${t('quran.pagesShort')} ${t('khatma.perDay')}`
+                          : `${pagesPerDay.min}–${pagesPerDay.max} ${t('quran.pagesShort')} ${t('khatma.perDay')}`}
                       </T>
-                      <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
-                    </Pressable>
-                    <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
-                      <View style={{ flex: 1 }}>
-                        <T variant="body">{t('khatma.startPage')}</T>
-                        <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                          {t('khatma.startPageSub')}
+                      <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
+                        {t('khatma.endsOn').replace('{date}', endLabel)}
+                      </T>
+                      {days === KHATMA_JUZ ? (
+                        <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
+                          {t('khatma.juzPlan')}
                         </T>
-                      </View>
-                      <Field
-                        value={startPageInput}
-                        onChangeText={setStartPageInput}
-                        keyboardType="number-pad"
-                        placeholder="1"
-                        placeholderTextColor={colors.textFaint}
-                        accessibilityLabel={t('khatma.startPage')}
-                        style={[styles.pageInput, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, color: colors.text }]}
-                      />
+                      ) : null}
                     </View>
+
+                    {/* Start options side by side */}
+                    <View style={[styles.startRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                      <View style={{ flex: 1.5 }}>
+                        <T variant="tiny" weight="medium" color={colors.textMuted}>
+                          {t('khatma.startDate')}
+                        </T>
+                        <Pressable
+                          onPress={() => setPickingDate(true)}
+                          accessibilityRole="button"
+                          style={[styles.dateField, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                        >
+                          <Icon name="calendar" size={16} color={colors.primary} />
+                          <T variant="small" weight="medium" style={{ flex: 1 }} numberOfLines={1}>
+                            {startLabel}
+                          </T>
+                        </Pressable>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <T variant="tiny" weight="medium" color={colors.textMuted}>
+                          {t('khatma.startPage')}
+                        </T>
+                        <Field
+                          value={startPageInput}
+                          onChangeText={setStartPageInput}
+                          keyboardType="number-pad"
+                          placeholder="1"
+                          placeholderTextColor={colors.textFaint}
+                          accessibilityLabel={t('khatma.startPage')}
+                          style={[
+                            styles.pageInput,
+                            { width: '100%', marginTop: space(2), borderColor: colors.border, backgroundColor: colors.surfaceAlt, color: colors.text },
+                          ]}
+                        />
+                      </View>
+                    </View>
+
                     <Button
                       label={t('khatma.start')}
                       icon="plus"
@@ -559,7 +688,9 @@ export default function QuranScreen() {
                 )}
               </View>
 
-              {plan && stats ? <SectionHeader title={t('khatma.schedule')} /> : null}
+              {plan && stats ? (
+                <SectionHeader title={t('khatma.schedule')} action={t('khatma.jumpToToday')} onAction={jumpToCurrent} />
+              ) : null}
             </View>
           </>
         }
@@ -567,8 +698,10 @@ export default function QuranScreen() {
         renderItem={({ item: d }) => {
           const done = plan?.completed.includes(d.day) ?? false;
           const isToday = d.date === today;
-          const isFocus = plan && focus.source === 'khatma' && d.day === focus.day;
+          const missed = !!plan && !done && d.date < today;
+          const isFocus = !!plan && focus.source === 'khatma' && d.day === focus.day;
           const canToggle = !!plan && (done || d.date <= today);
+          const accent = isFocus ? colors.primary : missed ? colors.warning : colors.border;
           return (
             <Pressable
               disabled={!canToggle || busy}
@@ -578,37 +711,57 @@ export default function QuranScreen() {
               style={[
                 styles.dayRow,
                 {
-                  backgroundColor: colors.surface,
-                  borderColor: isFocus ? colors.primary : colors.border,
+                  backgroundColor: isFocus ? colors.primarySoft : colors.surface,
+                  borderColor: accent,
+                  opacity: done && !isFocus ? 0.72 : 1,
                   flexDirection: rtl ? 'row-reverse' : 'row',
                 },
               ]}
             >
-              <View style={[styles.num, { backgroundColor: done || isFocus ? colors.primarySoft : colors.surfaceAlt }]}>
-                <T variant="tiny" weight="medium" color={isFocus ? colors.primary : colors.textMuted}>
-                  {num(d.day, lang)}
-                </T>
+              <View
+                style={[
+                  styles.num,
+                  {
+                    backgroundColor: done ? colors.primary : isFocus ? colors.surface : colors.surfaceAlt,
+                    borderWidth: missed ? 1 : 0,
+                    borderColor: colors.warning,
+                  },
+                ]}
+              >
+                {done ? (
+                  <Icon name="check" size={14} color={colors.onPrimary} />
+                ) : (
+                  <T variant="tiny" weight="medium" color={missed ? colors.warning : isFocus ? colors.primary : colors.textMuted}>
+                    {num(d.day, lang)}
+                  </T>
+                )}
               </View>
               <View style={{ flex: 1 }}>
                 <T variant="small" weight={isFocus ? 'semibold' : 'regular'}>
                   {`${dayLabel(d.date, lang)} ${d.date.slice(0, 4)}`}
                 </T>
-                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {`${t('khatma.pages')} ${num(d.fromPage, lang)}–${num(d.toPage, lang)}${
-                    d.juz ? ` · ${t('quran.juzLabel')} ${num(d.juz, lang)}` : ''
-                  }`}
+                <T variant="tiny" color={colors.textMuted} style={{ marginTop: 2 }} numberOfLines={1}>
+                  {khatmaPortionRangeLabel(d.fromPage, d.toPage, (n) => num(n, lang))}
                 </T>
               </View>
-              {done ? (
-                <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', gap: space(1.5) }]}>
-                  <T variant="tiny" color={colors.textFaint}>{t('khatma.undoMark')}</T>
-                  <Icon name="check" size={16} color={colors.primary} />
-                </View>
-              ) : isFocus ? (
-                <T variant="tiny" weight="medium" color={colors.primary}>
-                  {isToday ? t('khatma.today') : t('khatma.current')}
+              <View style={{ alignItems: rtl ? 'flex-start' : 'flex-end', gap: 2 }}>
+                <T variant="small" weight="semibold" style={{ writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>
+                  {`${num(d.fromPage, lang)}–${num(d.toPage, lang)}`}
                 </T>
-              ) : null}
+                <T variant="tiny" color={missed ? colors.warning : isFocus ? colors.primary : colors.textFaint}>
+                  {done
+                    ? t('khatma.undoMark')
+                    : isFocus
+                      ? isToday
+                        ? t('khatma.today')
+                        : t('khatma.current')
+                      : missed
+                        ? t('khatma.missed')
+                        : d.juz
+                          ? `${t('quran.juzLabel')} ${num(d.juz, lang)}`
+                          : ''}
+                </T>
+              </View>
             </Pressable>
           );
         }}
@@ -651,13 +804,27 @@ const styles = StyleSheet.create({
   positionRow: { alignItems: 'center', gap: space(2), paddingTop: space(3), marginTop: space(4), borderTopWidth: StyleSheet.hairlineWidth },
   hifzRow: { alignItems: 'center', gap: space(3), paddingHorizontal: space(3), paddingVertical: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   num: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  khatmaHead: { alignItems: 'center', gap: space(4) },
   khatmaIntro: { alignItems: 'center', gap: space(3), marginBottom: space(4) },
   khatmaIcon: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   rowBetween: { alignItems: 'center', gap: space(3) },
-  dateField: { alignItems: 'center', gap: space(2), marginTop: space(2), paddingHorizontal: space(3), paddingVertical: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  portion: { alignItems: 'center', gap: space(3), marginTop: space(4), padding: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  doneBadge: { flexDirection: 'row', alignItems: 'center', gap: space(1), paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill },
+  dateField: { alignItems: 'center', gap: space(2), marginTop: space(2), paddingHorizontal: space(3), height: 44, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   delayChip: { alignSelf: 'flex-start', alignItems: 'center', gap: space(1), marginTop: space(2), paddingHorizontal: space(2), paddingVertical: 2, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  progressTrack: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  progressFill: { height: 6, borderRadius: radius.pill },
   dayRow: { alignItems: 'center', gap: space(3), marginHorizontal: space(4), paddingHorizontal: space(3), paddingVertical: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+
+  // Khatma hero
+  khHero: { borderRadius: space(3), padding: space(4) },
+  khHeroTop: { alignItems: 'flex-end', gap: space(3) },
+  khStats: { marginTop: space(3), paddingTop: space(3), borderTopWidth: StyleSheet.hairlineWidth },
+
+  // Today's portion
+  chips: { alignItems: 'center', gap: space(2) },
+  chip: { alignItems: 'center', gap: space(1), paddingHorizontal: space(2), paddingVertical: 2, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  doneRow: { alignItems: 'center', justifyContent: 'center', gap: space(2), marginTop: space(4), paddingVertical: space(3), borderRadius: radius.md },
+  expandRow: { alignItems: 'center', gap: space(2), marginTop: space(4), paddingTop: space(3), borderTopWidth: StyleSheet.hairlineWidth },
+
+  // Create form
+  summary: { marginTop: space(3), padding: space(3), borderRadius: radius.md },
+  startRow: { gap: space(3), marginTop: space(4) },
 });

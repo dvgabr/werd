@@ -6,6 +6,9 @@ import {
   khatmaMarkDay,
   khatmaPagesPerDay,
   khatmaPortionRecords,
+  khatmaPageRecordFrom,
+  khatmaPortionEnds,
+  khatmaPortionRangeLabel,
   khatmaPortionVerses,
   khatmaProgress,
   khatmaSchedule,
@@ -190,4 +193,55 @@ test('K10: older plans without a page keep working from their marks', () => {
   assert.equal(progress.position, 0);
   assert.equal(progress.schedule.length, 30);
   assert.equal(progress.state, 'active');
+});
+
+test('K11: a page entry records only the pages it crossed', () => {
+  // Day 1 covers pages 1-21; entering page 60 must count 22-60, not 1-60.
+  const marked = khatmaMarkDay(plan(30), 1);
+  assert.equal(khatmaPageRecordFrom(marked, '2026-12-12'), 22);
+  const entered = { ...khatmaSetPage(marked, 60), pageRecord: { date: '2026-12-12', from: 22, to: 60 } };
+  // A second entry on the same day keeps the same starting page, so nothing is
+  // counted twice.
+  assert.equal(khatmaPageRecordFrom(entered, '2026-12-12'), 22);
+  // The next day starts after everything already counted.
+  assert.equal(khatmaPageRecordFrom(entered, '2026-12-13'), 61);
+  const pages = khatmaPortionRecords({ fromPage: 22, toPage: 60 }).reduce((sum, r) => sum + r.pages, 0);
+  assert.equal(pages, 39);
+});
+
+test('K12: undoing an entry keeps the pages that are still read', () => {
+  const marked = khatmaMarkDay(plan(30), 1);
+  const first = { ...khatmaSetPage(marked, 60), pageRecord: { date: '2026-12-12', from: 22, to: 60 } };
+  const second = { ...khatmaSetPage(first, 100), pageRecord: { date: '2026-12-12', from: 22, to: 100 } };
+  const undone = khatmaUndoPage(second);
+  assert.equal(undone.page, 60);
+  // 22-60 stays inside the entry's own range, so it survives the undo.
+  const written = { date: '2026-12-12', from: 22, to: 60 };
+  assert.ok((undone.page ?? 0) >= written.from);
+  assert.equal(khatmaPortionRecords({ fromPage: written.from, toPage: undone.page ?? 0 }).reduce((sum, r) => sum + r.pages, 0), 39);
+  // Undoing the first entry drops below the range, so nothing stays counted.
+  const cleared = khatmaUndoPage(undone);
+  assert.equal(cleared.page, undefined);
+  assert.ok((cleared.page ?? 0) < written.from);
+});
+
+test('K13: a day portion names the ayat it starts and ends on', () => {
+  const first = khatmaPortionEnds(1, 21);
+  assert.ok(first);
+  assert.equal(first.start.surah, 1);
+  assert.equal(first.start.ayah, 1);
+  assert.ok(first.end.surah >= 1);
+  assert.match(khatmaPortionRangeLabel(1, 21, String), /:/);
+
+  const whole = khatmaPortionEnds(1, 604);
+  assert.ok(whole);
+  assert.equal(whole.start.surah, 1);
+  assert.equal(whole.start.ayah, 1);
+  assert.equal(whole.end.surah, 114);
+  assert.equal(whole.end.ayah, 6);
+  assert.ok(khatmaPortionRangeLabel(1, 604, String).includes('—'));
+
+  // A range the bundle has no ayah on gives nothing rather than a guess.
+  assert.equal(khatmaPortionEnds(605, 700), null);
+  assert.equal(khatmaPortionRangeLabel(605, 700, String), '');
 });

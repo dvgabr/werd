@@ -1,6 +1,7 @@
 import rawQuran from '../data/quran.json';
 import type { KhatmaPlan } from '../types';
 import { addDays, dayKey, fromKey } from './format';
+import { surahLabel } from '../content/quran';
 
 /** The printed mushaf has 604 pages; every khatma is generated over all of them. */
 export const KHATMA_PAGES = 604;
@@ -241,6 +242,21 @@ export function khatmaSetPage(plan: KhatmaPlan, page: number): KhatmaPlan {
   return { ...plan, previousPage: plan.page ?? plan.previousPage, page: target };
 }
 
+/** The note a page entry's reading records carry: one set per day. */
+export function khatmaPageNote(planId: string, date: string): string {
+  return `khatma-page:${planId}:${date}`;
+}
+
+/**
+ * The first page a page entry still has to record as read: the page after
+ * everything this khatma has already counted, whether that came from a marked
+ * portion or from an earlier entry on the same day.
+ */
+export function khatmaPageRecordFrom(plan: KhatmaPlan, date: string): number {
+  if (plan.pageRecord && plan.pageRecord.date === date) return plan.pageRecord.from;
+  return khatmaPosition(plan) + 1;
+}
+
 /** Put the entered page back to the one before it. */
 export function khatmaUndoPage(plan: KhatmaPlan): KhatmaPlan {
   if (plan.page === undefined) return plan;
@@ -294,6 +310,41 @@ export function khatmaPortionRecords(day: Pick<KhatmaDay, 'fromPage' | 'toPage'>
     if (first && pages > 0) out.push({ surah: surah.n, ayahStart: first, ayahEnd: last, pages });
   }
   return out;
+}
+
+export type KhatmaAyahRef = { surah: number; name: string; ayah: number };
+
+/**
+ * The first and last ayah a page range covers, read from the bundled Quran's own
+ * page and ayah data. Nothing is estimated: a page with no ayah in the bundle
+ * gives null rather than a made-up reference.
+ */
+export function khatmaPortionEnds(
+  fromPage: number,
+  toPage: number,
+): { start: KhatmaAyahRef; end: KhatmaAyahRef } | null {
+  let start: KhatmaAyahRef | null = null;
+  let end: KhatmaAyahRef | null = null;
+  for (const surah of SURAHS) {
+    for (let i = 0; i < surah.ayahs.length; i += 1) {
+      const page = surah.ayahs[i][1];
+      if (page < fromPage || page > toPage) continue;
+      const ref = { surah: surah.n, name: surahLabel(surah.n), ayah: i + 1 };
+      if (!start) start = ref;
+      end = ref;
+    }
+  }
+  return start && end ? { start, end } : null;
+}
+
+/** One line naming the ayat a day's portion starts and ends on. */
+export function khatmaPortionRangeLabel(fromPage: number, toPage: number, format: (n: number) => string): string {
+  const ends = khatmaPortionEnds(fromPage, toPage);
+  if (!ends) return '';
+  if (ends.start.surah === ends.end.surah) {
+    return `${ends.start.name} ${format(ends.start.surah)}:${format(ends.start.ayah)}–${format(ends.end.ayah)}`;
+  }
+  return `${ends.start.name} ${format(ends.start.surah)}:${format(ends.start.ayah)} — ${ends.end.name} ${format(ends.end.surah)}:${format(ends.end.ayah)}`;
 }
 
 /** How many ayat sit inside a page portion, counted once across surahs. */

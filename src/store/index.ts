@@ -22,7 +22,15 @@ import type { HabitCategory, Routine, RoutineRecord, RoutineStep, ScheduleHistor
   UndoAction,
 } from '../types';
 import type { KhatmaDay } from '../lib/khatma';
-import { khatmaPortionRecords, khatmaSetPage, khatmaUndoPage, khatmaUnmarkDay, normaliseKhatmaDays } from '../lib/khatma';
+import {
+  khatmaPageNote,
+  khatmaPageRecordFrom,
+  khatmaPortionRecords,
+  khatmaSetPage,
+  khatmaUndoPage,
+  khatmaUnmarkDay,
+  normaliseKhatmaDays,
+} from '../lib/khatma';
 import type { UserOccasion } from '../db/repositories';
 import { DEFAULT_SETTINGS } from './defaults';
 import { getDb, resetDatabase } from '../db';
@@ -75,6 +83,7 @@ import {
   deleteBookmark as deleteBookmarkRaw,
   insertMemorization as insertMemorizationRaw,
   insertQuran as insertQuranRaw,
+  deleteQuranRecords as deleteQuranRecordsRaw,
   listMemorization,
   quranBetween,
   updateMemorization as updateMemorizationRaw,
@@ -163,6 +172,7 @@ type State = {
   setDhikrItem: (dhikrId: string, count: number, target: number) => Promise<void>;
   setFasting: (completed: boolean, type?: string) => Promise<void>;
   addQuran: (rec: Omit<QuranRecord, 'id'>) => Promise<void>;
+  removeQuran: (ids: string[]) => Promise<void>;
   createKhatma: (days: number, startDate?: string, startPage?: number) => Promise<void>;
   completeKhatmaDay: (day: KhatmaDay) => Promise<void>;
   unmarkKhatmaDay: (day: number) => Promise<void>;
@@ -274,6 +284,7 @@ const upsertPrayer = guardWrite(upsertPrayerRaw);
 const upsertDhikr = guardWrite(upsertDhikrRaw);
 const upsertFasting = guardWrite(upsertFastingRaw);
 const insertQuran = guardWrite(insertQuranRaw);
+const deleteQuranRecords = guardWrite(deleteQuranRecordsRaw);
 const insertBookmark = guardWrite(insertBookmarkRaw);
 const deleteBookmark = guardWrite(deleteBookmarkRaw);
 const updateBookmarkNotes = guardWrite(updateBookmarkNotesRaw);
@@ -707,6 +718,22 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
+  removeQuran: async (ids) => {
+    if (ids.length === 0) return;
+    const doomed = get().quran.filter((r) => ids.includes(r.id));
+    if (doomed.length === 0) return;
+    await deleteQuranRecords(doomed.map((r) => r.id));
+    const quran = get().quran.filter((r) => !ids.includes(r.id));
+    set({ quran });
+    const daily = get().activities.find((a) => a.key === 'quran_wird');
+    if (daily) {
+      // A removed record changes the day it belonged to, and only that day.
+      for (const date of [...new Set(doomed.map((r) => r.date))]) {
+        await get().setActivityValueOn(daily.id, date, wirdValue(quran, date, get().settings.quranUnit));
+      }
+    }
+  },
+
   createKhatma: async (days, startDate, startPage) => {
     const start = startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : dayKey(new Date());
     const from = Number.isFinite(startPage) ? Math.round(startPage as number) : 0;
@@ -727,7 +754,12 @@ export const useStore = create<State>()((set, get) => ({
     if (!plan || plan.completed.includes(day.day)) return;
     const note = `khatma:${plan.id}:${day.day}`;
     if (!get().quran.some((r) => r.notes === note)) {
-      for (const rec of khatmaPortionRecords(day)) {
+      // A page entry on the same day may already have counted part of this
+      // portion, so only the pages still unrecorded are written.
+      const covered = plan.pageRecord && plan.pageRecord.date === day.date ? plan.pageRecord.to : 0;
+      const from = Math.max(day.fromPage, covered + 1);
+      const portion = from <= day.toPage ? khatmaPortionRecords({ fromPage: from, toPage: day.toPage }) : [];
+      for (const rec of portion) {
         await get().addQuran({
           date: day.date,
           surah: rec.surah,
@@ -749,6 +781,10 @@ export const useStore = create<State>()((set, get) => ({
   unmarkKhatmaDay: async (day) => {
     const plan = get().settings.khatma;
     if (!plan || !plan.completed.includes(day)) return;
+    // The mark's own records go with it; a page entry's records stay.
+    const note = `khatma:${plan.id}:${day}`;
+    const stale = get().quran.filter((r) => r.notes === note).map((r) => r.id);
+    if (stale.length > 0) await get().removeQuran(stale);
     await get().updateSettings({ khatma: khatmaUnmarkDay(plan, day) });
   },
 
@@ -757,7 +793,33 @@ export const useStore = create<State>()((set, get) => ({
     if (!plan) return;
     const next = khatmaSetPage(plan, page);
     if (next === plan) return;
-    await get().updateSettings({ khatma: next });
+    const today = dayKey(new Date());
+    const note = khatmaPageNote(plan.id, today);
+    // Only the pages this entry crossed, so a marked portion already counted is
+    // never counted twice.
+    const from = khatmaPageRecordFrom(plan, today);
+    const to = next.page ?? 0;
+    const stale = get().quran.filter((r) => r.notes === note).map((r) => r.id);
+    if (stale.length > 0) await get().removeQuran(stale);
+    const patched: KhatmaPlan = { ...next };
+    if (to >= from) {
+      for (const rec of khatmaPortionRecords({ fromPage: from, toPage: to })) {
+        await get().addQuran({
+          date: today,
+          surah: rec.surah,
+          ayahStart: rec.ayahStart,
+          ayahEnd: rec.ayahEnd,
+          pages: rec.pages,
+          minutes: 0,
+          kind: 'reading',
+          notes: note,
+        });
+      }
+      patched.pageRecord = { date: today, from, to };
+    } else {
+      delete patched.pageRecord;
+    }
+    await get().updateSettings({ khatma: patched });
   },
 
   undoKhatmaPage: async () => {
@@ -765,7 +827,33 @@ export const useStore = create<State>()((set, get) => ({
     if (!plan) return;
     const next = khatmaUndoPage(plan);
     if (next === plan) return;
-    await get().updateSettings({ khatma: next });
+    const written = plan.pageRecord;
+    const patched: KhatmaPlan = { ...next };
+    if (written) {
+      const note = khatmaPageNote(plan.id, written.date);
+      const stale = get().quran.filter((r) => r.notes === note).map((r) => r.id);
+      if (stale.length > 0) await get().removeQuran(stale);
+      // Pages that are still behind the undone entry stay counted.
+      const to = patched.page ?? 0;
+      if (to >= written.from) {
+        for (const rec of khatmaPortionRecords({ fromPage: written.from, toPage: to })) {
+          await get().addQuran({
+            date: written.date,
+            surah: rec.surah,
+            ayahStart: rec.ayahStart,
+            ayahEnd: rec.ayahEnd,
+            pages: rec.pages,
+            minutes: 0,
+            kind: 'reading',
+            notes: note,
+          });
+        }
+        patched.pageRecord = { date: written.date, from: written.from, to };
+      } else {
+        delete patched.pageRecord;
+      }
+    }
+    await get().updateSettings({ khatma: patched });
   },
 
   clearKhatma: async () => {

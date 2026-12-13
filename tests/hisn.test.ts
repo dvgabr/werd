@@ -46,7 +46,10 @@ test('chapter ids are stable, unique, and match the requested chapter', () => {
 test('every chapter carries clean invocations with a count and a reference', () => {
   for (const chapter of HISN_CHAPTERS) {
     assert.ok(chapter.entries.length > 0, `${chapter.id} has no entries`);
-    assert.match(chapter.audio ?? '', /^https:\/\//, `${chapter.id} has no audio source`);
+    // The bundled source no longer carries chapter audio and no screen plays it,
+    // so a chapter is not required to have one. When one is present it must be a
+    // real link rather than a broken path.
+    assert.ok(chapter.audio === null || /^https:\/\//.test(chapter.audio), `${chapter.id} audio is not a link`);
     for (const entry of chapter.entries) {
       assert.ok(entry.text.length > 0);
       assert.equal(entry.text, entry.text.trim());

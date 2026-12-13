@@ -475,6 +475,18 @@ export async function insertQuran(rec: QuranRecord): Promise<void> {
   });
 }
 
+export async function deleteQuranRecords(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  return serializeLocalWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      `DELETE FROM quran_records WHERE id IN (${ids.map(() => '?').join(',')})`,
+      ...ids,
+    );
+    bumpAnalyticsVersion();
+  });
+}
+
 /* ------------------------------- memorization -------------------------------- */
 
 function mapMemorization(r: Row): Memorization {
