@@ -131,23 +131,22 @@ test('P2: a wrong password is a clear refusal, not a generic failure', async () 
   await assert.rejects(() => provider.auth.signIn('a@b.c', 'wrong'), (e: unknown) => e instanceof CloudError && e.code === 'INVALID_CREDENTIALS');
 });
 
-test('P3: pushing sends an upsert scoped to the user, and never touches a table that is not the user\'s', async () => {
-  const { fetchImpl, calls } = stubFetch((call) => (call.url.includes('/auth/v1/token') ? { status: 200, body: TOKEN } : { status: 201 }));
+test('P3: writes use the versioned RPC, and the payload cannot pick its table or owner', async () => {
+  const row = { id: 'r1', version: '1', updated_at: '2026-12-12T10:00:00Z', rev: 1 };
+  const { fetchImpl, calls } = stubFetch((call) => call.url.includes('/auth/v1/token')
+    ? { status: 200, body: TOKEN } : { status: 200, body: { accepted: true, row } });
   const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
   await provider.auth.signIn('a@b.c', 'pw');
   const ops: SyncOp[] = [
-    { id: 'o1', entityType: 'daily_records', entityId: 'r1', op: 'upsert', payload: JSON.stringify({ id: 'r1', date: '2026-12-01', value: 1 }), createdAt: 'x', retryCount: 0, status: 'pending', lastError: null },
-    { id: 'o2', entityType: 'sync_ops', entityId: 'r1', op: 'upsert', payload: '{}', createdAt: 'x', retryCount: 0, status: 'pending', lastError: null },
+    { id: 'o1', entityType: 'daily_records', entityId: 'r1', op: 'upsert', payload: JSON.stringify({ id: 'wrong', value: 1, user_id: 'wrong', invented: 'field' }), createdAt: row.updated_at, retryCount: 0, status: 'pending', lastError: null },
+    { id: 'o2', entityType: 'sync_ops', entityId: 'r1', op: 'upsert', payload: '{}', createdAt: row.updated_at, retryCount: 0, status: 'pending', lastError: null },
   ];
   const result = await provider.store.push(ops);
   assert.deepEqual(result.accepted, ['o1']);
   assert.equal(result.rejected[0].id, 'o2');
-  const post = calls.find((c) => c.url.includes('/rest/v1/daily_records'));
-  assert.ok(post);
-  assert.match(post!.url, /on_conflict=user_id,id/);
-  assert.equal(post!.headers.Authorization, 'Bearer at');
-  assert.equal(post!.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
-  assert.deepEqual((post!.body as Record<string, unknown>[])[0].user_id, 'user-1');
+  assert.equal(calls[1].headers.Authorization, 'Bearer at');
+  assert.match(calls[1].url, /werd_sync_write$/);
+  assert.deepEqual(calls[1].body, { target: 'daily_records', base_version: '0', data: { id: 'r1', value: 1, updated_at: row.updated_at, deleted_at: null } });
 });
 
 test('P4: a dead network is reported as a network failure, not as a crash', async () => {
@@ -183,4 +182,89 @@ test('P7: deleting the account removes the user\'s rows and signs this device ou
   assert.ok(deletes.length > 0, 'rows were deleted');
   assert.ok(deletes.every((c) => c.url.includes('user_id=eq.user-1')), 'only this user\'s rows');
   assert.equal(await provider.auth.currentSession(), null, 'signed out afterwards');
+});
+
+const cloudTime = '2026-12-12T10:00:00Z';
+const settingsRow = (key: string, order: string) => ({ key, value: '"ar"', updated_at: cloudTime, version: '1', rev: 1, change_order: order });
+
+test('B2: independent bigint cursors drain pages even when timestamps are identical or older', async () => {
+  const orders = ['9007199254740992', '9007199254740993', '9007199254740994'];
+  const { fetchImpl, calls } = stubFetch((call) => {
+    if (call.url.includes('/auth/v1/token')) return { status: 200, body: TOKEN };
+    const url = new URL(call.url);
+    const cursor = url.searchParams.get('change_order')?.slice(3);
+    if (url.pathname.endsWith('/settings')) {
+      assert.equal(url.searchParams.get('order'), 'change_order.asc');
+      assert.equal(url.searchParams.has('updated_at'), false);
+      const i = cursor ? orders.indexOf(cursor) + 1 : 0;
+      return { status: 200, body: i === 3 ? [] : [settingsRow(['lang', 'theme', 'city'][i], orders[i])] };
+    }
+    if (url.pathname.endsWith('/activities') && !cursor) return { status: 200, body: [{ id: 'a', updated_at: cloudTime, version: '1', rev: 1, change_order: '8' }] };
+    return { status: 200, body: [] };
+  });
+  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+  await provider.auth.signIn('a@b.c', 'pw');
+  let page = await provider.store.pull(null, 1);
+  const ids = page.changes.map((row) => row.entityId);
+  while (page.hasMore) {
+    page = await provider.store.pull(page.cursors, 1);
+    ids.push(...page.changes.map((row) => row.entityId));
+  }
+  assert.deepEqual(ids, ['lang', 'theme', 'city', 'a']);
+  assert.deepEqual(page.cursors, { settings: orders[2], activities: '8' });
+  assert.ok(calls.length > 25);
+});
+
+test('Should-fix: a table failure rejects the pull instead of checkpointing a partial page', async () => {
+  const { fetchImpl } = stubFetch((call) => call.url.includes('/auth/v1/token') ? { status: 200, body: TOKEN }
+    : call.url.includes('/activities?') ? { status: 503 } : { status: 200, body: [settingsRow('theme', '1')] });
+  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+  await provider.auth.signIn('a@b.c', 'pw');
+  await assert.rejects(provider.store.pull(null), /Pull failed: activities/);
+});
+
+test('B3/B6: settings and snapshots use their keys, and ordinary deletes send tombstones', async () => {
+  const { fetchImpl, calls } = stubFetch((call) => {
+    if (call.url.includes('/auth/v1/token')) return { status: 200, body: TOKEN };
+    const request = call.body as { data: Record<string, unknown> };
+    return { status: 200, body: { accepted: true, row: { ...request.data, version: '9' } } };
+  });
+  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+  await provider.auth.signIn('a@b.c', 'pw');
+  const base = { createdAt: cloudTime, retryCount: 0, status: 'pending' as const, lastError: null, baseVersion: '8' };
+  const result = await provider.store.push([
+    { ...base, id: 's', entityType: 'settings', entityId: 'theme', op: 'upsert', payload: '{"id":"incorrect","value":"dark"}' },
+    { ...base, id: 'a', entityType: 'activity_snapshots', entityId: '["2026-12-12","activity"]', op: 'delete', payload: '{}' },
+  ]);
+  assert.deepEqual(result.accepted, ['s', 'a']);
+  assert.deepEqual(calls[1].body, { target: 'settings', base_version: '8', data: { key: 'theme', value: 'dark', updated_at: cloudTime, deleted_at: null } });
+  assert.equal(calls[2].method, 'POST');
+  assert.deepEqual(calls[2].body, { target: 'activity_snapshots', base_version: '8', data: { date: '2026-12-12', activity_id: 'activity', updated_at: cloudTime, deleted_at: cloudTime } });
+});
+
+test('B5: cold start restores a stored session without visiting Account; offline leaves credentials intact', async () => {
+  const { createSessionRestorer } = await import('../src/auth/restore-session');
+  const saved: StoredSession = { accessToken: 'at', refreshToken: 'rt', userId: 'user-1', email: null, expiresAt: null };
+  let stored: StoredSession | null = saved;
+  const restore = createSessionRestorer({ load: async () => stored, save: async (value) => { stored = value; }, clear: async () => { stored = null; } });
+  const { fetchImpl, calls } = stubFetch(() => ({ status: 200, body: TOKEN.user }));
+  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+  assert.equal(await provider.auth.currentSession(), null);
+  assert.equal((await restore(provider))?.userId, 'user-1');
+  assert.equal((await provider.auth.currentSession())?.userId, 'user-1');
+  assert.equal(calls[0].headers.Authorization, 'Bearer at');
+  const offline = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl: async () => { throw new Error('Offline'); } });
+  await assert.rejects(restore(offline), { code: 'NETWORK' });
+  assert.equal(stored?.accessToken, 'at');
+});
+
+test('B5: a stored expired access token is refreshed and persisted', async () => {
+  const { createSessionRestorer } = await import('../src/auth/restore-session');
+  let stored: StoredSession | null = { accessToken: 'old', refreshToken: 'old-refresh', userId: 'user-1', email: null, expiresAt: 1 };
+  const restore = createSessionRestorer({ load: async () => stored, save: async (value) => { stored = value; }, clear: async () => { stored = null; } });
+  const { fetchImpl, calls } = stubFetch(() => ({ status: 200, body: TOKEN }));
+  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+  await restore(provider);
+  assert.match(calls[0].url, /grant_type=refresh_token$/);
+  assert.equal(stored?.accessToken, 'at');
 });

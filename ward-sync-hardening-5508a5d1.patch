@@ -1,0 +1,3852 @@
+diff --git a/app/settings/account.tsx b/app/settings/account.tsx
+index 8e973f3..756c855 100644
+--- a/app/settings/account.tsx
++++ b/app/settings/account.tsx
+@@ -9,10 +9,11 @@ import { Button } from '../../src/components/controls';
+ import { space } from '../../src/theme';
+ import { cloudProvider } from '../../src/cloud';
+ import { errorKeyFor } from '../../src/lib/errors';
+-import { secureSessionStore, type StoredSession } from '../../src/auth/session';
++import { restoreCloudSession, secureSessionStore, type StoredSession } from '../../src/auth/session';
+ import { exportBackup } from '../../src/db/backup';
+ import { enqueueMany, pendingCount } from '../../src/db/sync-ops';
+-import { migrationOps, verifyCounts } from '../../src/sync/migrate';
++import { migrationOps } from '../../src/sync/migrate';
++import { syncOnce } from '../../src/sync/engine';
+ 
+ /**
+  * Account (Stage 6 Phase B). Optional by design: the app is fully usable as a
+@@ -33,25 +34,15 @@ export default function AccountScreen() {
+   const [pending, setPending] = useState(0);
+ 
+   const refresh = useCallback(async () => {
+-    const stored = await secureSessionStore.load();
+-    if (stored && provider.id !== 'none') {
+-      // Re-attach the session kept in secure storage after an app restart.
+-      const restored = await provider.auth
+-        .restore({ access: stored.accessToken, refresh: stored.refreshToken, expiresAt: stored.expiresAt })
+-        .catch(() => null);
+-      if (!restored) await secureSessionStore.clear();
+-      setSession(restored ? stored : null);
+-    } else {
+-      setSession(stored);
+-    }
++    setSession(await restoreCloudSession(provider));
+     setPending(await pendingCount());
+   }, [provider]);
+ 
+   useEffect(() => {
+     queueMicrotask(() => {
+-      void refresh();
++      void refresh().catch((e) => { setSession(null); setMessage(t(errorKeyFor(e))); });
+     });
+-  }, [refresh]);
++  }, [refresh, t]);
+ 
+   const fail = (e: unknown) => t(errorKeyFor(e));
+ 
+@@ -119,16 +110,10 @@ export default function AccountScreen() {
+       const backup = await exportBackup();
+       const ops = migrationOps({ tables: backup.tables as Record<string, Record<string, unknown>[]>, now: new Date().toISOString() });
+       await enqueueMany(ops);
+-      const expected: Record<string, number> = {};
+-      for (const op of ops) expected[op.entityType] = (expected[op.entityType] ?? 0) + 1;
+-      const result = await provider.store.push(ops);
+-      const accepted: Record<string, number> = {};
+-      for (const op of ops) {
+-        if (result.accepted.includes(op.id)) accepted[op.entityType] = (accepted[op.entityType] ?? 0) + 1;
+-      }
+-      const check = verifyCounts(expected, accepted);
++      const result = await syncOnce(provider);
+       await refresh();
+-      setMessage(check.ok ? t('account.migrated', { n: ops.length }) : t('account.migratePartial'));
++      setMessage(result.rejected || result.conflicts || await pendingCount()
++        ? t('account.migratePartial') : t('account.migrated', { n: result.pushed }));
+     });
+ 
+   if (provider.id === 'none') {
+diff --git a/app/settings/sync.tsx b/app/settings/sync.tsx
+index fa04dc5..d8b070b 100644
+--- a/app/settings/sync.tsx
++++ b/app/settings/sync.tsx
+@@ -9,10 +9,11 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
+ import { Button } from '../../src/components/controls';
+ import { space } from '../../src/theme';
+ import { cloudProvider } from '../../src/cloud';
+-import { errorKeyFor } from '../../src/lib/errors';
+-import { secureSessionStore } from '../../src/auth/session';
++import { errorKeyFor, errorMessageKey, type ErrorKind } from '../../src/lib/errors';
++import { restoreCloudSession, secureSessionStore } from '../../src/auth/session';
+ import { pendingCount } from '../../src/db/sync-ops';
+ import { dismissConflict, listConflicts, takeRemoteConflict, type StoredConflict } from '../../src/db/sync-apply';
++import { loadSettingsRow } from '../../src/db/repositories';
+ import { syncOnce } from '../../src/sync/engine';
+ import { tableLabel } from '../../src/lib/data-export';
+ 
+@@ -26,8 +27,9 @@ export default function SyncScreen() {
+   const { colors } = useTheme();
+   const { t, lang } = useI18n();
+   const router = useRouter();
+-  const settings = useStore((s) => s.settings);
+   const provider = cloudProvider();
++  const [lastAt, setLastAt] = useState<string | null>(null);
++  const [lastError, setLastError] = useState<ErrorKind | null>(null);
+   const [pending, setPending] = useState(0);
+   const [signedIn, setSignedIn] = useState(false);
+   const [busy, setBusy] = useState(false);
+@@ -38,18 +40,22 @@ export default function SyncScreen() {
+     setPending(await pendingCount());
+     setSignedIn(Boolean(await secureSessionStore.load()));
+     setConflicts(await listConflicts());
++    const sync = await loadSettingsRow();
++    setLastAt(sync.syncLastAt ?? null);
++    setLastError(sync.syncLastError as ErrorKind | null ?? null);
+   }, []);
+ 
+   useEffect(() => {
+     queueMicrotask(() => {
+-      void refresh();
++      void refresh().catch((e) => setMessage(t(errorKeyFor(e))));
+     });
+-  }, [refresh]);
++  }, [refresh, t]);
+ 
+   const syncNow = async () => {
+     setBusy(true);
+     setMessage(null);
+     try {
++      await restoreCloudSession(provider);
+       const outcome = await syncOnce(provider);
+       // syncOnce already stored the timestamp and the cursor; reflect them in the store
+       // without writing settings again (a second write would fight the cursor).
+@@ -76,10 +82,12 @@ export default function SyncScreen() {
+     setBusy(true);
+     try {
+       if (takeCloud) await takeRemoteConflict(conflict);
+-      else await dismissConflict(conflict.id);
++      else await dismissConflict(conflict.id, conflict.remote.serverVersion);
+       const state = useStore.getState();
+       await state.loadDay(state.date);
+       await refresh();
++    } catch (e) {
++      setMessage(t(errorKeyFor(e)));
+     } finally {
+       setBusy(false);
+     }
+@@ -100,7 +108,7 @@ export default function SyncScreen() {
+             {t('sync.pendingLine', { n: pending })}
+           </T>
+           <T variant="small" color={colors.textMuted}>
+-            {settings.syncLastAt ? t('sync.lastAt', { at: settings.syncLastAt.slice(0, 16).replace('T', ' ') }) : t('sync.never')}
++            {lastAt ? t('sync.lastAt', { at: lastAt.slice(0, 16).replace('T', ' ') }) : t('sync.never')}
+           </T>
+         </Card>
+ 
+@@ -120,6 +128,7 @@ export default function SyncScreen() {
+           </Card>
+         </View>
+ 
++        {lastError ? <T variant="small" color={colors.textMuted}>{t(errorMessageKey(lastError))}</T> : null}
+         {message ? (
+           <T variant="small" color={colors.primary}>
+             {message}
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 3112f8a..2ca3d32 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -39,10 +39,12 @@ SQLite باسم `ward.db`، والترحيلات مرقّمة في `src/db/schem
+ 
+ ## المزامنة
+ 
+-1. كل كتابة محلية بتتحفظ في SQLite الأول، وبعدها بتتسجل في `sync_ops`.
+-2. المزامنة بتدفع الطابور، بعدين بتسحب من آخر نقطة، بعدين بتطبّق بـ`resolveConflict`.
+-3. الحذف tombstone، والتعارض الحقيقي بيتحفظ في `sync_conflicts` لحد قرار المستخدم.
+-4. أي فشل مش بيضيّع حاجة: الشغل موجود في SQLite والطابور.
++1. كل تعديل في صف مستخدم بيتحفظ في SQLite، والتريجر بيكتب `rev` و`updated_at` ويضيف صف SQLite الفعلي للطابور في نفس المعاملة. إعدادات الجهاز التشخيصية مش بتترفع.
++2. المفاتيح الطبيعية بتتولد منها المعرّفات: نوع السجل + ترميز UTF-8 ثابت لأجزاء المفتاح. ده يشمل سجلات الصلاة والعادة والأذكار والصيام والروتين وخطواته. اللقطة بتحتفظ بالمفتاح المركّب `(date, activity_id)` والإعداد بمفتاح `key`. السجلات الحرة بتفضل بمعرّفاتها الأصلية.
++3. ترحيل SQLite رقم 10 بيحدّث المعرّفات ومراجع الطابور في معاملة واحدة. المفاتيح الطبيعية فريدة أصلًا في المخطط، ومفيش مفاتيح أجنبية للمُعرّفات الستة دي. لو قاعدة غير سليمة فيها تصادم، المعاملة بتتراجع بدل حذف صف.
++4. السحب قبل الدفع. كل جدول له مؤشر مستقل مبني على `change_order`، رقم سيرفر متزايد، مش تاريخ الجهاز ولا `rev`. مؤشر الصفحة بيتحفظ بعد تطبيقها؛ فشل أي جدول بيتسجّل كفشل للسحب.
++5. السيرفر يقارن `base_version` بنسخة الصف الحالية قبل الكتابة، ويرجّع النسخة الحالية لو رفض. العميل يتبع سياسة التعارض، ويعيد الدفع مرة واحدة لو النسخة المحلية هي اللي تكسب. التعارض غير المحسوم أو سباق تاني يفضل في `sync_conflicts` لحد قرار المستخدم.
++6. الحذف العادي يكتب `deleted_at` في السحابة. الاستعادة تمسح طابور ومؤشرات المزامنة القديمة في نفس معاملة الاستعادة، من غير إعادة رفع النسخة تلقائيًا.
+ 
+ ## النسخ الاحتياطي
+ 
+diff --git a/docs/STAGE-6-REPORT.md b/docs/STAGE-6-REPORT.md
+index beef1b2..6886920 100644
+--- a/docs/STAGE-6-REPORT.md
++++ b/docs/STAGE-6-REPORT.md
+@@ -73,7 +73,7 @@ RLS على السيرفر (مش فحص في التطبيق)، مفيش `service_
+ 
+ ## ١٠) العوائق الباقية للإصدار
+ 
+-1. مشروع Supabase + مفاتيح: تنفيذ `schema.sql` و`policies.sql`، واختبار RLS بمستخدمين اتنين، وتجربة مزامنة بين جهازين.
++1. مشروع Supabase + مفاتيح: تنفيذ `schema.sql` ثم `002_ordering.sql` ثم `policies.sql`، واختبار RLS بمستخدمين اتنين، وتجربة مزامنة بين جهازين.
+ 2. بناء Android فعلي وتجربته على جهاز (الإشعارات، RTL، إعادة التشغيل).
+ 3. إعداد iOS (حساب Apple، شهادات).
+ 4. تجربة النسخ السحابي والاستعادة على حساب حقيقي.
+diff --git a/src/auth/restore-session.ts b/src/auth/restore-session.ts
+new file mode 100644
+index 0000000..5a95b7e
+--- /dev/null
++++ b/src/auth/restore-session.ts
+@@ -0,0 +1,35 @@
++import { CloudError, type CloudProvider } from '../sync/types';
++import { sessionIsFresh, type SessionStore, type StoredSession } from './session-model';
++
++/** Shared by startup, foreground and account screen. A network failure does not
++ * discard securely stored credentials; the next foreground can try again. */
++export function createSessionRestorer(store: SessionStore) {
++  let flight: Promise<StoredSession | null> | null = null;
++  return (provider: CloudProvider): Promise<StoredSession | null> => {
++    if (provider.id === 'none') return Promise.resolve(null);
++    if (flight) return flight;
++    flight = (async () => {
++      const stored = await store.load();
++      if (!stored?.accessToken) return null;
++      const current = await provider.auth.currentSession();
++      if (current?.userId === stored.userId && sessionIsFresh(stored, Date.now())) return stored;
++      try {
++        const restored = await provider.auth.restore({ access: stored.accessToken, refresh: stored.refreshToken, expiresAt: stored.expiresAt });
++        if (!restored?.tokens || restored.userId !== stored.userId) throw new CloudError('NO_SESSION');
++        // Sign-out may happen while the restore request is in flight.
++        const latest = await store.load();
++        if (!latest || latest.accessToken !== stored.accessToken) return null;
++        const session: StoredSession = { accessToken: restored.tokens.access, refreshToken: restored.tokens.refresh,
++          expiresAt: restored.expiresAt ? Date.parse(restored.expiresAt) : null, userId: restored.userId, email: restored.email };
++        await store.save(session);
++        return session;
++      } catch (e) {
++        if (e instanceof CloudError && e.code === 'NO_SESSION') {
++          if ((await store.load())?.accessToken === stored.accessToken) await store.clear();
++        }
++        throw e;
++      }
++    })().finally(() => { flight = null; });
++    return flight;
++  };
++}
+diff --git a/src/auth/session.ts b/src/auth/session.ts
+index 3e5a5f6..3f3ed7e 100644
+--- a/src/auth/session.ts
++++ b/src/auth/session.ts
+@@ -1,4 +1,5 @@
+ import * as SecureStore from 'expo-secure-store';
++import { createSessionRestorer } from './restore-session';
+ import { Platform } from 'react-native';
+ 
+ /**
+@@ -22,12 +23,8 @@ let memory: StoredSession | null = null;
+ export const secureSessionStore: SessionStore = {
+   async load() {
+     if (Platform.OS === 'web') return memory;
+-    try {
+-      const raw = await SecureStore.getItemAsync(KEY);
+-      return raw ? (JSON.parse(raw) as StoredSession) : null;
+-    } catch {
+-      return null;
+-    }
++    const raw = await SecureStore.getItemAsync(KEY);
++    return raw ? JSON.parse(raw) as StoredSession : null;
+   },
+   async save(session) {
+     if (Platform.OS === 'web') {
+@@ -46,3 +43,5 @@ export const secureSessionStore: SessionStore = {
+     }
+   },
+ };
++
++export const restoreCloudSession = createSessionRestorer(secureSessionStore);
+diff --git a/src/cloud/index.ts b/src/cloud/index.ts
+index 365e18d..9bbaf58 100644
+--- a/src/cloud/index.ts
++++ b/src/cloud/index.ts
+@@ -11,7 +11,10 @@ import type { CloudProvider } from '../sync/types';
+  * plainly in the UI. Keys come from the environment at build time
+  * (EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY), never from source.
+  */
+-export function resolveCloudConfig(env: Record<string, string | undefined> = process.env) {
++export function resolveCloudConfig(env: Record<string, string | undefined> = {
++  EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
++  EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
++}) {
+   return resolve(env, (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>);
+ }
+ 
+diff --git a/src/cloud/supabase.ts b/src/cloud/supabase.ts
+index 686180b..5073d51 100644
+--- a/src/cloud/supabase.ts
++++ b/src/cloud/supabase.ts
+@@ -9,7 +9,9 @@ import {
+   type Session,
+   type SyncOp,
+ } from '../sync/types';
+-import { USER_TABLES } from '../db/tables';
++import { USER_TABLES, type UserTable } from '../db/tables';
++import { entityIdOf, entityKeyValues, isDeviceSetting, isUserTable, pickSyncRow, syncColumns, syncKeys } from '../sync/entities';
++import type { PullCursors } from '../sync/types';
+ 
+ /**
+  * The Supabase implementation (Stage 6 Phase B).
+@@ -47,6 +49,7 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+   const base = cfg.url.replace(/\/+$/, '');
+   const doFetch = cfg.fetchImpl ?? fetch;
+   let token: Token | null = null;
++  let authGeneration = 0;
+ 
+   async function call(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<Response> {
+     const headers: Record<string, string> = {
+@@ -64,7 +67,7 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+     } catch (e) {
+       throw new CloudError('NETWORK', e instanceof Error ? e.message : String(e));
+     }
+-    if (response.status === 401 || response.status === 403) throw new CloudError('NO_SESSION');
++    if (response.status === 401 || (response.status === 403 && path.startsWith('/auth/'))) throw new CloudError('NO_SESSION');
+     return response;
+   }
+ 
+@@ -77,6 +80,7 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+   type TokenResponse = { access_token: string; refresh_token: string; expires_at?: number; user: { id: string; email?: string } };
+ 
+   function adopt(payload: TokenResponse): Session {
++    authGeneration += 1;
+     token = {
+       access: payload.access_token,
+       refresh: payload.refresh_token,
+@@ -87,10 +91,21 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+     return toSession(token)!;
+   }
+ 
++  function remoteChange(table: UserTable, row: Record<string, unknown>): RemoteChange {
++    const id = entityIdOf(table, row);
++    const version = String(row.version ?? '');
++    if (!id || !/^\d+$/.test(version) || typeof row.updated_at !== 'string') {
++      throw new CloudError('REJECTED', `Invalid sync row: ${table}`);
++    }
++    return { entityType: table, entityId: id, op: row.deleted_at ? 'delete' : 'upsert',
++      payload: JSON.stringify(pickSyncRow(table, row)), updatedAt: row.updated_at, rev: Number(row.rev ?? 0), serverVersion: version };
++  }
++
+   async function deleteAllRows(): Promise<void> {
+     if (!token) throw new CloudError('NO_SESSION');
+     for (const table of USER_TABLES) {
+-      await call(`/rest/v1/${table}?user_id=eq.${token.userId}`, { method: 'DELETE' });
++      const res = await call(`/rest/v1/${table}?user_id=eq.${encodeURIComponent(token.userId)}`, { method: 'DELETE' });
++      if (!res.ok) throw new CloudError('REJECTED', `Cloud erase: ${table} (${res.status})`);
+     }
+   }
+ 
+@@ -111,6 +126,7 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+       return adopt(await body<TokenResponse>(res));
+     },
+     async signOut() {
++      authGeneration += 1;
+       try {
+         await call('/auth/v1/logout', { method: 'POST' });
+       } catch {
+@@ -132,91 +148,108 @@ export function createSupabaseProvider(cfg: SupabaseConfig): CloudProvider {
+       // function or the dashboard: it cannot be deleted with the anon key, and
+       // shipping service_role would be worse.
+       await deleteAllRows();
++      authGeneration += 1;
+       token = null;
+     },
+     async currentSession() {
+       return toSession(token);
+     },
+     async restore(stored) {
+-      token = { access: stored.access, refresh: stored.refresh, expiresAt: stored.expiresAt, userId: '', email: null };
+-      const res = await call('/auth/v1/user', { method: 'GET' });
+-      if (!res.ok) {
+-        token = null;
+-        return null;
++      const generation = authGeneration;
++      const refresh = async () => {
++        const response = await call('/auth/v1/token?grant_type=refresh_token', {
++          method: 'POST', auth: false, body: JSON.stringify({ refresh_token: stored.refresh }),
++        });
++        if (response.status === 400) throw new CloudError('NO_SESSION');
++        const payload = await body<TokenResponse>(response);
++        return generation === authGeneration ? adopt(payload) : null;
++      };
++      if (stored.expiresAt !== null && stored.expiresAt <= Date.now() + 60_000) return refresh();
++      try {
++        const response = await call('/auth/v1/user', {
++          method: 'GET', auth: false, headers: { Authorization: `Bearer ${stored.access}` },
++        });
++        const user = await body<{ id: string; email?: string }>(response);
++        if (generation !== authGeneration) return null;
++        token = { access: stored.access, refresh: stored.refresh, expiresAt: stored.expiresAt, userId: user.id, email: user.email ?? null };
++        return toSession(token);
++      } catch (e) {
++        if (e instanceof CloudError && e.code === 'NO_SESSION') return refresh();
++        throw e;
+       }
+-      const user = (await res.json()) as { id: string; email?: string };
+-      token = { ...token, userId: user.id, email: user.email ?? null };
+-      return toSession(token);
+     },
+   };
+ 
+   const store = {
+     async push(ops: SyncOp[]): Promise<PushResult> {
+-      if (!token) throw new CloudError('NO_SESSION');
++      if (!token?.userId) throw new CloudError('NO_SESSION');
+       const accepted: string[] = [];
+-      const rejected: { id: string; reason: string }[] = [];
+-      const byTable = new Map<string, SyncOp[]>();
++      const rejected: PushResult['rejected'] = [];
++      const versions: Record<string, string> = {};
++      const written: Record<string, RemoteChange> = {};
+       for (const op of ops) {
+-        if (!USER_TABLES.includes(op.entityType as never)) {
+-          rejected.push({ id: op.id, reason: 'unknown-table' });
++        if (!isUserTable(op.entityType) || (op.entityType === 'settings' && isDeviceSetting(op.entityId))) {
++          rejected.push({ id: op.id, reason: 'unknown-table-or-device-setting' });
+           continue;
+         }
+-        const list = byTable.get(op.entityType) ?? [];
+-        list.push(op);
+-        byTable.set(op.entityType, list);
+-      }
+-      for (const [table, list] of byTable) {
+-        const rows = list
+-          .filter((op) => op.op === 'upsert')
+-          .map((op) => ({ ...(op.payload ? JSON.parse(op.payload) : {}), user_id: token!.userId }));
+-        if (rows.length) {
+-          const res = await call(`/rest/v1/${table}?on_conflict=user_id,id`, {
+-            method: 'POST',
+-            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+-            body: JSON.stringify(rows),
+-          });
+-          if (!res.ok) {
+-            const text = await res.text();
+-            for (const op of list) rejected.push({ id: op.id, reason: `rejected:${res.status}:${text.slice(0, 120)}` });
+-            continue;
+-          }
++        const table = op.entityType;
++        const data = pickSyncRow(table, JSON.parse(op.payload ?? '{}'));
++        entityKeyValues(table, op.entityId).forEach((value, i) => { data[syncKeys(table)[i]] = value; });
++        const writtenAt = typeof data.updated_at === 'string' ? data.updated_at : op.createdAt;
++        data.updated_at = writtenAt;
++        data.deleted_at = op.op === 'delete' ? data.deleted_at ?? writtenAt : null;
++        const res = await call('/rest/v1/rpc/werd_sync_write', {
++          method: 'POST', body: JSON.stringify({ target: table, base_version: op.baseVersion ?? '0', data }),
++        });
++        if (!res.ok) {
++          rejected.push({ id: op.id, reason: `rejected:${res.status}` });
++          continue;
+         }
+-        for (const op of list) {
+-          if (op.op === 'delete') {
+-            const res = await call(`/rest/v1/${table}?id=eq.${encodeURIComponent(op.entityId)}`, { method: 'DELETE' });
+-            if (!res.ok) {
+-              rejected.push({ id: op.id, reason: `rejected:${res.status}` });
+-              continue;
+-            }
+-          }
++        const result = await body<{ accepted: boolean; row: Record<string, unknown> | null }>(res);
++        const current = result.row && remoteChange(table, result.row);
++        if (result.accepted && current?.serverVersion) {
+           accepted.push(op.id);
++          versions[op.id] = current.serverVersion;
++          written[op.id] = current;
++        } else {
++          rejected.push({ id: op.id, reason: 'version-conflict', current: current ?? undefined });
+         }
+       }
+-      return { accepted, rejected };
++      return { accepted, rejected, versions, written };
+     },
+ 
+-    async pull(since: string | null, limit = 500): Promise<PullResult> {
++    async pull(since: PullCursors | null, limit = 500): Promise<PullResult> {
++      if (!token?.userId) throw new CloudError('NO_SESSION');
+       const changes: RemoteChange[] = [];
+-      let cursor = since;
++      const cursors = { ...since };
++      const pageSize = Math.max(1, Math.min(limit, 500));
++      let hasMore = false;
+       for (const table of USER_TABLES) {
+-        const params = new URLSearchParams({ select: '*', order: 'updated_at.asc', limit: String(limit) });
+-        if (since) params.set('updated_at', `gt.${since}`);
++        const params = new URLSearchParams({
++          select: [...syncColumns(table), 'version::text', 'change_order::text'].join(','),
++          user_id: `eq.${token.userId}`, order: 'change_order.asc', limit: String(pageSize),
++        });
++        if (since?.[table]) params.set('change_order', `gt.${since[table]}`);
+         const res = await call(`/rest/v1/${table}?${params.toString()}`);
+-        if (!res.ok) continue;
+-        const rows = (await res.json()) as Record<string, unknown>[];
++        if (!res.ok) throw new CloudError('REJECTED', `Pull failed: ${table} (${res.status})`);
++        const rows = await body<Record<string, unknown>[]>(res);
++        if (!Array.isArray(rows)) throw new CloudError('REJECTED', `Invalid pull page: ${table}`);
+         for (const row of rows) {
+-          changes.push({
+-            entityType: table,
+-            entityId: String(row.id ?? row.key ?? ''),
+-            op: row.deleted_at ? 'delete' : 'upsert',
+-            payload: JSON.stringify(row),
+-            updatedAt: String(row.updated_at ?? ''),
+-            rev: Number(row.rev ?? 0),
+-          });
+-          if (!cursor || String(row.updated_at ?? '') > cursor) cursor = String(row.updated_at ?? '');
++          const order = String(row.change_order ?? '');
++          if (!/^\d+$/.test(order) || BigInt(order) <= BigInt(cursors[table] ?? '0')) {
++            throw new CloudError('REJECTED', `Invalid pull cursor: ${table}`);
++          }
++          const change = remoteChange(table, row);
++          if (!(table === 'settings' && isDeviceSetting(change.entityId))) changes.push(change);
++          cursors[table] = order;
++        }
++        if (rows.length === pageSize) {
++          // Drain the parent before pulling any child that can reference it.
++          hasMore = true;
++          break;
+         }
+       }
+-      return { changes, cursor };
++      return { changes, cursors, hasMore };
+     },
+ 
+     async deleteAll(): Promise<void> {
+diff --git a/src/db/backup.ts b/src/db/backup.ts
+index e7e2781..6fc3315 100644
+--- a/src/db/backup.ts
++++ b/src/db/backup.ts
+@@ -1,3 +1,6 @@
++import { serializeSync } from '../sync/exclusive';
++import { resumeCapture, restoreSyncCleanup, serializeLocalWrite, suspendCapture } from './sync-write';
++import { canonicalizeNaturalIds } from './natural-keys';
+ import { getDb } from './index';
+ import { MIGRATIONS } from './schema';
+ import { USER_TABLES, type UserTable } from './tables';
+@@ -65,6 +68,10 @@ export async function readBackup(text: string): Promise<{ file: BackupFile; summ
+  * left behind: it either lands completely or the database is untouched.
+  */
+ export async function restoreBackup(data: BackupFile): Promise<Record<string, number>> {
++  return serializeSync(() => serializeLocalWrite(() => restoreBackupLocal(data)));
++}
++
++async function restoreBackupLocal(data: BackupFile): Promise<Record<string, number>> {
+   const db = await getDb();
+   const allowed = await allowedColumns();
+   const statements = restoreStatements(data, allowed);
+@@ -72,6 +79,7 @@ export async function restoreBackup(data: BackupFile): Promise<Record<string, nu
+   for (const table of USER_TABLES) restored[table] = data.tables[table]?.length ?? 0;
+ 
+   await db.withTransactionAsync(async () => {
++    await db.runAsync(suspendCapture);
+     for (const { sql, params } of statements) {
+       await db.runAsync(sql, ...(params as never[]));
+     }
+@@ -80,6 +88,9 @@ export async function restoreBackup(data: BackupFile): Promise<Record<string, nu
+       const got = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
+       if ((got?.n ?? 0) !== expected) throw new BackupError('COUNT_MISMATCH', table);
+     }
++    for (const sql of restoreSyncCleanup) await db.runAsync(sql);
++    for (const sql of canonicalizeNaturalIds) await db.execAsync(sql);
++    await db.runAsync(resumeCapture);
+   });
+ 
+   return restored;
+diff --git a/src/db/index.ts b/src/db/index.ts
+index 4d44993..f00ec89 100644
+--- a/src/db/index.ts
++++ b/src/db/index.ts
+@@ -1,3 +1,5 @@
++import { serializeSync } from '../sync/exclusive';
++import { resumeCapture, serializeLocalWrite, suspendCapture } from './sync-write';
+ import * as SQLite from 'expo-sqlite';
+ import { MIGRATIONS } from './schema';
+ import { resetStatements } from './tables';
+@@ -10,19 +12,18 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+   const current = row?.user_version ?? 0;
+   for (const migration of MIGRATIONS) {
+     if (migration.version <= current) continue;
+-    // Statements run one by one: a column that already exists (a half-applied
+-    // migration, or a database created by a build in between) must not block the
+-    // rest of the migration or leave the app unable to write.
+-    for (const sql of migration.statements) {
+-      try {
+-        await db.execAsync(sql);
+-      } catch (e) {
+-        const message = e instanceof Error ? e.message : String(e);
+-        if (/duplicate column name|already exists/i.test(message)) continue;
+-        throw e;
++    // Set user_version in the same transaction so failed canonicalization
++    // cannot leave a half-upgraded database or silently drop a row.
++    await db.withTransactionAsync(async () => {
++      for (const sql of migration.statements) {
++        try { await db.execAsync(sql); }
++        catch (error) {
++          const message = error instanceof Error ? error.message : String(error);
++          if (!/duplicate column name|already exists/i.test(message)) throw error;
++        }
+       }
+-    }
+-    await db.execAsync(`PRAGMA user_version = ${migration.version}`);
++      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
++    });
+   }
+ }
+ 
+@@ -61,12 +62,18 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
+  * instead of surviving a "delete everything" the user asked for.
+  */
+ export async function resetDatabase(): Promise<void> {
++  return serializeSync(() => serializeLocalWrite(resetDatabaseLocal));
++}
++
++async function resetDatabaseLocal(): Promise<void> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<{ name: string }>(
+     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_expo%'",
+   );
+   const statements = resetStatements(rows.map((r) => r.name));
+   await db.withTransactionAsync(async () => {
+-    for (const sql of statements) await db.execAsync(sql);
++    await db.runAsync(suspendCapture);
++    for (const sql of statements) if (sql !== 'DELETE FROM sync_capture_guard') await db.execAsync(sql);
++    await db.runAsync(resumeCapture);
+   });
+ }
+diff --git a/src/db/natural-keys.ts b/src/db/natural-keys.ts
+new file mode 100644
+index 0000000..dff25b0
+--- /dev/null
++++ b/src/db/natural-keys.ts
+@@ -0,0 +1,41 @@
++import type { UserTable } from './tables';
++
++export const NATURAL_KEYS = {
++  daily_records: ['activity_id', 'date'],
++  prayer_records: ['prayer', 'date'],
++  dhikr_sessions: ['dhikr_id', 'date'],
++  fasting_records: ['date'],
++  routine_steps: ['routine_id', 'activity_id'],
++  routine_records: ['routine_id', 'date'],
++} as const satisfies Partial<Record<UserTable, readonly string[]>>;
++
++export type NaturalTable = keyof typeof NATURAL_KEYS;
++export const naturalTables = Object.keys(NATURAL_KEYS) as NaturalTable[];
++
++/** Hex-encoded UTF-8 parts are reversible and collision-free, unlike a short hash. */
++export function naturalId(table: NaturalTable, ...parts: string[]): string {
++  return table + ':' + parts.map((s) => encodeURIComponent(s).replace(/%([0-9A-F]{2})|[^%]/g,
++    (c, octet?: string) => (octet ?? c.charCodeAt(0).toString(16).padStart(2, '0')).toLowerCase())).join(':');
++}
++
++function idSql(table: NaturalTable, prefix = ''): string {
++  return `'${table}:' || ${NATURAL_KEYS[table].map((key) => `lower(hex(${prefix}${key}))`).join(" || ':' || ")}`;
++}
++
++/** No declared foreign keys reference these six record IDs. Both their old
++ * identities and existing queue operations are remapped atomically. */
++export const canonicalizeNaturalIds = naturalTables.flatMap((table) => {
++  const id = idSql(table);
++  const model = (column: string) => column.replace(/_([a-z])/g, (_, character: string) => character.toUpperCase());
++  const legacyParts = NATURAL_KEYS[table].map((column) => `COALESCE(json_extract(payload,'$.${column}'), json_extract(payload,'$.${model(column)}'))`);
++  return [
++    `UPDATE sync_ops AS q SET entity_id=(SELECT ${id} FROM ${table} WHERE id=q.entity_id)
++     WHERE entity_type='${table}' AND EXISTS (SELECT 1 FROM ${table} WHERE id=q.entity_id)`,
++    `UPDATE sync_ops SET entity_id='${table}:' || ${legacyParts.map((part) => `lower(hex(${part}))`).join(" || ':' || ")}
++     WHERE entity_type='${table}' AND payload_format=0 AND payload IS NOT NULL AND json_valid(payload)
++       AND ${legacyParts.map((part) => `${part} IS NOT NULL`).join(' AND ')}`,
++    `UPDATE sync_conflicts AS c SET entity_id=(SELECT ${id} FROM ${table} WHERE id=c.entity_id)
++     WHERE entity_type='${table}' AND EXISTS (SELECT 1 FROM ${table} WHERE id=c.entity_id)`,
++    `UPDATE ${table} SET id=${id} WHERE id <> ${id}`,
++  ];
++});
+diff --git a/src/db/queries.ts b/src/db/queries.ts
+index 239dacd..9fbf4e8 100644
+--- a/src/db/queries.ts
++++ b/src/db/queries.ts
+@@ -9,13 +9,13 @@
+  * scan the whole table instead of using the index on the timestamp column.
+  */
+ export const SQL_HADITH_READS_RANGE =
+-  'SELECT * FROM hadith_reads WHERE read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
++  'SELECT * FROM hadith_reads WHERE deleted_at IS NULL AND read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
+ 
+ export const SQL_TAFSIR_READS_RANGE =
+-  'SELECT * FROM tafsir_reads WHERE read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
++  'SELECT * FROM tafsir_reads WHERE deleted_at IS NULL AND read_at >= ? || \'T00:00:00\' AND read_at <= ? || \'T23:59:59.999Z\' ORDER BY read_at DESC';
+ 
+ export const SQL_REVIEWS_RANGE =
+-  'SELECT * FROM memorization_reviews WHERE scheduled_at >= ? || \'T00:00:00\' AND scheduled_at <= ? || \'T23:59:59.999Z\' ORDER BY scheduled_at ASC';
++  'SELECT * FROM memorization_reviews WHERE deleted_at IS NULL AND scheduled_at >= ? || \'T00:00:00\' AND scheduled_at <= ? || \'T23:59:59.999Z\' ORDER BY scheduled_at ASC';
+ 
+ export const SQL_SESSIONS_RANGE =
+-  'SELECT * FROM reading_sessions WHERE content_type = ? AND started_at >= ? || \'T00:00:00\' AND started_at <= ? || \'T23:59:59.999Z\' ORDER BY started_at DESC';
++  'SELECT * FROM reading_sessions WHERE deleted_at IS NULL AND content_type = ? AND started_at >= ? || \'T00:00:00\' AND started_at <= ? || \'T23:59:59.999Z\' ORDER BY started_at DESC';
+diff --git a/src/db/repositories.ts b/src/db/repositories.ts
+index ce5e2f9..dbb070e 100644
+--- a/src/db/repositories.ts
++++ b/src/db/repositories.ts
+@@ -1,3 +1,5 @@
++import { naturalId } from './natural-keys';
++import { serializeLocalWrite } from './sync-write';
+ import { SQL_HADITH_READS_RANGE, SQL_REVIEWS_RANGE, SQL_SESSIONS_RANGE, SQL_TAFSIR_READS_RANGE } from './queries';
+ import { getDb } from './index';
+ import { bumpAnalyticsVersion } from '../lib/analytics/version';
+@@ -38,7 +40,7 @@ const toBool = (v: boolean | null | undefined) => (v == null ? null : v ? 1 : 0)
+ 
+ export async function loadSettingsRow(): Promise<Partial<Settings>> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
++  const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings WHERE deleted_at IS NULL');
+   const out: Record<string, unknown> = {};
+   for (const r of rows) {
+     try {
+@@ -51,17 +53,19 @@ export async function loadSettingsRow(): Promise<Partial<Settings>> {
+ }
+ 
+ export async function saveSettingsPatch(patch: Partial<Settings>): Promise<void> {
+-  const db = await getDb();
+-  const entries = Object.entries(patch);
+-  if (!entries.length) return;
+-  await db.withTransactionAsync(async () => {
+-    for (const [key, value] of entries) {
+-      await db.runAsync(
+-        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+-        key,
+-        JSON.stringify(value),
+-      );
+-    }
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    const entries = Object.entries(patch);
++    if (!entries.length) return;
++    await db.withTransactionAsync(async () => {
++      for (const [key, value] of entries) {
++        await db.runAsync(
++          'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
++          key,
++          JSON.stringify(value),
++        );
++      }
++    });
+   });
+ }
+ 
+@@ -100,105 +104,113 @@ function mapActivity(r: Row): Activity {
+   };
+ }
+ 
+-export async function listActivities(): Promise<Activity[]> {
++export async function listActivities(includeDeleted = false): Promise<Activity[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM activities ORDER BY sort_order ASC, created_at ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM activities WHERE (? OR deleted_at IS NULL) ORDER BY sort_order ASC, created_at ASC', includeDeleted ? 1 : 0);
+   return rows.map(mapActivity);
+ }
+ 
+ export async function insertActivity(a: Activity): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO activities
+-      (id, key, category, title_ar, title_en, desc_ar, desc_en, tracking, target, unit_ar, unit_en, frequency, days, icon, sort_order, enabled, archived, created_at,
+-       category_id, color, verification, schedule_config, checklist, start_date, end_date, paused, target_period, updated_at)
+-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+-    a.id,
+-    a.key,
+-    a.category,
+-    a.titleAr,
+-    a.titleEn,
+-    a.descAr,
+-    a.descEn,
+-    a.tracking,
+-    a.target,
+-    a.unitAr,
+-    a.unitEn,
+-    a.frequency,
+-    a.days,
+-    a.icon,
+-    a.sortOrder,
+-    a.enabled ? 1 : 0,
+-    a.archived ? 1 : 0,
+-    a.createdAt,
+-    a.categoryId ?? null,
+-    a.color ?? null,
+-    a.verification ?? 'personal',
+-    a.scheduleConfig ?? null,
+-    a.checklist ?? null,
+-    a.startDate ?? null,
+-    a.endDate ?? null,
+-    a.paused ? 1 : 0,
+-    a.targetPeriod ?? 'day',
+-    a.updatedAt ?? a.createdAt,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO activities
++        (id, key, category, title_ar, title_en, desc_ar, desc_en, tracking, target, unit_ar, unit_en, frequency, days, icon, sort_order, enabled, archived, created_at,
++         category_id, color, verification, schedule_config, checklist, start_date, end_date, paused, target_period, updated_at)
++       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
++      a.id,
++      a.key,
++      a.category,
++      a.titleAr,
++      a.titleEn,
++      a.descAr,
++      a.descEn,
++      a.tracking,
++      a.target,
++      a.unitAr,
++      a.unitEn,
++      a.frequency,
++      a.days,
++      a.icon,
++      a.sortOrder,
++      a.enabled ? 1 : 0,
++      a.archived ? 1 : 0,
++      a.createdAt,
++      a.categoryId ?? null,
++      a.color ?? null,
++      a.verification ?? 'personal',
++      a.scheduleConfig ?? null,
++      a.checklist ?? null,
++      a.startDate ?? null,
++      a.endDate ?? null,
++      a.paused ? 1 : 0,
++      a.targetPeriod ?? 'day',
++      a.updatedAt ?? a.createdAt,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function updateActivity(a: Activity): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `UPDATE activities SET category=?, title_ar=?, title_en=?, desc_ar=?, desc_en=?, tracking=?, target=?,
+-      unit_ar=?, unit_en=?, frequency=?, days=?, icon=?, sort_order=?, enabled=?, archived=?,
+-      category_id=?, color=?, verification=?, schedule_config=?, checklist=?, start_date=?, end_date=?, paused=?, target_period=?, updated_at=? WHERE id=?`,
+-    a.category,
+-    a.titleAr,
+-    a.titleEn,
+-    a.descAr,
+-    a.descEn,
+-    a.tracking,
+-    a.target,
+-    a.unitAr,
+-    a.unitEn,
+-    a.frequency,
+-    a.days,
+-    a.icon,
+-    a.sortOrder,
+-    a.enabled ? 1 : 0,
+-    a.archived ? 1 : 0,
+-    a.categoryId ?? null,
+-    a.color ?? null,
+-    a.verification ?? 'personal',
+-    a.scheduleConfig ?? null,
+-    a.checklist ?? null,
+-    a.startDate ?? null,
+-    a.endDate ?? null,
+-    a.paused ? 1 : 0,
+-    a.targetPeriod ?? 'day',
+-    a.updatedAt ?? new Date().toISOString(),
+-    a.id,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `UPDATE activities SET category=?, title_ar=?, title_en=?, desc_ar=?, desc_en=?, tracking=?, target=?,
++        unit_ar=?, unit_en=?, frequency=?, days=?, icon=?, sort_order=?, enabled=?, archived=?,
++        category_id=?, color=?, verification=?, schedule_config=?, checklist=?, start_date=?, end_date=?, paused=?, target_period=?, updated_at=? WHERE id=?`,
++      a.category,
++      a.titleAr,
++      a.titleEn,
++      a.descAr,
++      a.descEn,
++      a.tracking,
++      a.target,
++      a.unitAr,
++      a.unitEn,
++      a.frequency,
++      a.days,
++      a.icon,
++      a.sortOrder,
++      a.enabled ? 1 : 0,
++      a.archived ? 1 : 0,
++      a.categoryId ?? null,
++      a.color ?? null,
++      a.verification ?? 'personal',
++      a.scheduleConfig ?? null,
++      a.checklist ?? null,
++      a.startDate ?? null,
++      a.endDate ?? null,
++      a.paused ? 1 : 0,
++      a.targetPeriod ?? 'day',
++      a.updatedAt ?? new Date().toISOString(),
++      a.id,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /** Hide an activity without losing its history: past records stay in the database. */
+ export async function archiveActivity(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync('UPDATE activities SET archived = 1, enabled = 0 WHERE id = ?', id);
+-    await db.runAsync('DELETE FROM reminders WHERE activity_id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      await db.runAsync('UPDATE activities SET archived = 1, enabled = 0 WHERE id = ?', id);
++      await db.runAsync('DELETE FROM reminders WHERE activity_id = ?', id);
++    });
++    bumpAnalyticsVersion();
+   });
+-  bumpAnalyticsVersion();
+ }
+ 
+ export async function deleteActivity(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync('DELETE FROM daily_records WHERE activity_id = ?', id);
+-    await db.runAsync('DELETE FROM reminders WHERE activity_id = ?', id);
+-    await db.runAsync('DELETE FROM activities WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      await db.runAsync('DELETE FROM daily_records WHERE activity_id = ?', id);
++      await db.runAsync('DELETE FROM reminders WHERE activity_id = ?', id);
++      await db.runAsync('DELETE FROM activities WHERE id = ?', id);
++    });
++    bumpAnalyticsVersion();
+   });
+-  bumpAnalyticsVersion();
+ }
+ 
+ /* ------------------------------- daily records ------------------------------- */
+@@ -218,34 +230,36 @@ function mapDaily(r: Row): DailyRecord {
+ 
+ export async function recordsForDate(date: string): Promise<DailyRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM daily_records WHERE date = ?', date);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM daily_records WHERE deleted_at IS NULL AND date = ?', date);
+   return rows.map(mapDaily);
+ }
+ 
+ export async function recordsBetween(from: string, to: string): Promise<DailyRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM daily_records WHERE date >= ? AND date <= ? ORDER BY date ASC', from, to);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM daily_records WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date ASC', from, to);
+   return rows.map(mapDaily);
+ }
+ 
+ export async function upsertDaily(rec: DailyRecord): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO daily_records (id, activity_id, date, value, target, completed, completed_at, notes)
+-     VALUES (?,?,?,?,?,?,?,?)
+-     ON CONFLICT(activity_id, date) DO UPDATE SET
+-       value = excluded.value, target = excluded.target, completed = excluded.completed,
+-       completed_at = excluded.completed_at, notes = excluded.notes`,
+-    rec.id,
+-    rec.activityId,
+-    rec.date,
+-    rec.value,
+-    rec.target,
+-    rec.completed ? 1 : 0,
+-    rec.completedAt,
+-    rec.notes,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO daily_records (id, activity_id, date, value, target, completed, completed_at, notes)
++       VALUES (?,?,?,?,?,?,?,?)
++       ON CONFLICT(activity_id, date) DO UPDATE SET
++         value = excluded.value, target = excluded.target, completed = excluded.completed,
++         completed_at = excluded.completed_at, notes = excluded.notes`,
++      naturalId('daily_records', rec.activityId, rec.date),
++      rec.activityId,
++      rec.date,
++      rec.value,
++      rec.target,
++      rec.completed ? 1 : 0,
++      rec.completedAt,
++      rec.notes,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ------------------------------ prayer records ------------------------------- */
+@@ -265,34 +279,36 @@ function mapPrayer(r: Row): PrayerRecord {
+ 
+ export async function prayersForDate(date: string): Promise<PrayerRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM prayer_records WHERE date = ?', date);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM prayer_records WHERE deleted_at IS NULL AND date = ?', date);
+   return rows.map(mapPrayer);
+ }
+ 
+ export async function prayersBetween(from: string, to: string): Promise<PrayerRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM prayer_records WHERE date >= ? AND date <= ?', from, to);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM prayer_records WHERE deleted_at IS NULL AND date >= ? AND date <= ?', from, to);
+   return rows.map(mapPrayer);
+ }
+ 
+ export async function upsertPrayer(rec: PrayerRecord): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO prayer_records (id, prayer, date, scheduled, actual, status, congregation, notes)
+-     VALUES (?,?,?,?,?,?,?,?)
+-     ON CONFLICT(prayer, date) DO UPDATE SET
+-       scheduled = excluded.scheduled, actual = excluded.actual, status = excluded.status,
+-       congregation = excluded.congregation, notes = excluded.notes`,
+-    rec.id,
+-    rec.prayer,
+-    rec.date,
+-    rec.scheduled,
+-    rec.actual,
+-    rec.status,
+-    toBool(rec.congregation),
+-    rec.notes,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO prayer_records (id, prayer, date, scheduled, actual, status, congregation, notes)
++       VALUES (?,?,?,?,?,?,?,?)
++       ON CONFLICT(prayer, date) DO UPDATE SET
++         scheduled = excluded.scheduled, actual = excluded.actual, status = excluded.status,
++         congregation = excluded.congregation, notes = excluded.notes`,
++      naturalId('prayer_records', rec.prayer, rec.date),
++      rec.prayer,
++      rec.date,
++      rec.scheduled,
++      rec.actual,
++      rec.status,
++      toBool(rec.congregation),
++      rec.notes,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ---------------------------------- dhikr ----------------------------------- */
+@@ -310,7 +326,7 @@ function mapDhikr(r: Row): DhikrSession {
+ 
+ export async function listCustomDhikr(): Promise<CustomDhikr[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM custom_dhikr ORDER BY created_at ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM custom_dhikr WHERE deleted_at IS NULL ORDER BY created_at ASC');
+   return rows.map((r) => ({
+     id: String(r.id),
+     text: String(r.text),
+@@ -320,50 +336,56 @@ export async function listCustomDhikr(): Promise<CustomDhikr[]> {
+ }
+ 
+ export async function insertCustomDhikr(rec: CustomDhikr): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO custom_dhikr (id, text, target, created_at) VALUES (?,?,?,?)',
+-    rec.id,
+-    rec.text,
+-    rec.target,
+-    rec.createdAt,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO custom_dhikr (id, text, target, created_at) VALUES (?,?,?,?)',
++      rec.id,
++      rec.text,
++      rec.target,
++      rec.createdAt,
++    );
++  });
+ }
+ 
+ export async function deleteCustomDhikr(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync('DELETE FROM dhikr_sessions WHERE dhikr_id = ?', `tasbeeh_${id}`);
+-    await db.runAsync('DELETE FROM custom_dhikr WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      await db.runAsync('DELETE FROM dhikr_sessions WHERE dhikr_id = ?', `tasbeeh_${id}`);
++      await db.runAsync('DELETE FROM custom_dhikr WHERE id = ?', id);
++    });
+   });
+ }
+ 
+ export async function dhikrForDate(date: string): Promise<DhikrSession[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM dhikr_sessions WHERE date = ?', date);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM dhikr_sessions WHERE deleted_at IS NULL AND date = ?', date);
+   return rows.map(mapDhikr);
+ }
+ 
+ export async function dhikrBetween(from: string, to: string): Promise<DhikrSession[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM dhikr_sessions WHERE date >= ? AND date <= ? ORDER BY date ASC', from, to);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM dhikr_sessions WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date ASC', from, to);
+   return rows.map(mapDhikr);
+ }
+ 
+ export async function upsertDhikr(rec: DhikrSession): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO dhikr_sessions (id, dhikr_id, date, count, target, completed_at)
+-     VALUES (?,?,?,?,?,?)
+-     ON CONFLICT(dhikr_id, date) DO UPDATE SET count = excluded.count, target = excluded.target, completed_at = excluded.completed_at`,
+-    rec.id,
+-    rec.dhikrId,
+-    rec.date,
+-    rec.count,
+-    rec.target,
+-    rec.completedAt,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO dhikr_sessions (id, dhikr_id, date, count, target, completed_at)
++       VALUES (?,?,?,?,?,?)
++       ON CONFLICT(dhikr_id, date) DO UPDATE SET count = excluded.count, target = excluded.target, completed_at = excluded.completed_at`,
++      naturalId('dhikr_sessions', rec.dhikrId, rec.date),
++      rec.dhikrId,
++      rec.date,
++      rec.count,
++      rec.target,
++      rec.completedAt,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ---------------------------------- fasting --------------------------------- */
+@@ -384,41 +406,43 @@ function mapFasting(r: Row): FastingRecord {
+ 
+ export async function fastingForDate(date: string): Promise<FastingRecord | null> {
+   const db = await getDb();
+-  const row = await db.getFirstAsync<Row>('SELECT * FROM fasting_records WHERE date = ?', date);
++  const row = await db.getFirstAsync<Row>('SELECT * FROM fasting_records WHERE deleted_at IS NULL AND date = ?', date);
+   return row ? mapFasting(row) : null;
+ }
+ 
+ export async function fastingBetween(from: string, to: string): Promise<FastingRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM fasting_records WHERE date >= ? AND date <= ?', from, to);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM fasting_records WHERE deleted_at IS NULL AND date >= ? AND date <= ?', from, to);
+   return rows.map(mapFasting);
+ }
+ 
+ export async function upsertFasting(rec: FastingRecord): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO fasting_records (id, date, type, planned, completed, notes, status, started_at, ended_at)
+-     VALUES (?,?,?,?,?,?,?,?,?)
+-     ON CONFLICT(date) DO UPDATE SET type = excluded.type, planned = excluded.planned, completed = excluded.completed,
+-       notes = excluded.notes, status = excluded.status, started_at = excluded.started_at, ended_at = excluded.ended_at`,
+-    rec.id,
+-    rec.date,
+-    rec.type,
+-    rec.planned ? 1 : 0,
+-    rec.completed ? 1 : 0,
+-    rec.notes,
+-    rec.status ?? (rec.completed ? 'completed' : 'planned'),
+-    rec.startedAt ?? null,
+-    rec.endedAt ?? null,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO fasting_records (id, date, type, planned, completed, notes, status, started_at, ended_at)
++       VALUES (?,?,?,?,?,?,?,?,?)
++       ON CONFLICT(date) DO UPDATE SET type = excluded.type, planned = excluded.planned, completed = excluded.completed,
++         notes = excluded.notes, status = excluded.status, started_at = excluded.started_at, ended_at = excluded.ended_at`,
++      naturalId('fasting_records', rec.date),
++      rec.date,
++      rec.type,
++      rec.planned ? 1 : 0,
++      rec.completed ? 1 : 0,
++      rec.notes,
++      rec.status ?? (rec.completed ? 'completed' : 'planned'),
++      rec.startedAt ?? null,
++      rec.endedAt ?? null,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ---------------------------------- quran ----------------------------------- */
+ 
+ export async function quranBetween(from: string, to: string): Promise<QuranRecord[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM quran_records WHERE date >= ? AND date <= ? ORDER BY date ASC', from, to);
++  const rows = await db.getAllAsync<Row>('SELECT * FROM quran_records WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date ASC', from, to);
+   return rows.map((r) => ({
+     id: String(r.id),
+     date: String(r.date),
+@@ -433,20 +457,22 @@ export async function quranBetween(from: string, to: string): Promise<QuranRecor
+ }
+ 
+ export async function insertQuran(rec: QuranRecord): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO quran_records (id, date, surah, ayah_start, ayah_end, pages, minutes, kind, notes) VALUES (?,?,?,?,?,?,?,?,?)',
+-    rec.id,
+-    rec.date,
+-    rec.surah,
+-    rec.ayahStart,
+-    rec.ayahEnd,
+-    rec.pages,
+-    rec.minutes,
+-    rec.kind,
+-    rec.notes,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO quran_records (id, date, surah, ayah_start, ayah_end, pages, minutes, kind, notes) VALUES (?,?,?,?,?,?,?,?,?)',
++      rec.id,
++      rec.date,
++      rec.surah,
++      rec.ayahStart,
++      rec.ayahEnd,
++      rec.pages,
++      rec.minutes,
++      rec.kind,
++      rec.notes,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ------------------------------- memorization -------------------------------- */
+@@ -471,61 +497,67 @@ function mapMemorization(r: Row): Memorization {
+ 
+ export async function listMemorization(): Promise<Memorization[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM memorization ORDER BY created_at DESC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM memorization WHERE deleted_at IS NULL ORDER BY created_at DESC');
+   return rows.map(mapMemorization);
+ }
+ 
+ export async function insertMemorization(rec: Memorization): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO memorization (id, surah, ayah_start, ayah_end, kind, quality, last_review, next_review, created_at, notes, difficulty, duration_minutes, type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+-    rec.id,
+-    rec.surah,
+-    rec.ayahStart,
+-    rec.ayahEnd,
+-    rec.kind,
+-    rec.quality,
+-    rec.lastReview,
+-    rec.nextReview,
+-    rec.createdAt,
+-    rec.notes,
+-    rec.difficulty,
+-    rec.durationMinutes,
+-    rec.type,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO memorization (id, surah, ayah_start, ayah_end, kind, quality, last_review, next_review, created_at, notes, difficulty, duration_minutes, type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
++      rec.id,
++      rec.surah,
++      rec.ayahStart,
++      rec.ayahEnd,
++      rec.kind,
++      rec.quality,
++      rec.lastReview,
++      rec.nextReview,
++      rec.createdAt,
++      rec.notes,
++      rec.difficulty,
++      rec.durationMinutes,
++      rec.type,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function updateMemorization(rec: Memorization): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'UPDATE memorization SET quality = ?, last_review = ?, next_review = ?, kind = ?, ayah_start = ?, ayah_end = ?, notes = ?, difficulty = ?, duration_minutes = ?, type = ? WHERE id = ?',
+-    rec.quality,
+-    rec.lastReview,
+-    rec.nextReview,
+-    rec.kind,
+-    rec.ayahStart,
+-    rec.ayahEnd,
+-    rec.notes,
+-    rec.difficulty,
+-    rec.durationMinutes,
+-    rec.type,
+-    rec.id,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'UPDATE memorization SET quality = ?, last_review = ?, next_review = ?, kind = ?, ayah_start = ?, ayah_end = ?, notes = ?, difficulty = ?, duration_minutes = ?, type = ? WHERE id = ?',
++      rec.quality,
++      rec.lastReview,
++      rec.nextReview,
++      rec.kind,
++      rec.ayahStart,
++      rec.ayahEnd,
++      rec.notes,
++      rec.difficulty,
++      rec.durationMinutes,
++      rec.type,
++      rec.id,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function deleteMemorization(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM memorization WHERE id = ?', id);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM memorization WHERE id = ?', id);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* -------------------------------- reminders --------------------------------- */
+ 
+ export async function listReminders(): Promise<Reminder[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM reminders');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM reminders WHERE deleted_at IS NULL');
+   return rows.map((r) => ({
+     id: String(r.id),
+     activityId: String(r.activity_id),
+@@ -536,28 +568,32 @@ export async function listReminders(): Promise<Reminder[]> {
+ }
+ 
+ export async function deleteReminder(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM reminders WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM reminders WHERE id = ?', id);
++  });
+ }
+ 
+ export async function upsertReminder(rec: Reminder): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO reminders (id, activity_id, time, days, enabled) VALUES (?,?,?,?,?)
+-     ON CONFLICT(id) DO UPDATE SET time = excluded.time, days = excluded.days, enabled = excluded.enabled`,
+-    rec.id,
+-    rec.activityId,
+-    rec.time,
+-    rec.days,
+-    rec.enabled ? 1 : 0,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO reminders (id, activity_id, time, days, enabled) VALUES (?,?,?,?,?)
++       ON CONFLICT(id) DO UPDATE SET time = excluded.time, days = excluded.days, enabled = excluded.enabled`,
++      rec.id,
++      rec.activityId,
++      rec.time,
++      rec.days,
++      rec.enabled ? 1 : 0,
++    );
++  });
+ }
+ 
+ /* -------------------------------- bookmarks --------------------------------- */
+ 
+ export async function listBookmarks(): Promise<Bookmark[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM bookmarks ORDER BY created_at DESC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM bookmarks WHERE deleted_at IS NULL ORDER BY created_at DESC');
+   return rows.map((r) => ({
+     id: String(r.id),
+     contentType: String(r.content_type),
+@@ -569,26 +605,32 @@ export async function listBookmarks(): Promise<Bookmark[]> {
+ }
+ 
+ export async function updateBookmarkNotes(id: string, notes: string | null): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE bookmarks SET notes = ? WHERE id = ?', notes, id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE bookmarks SET notes = ? WHERE id = ?', notes, id);
++  });
+ }
+ 
+ export async function deleteBookmark(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM bookmarks WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM bookmarks WHERE id = ?', id);
++  });
+ }
+ 
+ export async function insertBookmark(b: Bookmark): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO bookmarks (id, content_type, reference, notes, created_at, collection_id) VALUES (?,?,?,?,?,?)',
+-    b.id,
+-    b.contentType,
+-    b.reference,
+-    b.notes,
+-    b.createdAt,
+-    b.collectionId ?? null,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO bookmarks (id, content_type, reference, notes, created_at, collection_id) VALUES (?,?,?,?,?,?)',
++      b.id,
++      b.contentType,
++      b.reference,
++      b.notes,
++      b.createdAt,
++      b.collectionId ?? null,
++    );
++  });
+ }
+ 
+ /* ----------------------------- activity snapshots ---------------------------- */
+@@ -608,7 +650,7 @@ export type ActivitySnapshot = {
+ export async function snapshotsBetween(from: string, to: string): Promise<ActivitySnapshot[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM activity_snapshots WHERE date >= ? AND date <= ? ORDER BY date ASC',
++    'SELECT * FROM activity_snapshots WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date ASC',
+     from,
+     to,
+   );
+@@ -629,26 +671,28 @@ export async function snapshotForDate(date: string): Promise<ActivitySnapshot[]>
+ 
+ /** Writes the day's snapshot only if that day has none yet. */
+ export async function freezeDay(date: string, rows: ActivitySnapshot[]): Promise<void> {
+-  if (!rows.length) return;
+-  const db = await getDb();
+-  const existing = await db.getFirstAsync<{ n: number }>(
+-    'SELECT COUNT(*) AS n FROM activity_snapshots WHERE date = ?',
+-    date,
+-  );
+-  if ((existing?.n ?? 0) > 0) return;
+-  for (const r of rows) {
+-    await db.runAsync(
+-      `INSERT OR IGNORE INTO activity_snapshots (date, activity_id, category, key, title_ar, title_en, target)
+-       VALUES (?,?,?,?,?,?,?)`,
+-      r.date,
+-      r.activityId,
+-      r.category,
+-      r.key,
+-      r.titleAr,
+-      r.titleEn,
+-      r.target,
++  return serializeLocalWrite(async () => {
++    if (!rows.length) return;
++    const db = await getDb();
++    const existing = await db.getFirstAsync<{ n: number }>(
++      'SELECT COUNT(*) AS n FROM activity_snapshots WHERE deleted_at IS NULL AND date = ?',
++      date,
+     );
+-  }
++    if ((existing?.n ?? 0) > 0) return;
++    for (const r of rows) {
++      await db.runAsync(
++        `INSERT OR IGNORE INTO activity_snapshots (date, activity_id, category, key, title_ar, title_en, target)
++         VALUES (?,?,?,?,?,?,?)`,
++        r.date,
++        r.activityId,
++        r.category,
++        r.key,
++        r.titleAr,
++        r.titleEn,
++        r.target,
++      );
++    }
++  });
+ }
+ 
+ /* ----------------------------- reading sessions ------------------------------ */
+@@ -673,46 +717,50 @@ function mapSession(r: Row): ReadingSession {
+ }
+ 
+ export async function insertReadingSession(session: ReadingSession): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO reading_sessions
+-      (id, content_type, content_ref, start_ref, end_ref, started_at, completed_at, duration_seconds, target_value, achieved_value, status, notes)
+-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+-    session.id,
+-    session.contentType,
+-    session.contentRef,
+-    session.startRef,
+-    session.endRef,
+-    session.startedAt,
+-    session.completedAt,
+-    session.durationSeconds,
+-    session.targetValue,
+-    session.achievedValue,
+-    session.status,
+-    session.notes,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO reading_sessions
++        (id, content_type, content_ref, start_ref, end_ref, started_at, completed_at, duration_seconds, target_value, achieved_value, status, notes)
++       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
++      session.id,
++      session.contentType,
++      session.contentRef,
++      session.startRef,
++      session.endRef,
++      session.startedAt,
++      session.completedAt,
++      session.durationSeconds,
++      session.targetValue,
++      session.achievedValue,
++      session.status,
++      session.notes,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function updateReadingSession(session: ReadingSession): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `UPDATE reading_sessions
+-        SET content_ref = ?, start_ref = ?, end_ref = ?, completed_at = ?, duration_seconds = ?,
+-            target_value = ?, achieved_value = ?, status = ?, notes = ?
+-      WHERE id = ?`,
+-    session.contentRef,
+-    session.startRef,
+-    session.endRef,
+-    session.completedAt,
+-    session.durationSeconds,
+-    session.targetValue,
+-    session.achievedValue,
+-    session.status,
+-    session.notes,
+-    session.id,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `UPDATE reading_sessions
++          SET content_ref = ?, start_ref = ?, end_ref = ?, completed_at = ?, duration_seconds = ?,
++              target_value = ?, achieved_value = ?, status = ?, notes = ?
++        WHERE id = ?`,
++      session.contentRef,
++      session.startRef,
++      session.endRef,
++      session.completedAt,
++      session.durationSeconds,
++      session.targetValue,
++      session.achievedValue,
++      session.status,
++      session.notes,
++      session.id,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function listReadingSessions(contentType: ReadingSession['contentType'], from: string, to: string): Promise<ReadingSession[]> {
+@@ -725,16 +773,18 @@ export async function listReadingSessions(contentType: ReadingSession['contentTy
+ export async function findOpenReadingSession(contentType: ReadingSession['contentType']): Promise<ReadingSession | null> {
+   const db = await getDb();
+   const row = await db.getFirstAsync<Row>(
+-    `SELECT * FROM reading_sessions WHERE content_type = ? AND status IN ('open','paused') ORDER BY started_at DESC LIMIT 1`,
++    `SELECT * FROM reading_sessions WHERE deleted_at IS NULL AND content_type = ? AND status IN ('open','paused') ORDER BY started_at DESC LIMIT 1`,
+     contentType,
+   );
+   return row ? mapSession(row) : null;
+ }
+ 
+ export async function deleteReadingSession(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM reading_sessions WHERE id = ?', id);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM reading_sessions WHERE id = ?', id);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* --------------------------- memorization reviews ---------------------------- */
+@@ -751,22 +801,24 @@ function mapReview(r: Row): MemorizationReview {
+ }
+ 
+ export async function insertMemorizationReview(review: MemorizationReview): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO memorization_reviews (id, memorization_id, scheduled_at, completed_at, quality, notes) VALUES (?,?,?,?,?,?)',
+-    review.id,
+-    review.memorizationId,
+-    review.scheduledAt,
+-    review.completedAt,
+-    review.quality,
+-    review.notes,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO memorization_reviews (id, memorization_id, scheduled_at, completed_at, quality, notes) VALUES (?,?,?,?,?,?)',
++      review.id,
++      review.memorizationId,
++      review.scheduledAt,
++      review.completedAt,
++      review.quality,
++      review.notes,
++    );
++  });
+ }
+ 
+ export async function listMemorizationReviews(memorizationId: string): Promise<MemorizationReview[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM memorization_reviews WHERE memorization_id = ? ORDER BY scheduled_at DESC',
++    'SELECT * FROM memorization_reviews WHERE deleted_at IS NULL AND memorization_id = ? ORDER BY scheduled_at DESC',
+     memorizationId,
+   );
+   return rows.map(mapReview);
+@@ -775,7 +827,7 @@ export async function listMemorizationReviews(memorizationId: string): Promise<M
+ export async function reviewsDue(from: string, to: string): Promise<MemorizationReview[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM memorization_reviews WHERE completed_at IS NULL AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at ASC',
++    'SELECT * FROM memorization_reviews WHERE deleted_at IS NULL AND completed_at IS NULL AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at ASC',
+     from,
+     to,
+   );
+@@ -790,17 +842,21 @@ export async function reviewsBetween(from: string, to: string): Promise<Memoriza
+ }
+ 
+ export async function completeMemorizationReview(id: string, completedAt: string, quality: number | null, notes: string | null): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE memorization_reviews SET completed_at = ?, quality = ?, notes = ? WHERE id = ?', completedAt, quality, notes, id);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE memorization_reviews SET completed_at = ?, quality = ?, notes = ? WHERE id = ?', completedAt, quality, notes, id);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ---------------------------- hadith / tafsir reads -------------------------- */
+ 
+ export async function insertHadithRead(rec: HadithRead): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('INSERT INTO hadith_reads (id, hadith_id, read_at, notes) VALUES (?,?,?,?)', rec.id, rec.hadithId, rec.readAt, rec.notes);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('INSERT INTO hadith_reads (id, hadith_id, read_at, notes) VALUES (?,?,?,?)', rec.id, rec.hadithId, rec.readAt, rec.notes);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function listHadithReads(from: string, to: string): Promise<HadithRead[]> {
+@@ -815,16 +871,18 @@ export async function listHadithReads(from: string, to: string): Promise<HadithR
+ }
+ 
+ export async function insertTafsirRead(rec: TafsirRead): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO tafsir_reads (id, tafsir_id, read_at, duration_seconds, notes) VALUES (?,?,?,?,?)',
+-    rec.id,
+-    rec.tafsirId,
+-    rec.readAt,
+-    rec.durationSeconds,
+-    rec.notes,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO tafsir_reads (id, tafsir_id, read_at, duration_seconds, notes) VALUES (?,?,?,?,?)',
++      rec.id,
++      rec.tafsirId,
++      rec.readAt,
++      rec.durationSeconds,
++      rec.notes,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function listTafsirReads(from: string, to: string): Promise<TafsirRead[]> {
+@@ -843,36 +901,46 @@ export async function listTafsirReads(from: string, to: string): Promise<TafsirR
+ 
+ export async function listCollections(): Promise<BookmarkCollection[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM bookmark_collections ORDER BY created_at ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM bookmark_collections WHERE deleted_at IS NULL ORDER BY created_at ASC');
+   return rows.map((r) => ({ id: String(r.id), name: String(r.name), createdAt: String(r.created_at) }));
+ }
+ 
+ export async function insertCollection(c: BookmarkCollection): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('INSERT INTO bookmark_collections (id, name, created_at) VALUES (?,?,?)', c.id, c.name, c.createdAt);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('INSERT INTO bookmark_collections (id, name, created_at) VALUES (?,?,?)', c.id, c.name, c.createdAt);
++  });
+ }
+ 
+ export async function deleteCollection(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE bookmarks SET collection_id = NULL WHERE collection_id = ?', id);
+-  await db.runAsync('DELETE FROM bookmark_collections WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE bookmarks SET collection_id = NULL WHERE collection_id = ?', id);
++    await db.runAsync('DELETE FROM bookmark_collections WHERE id = ?', id);
++  });
+ }
+ 
+ export async function setBookmarkCollection(id: string, collectionId: string | null): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE bookmarks SET collection_id = ? WHERE id = ?', collectionId, id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE bookmarks SET collection_id = ? WHERE id = ?', collectionId, id);
++  });
+ }
+ 
+ export async function rescheduleMemorizationReview(id: string, scheduledAt: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE memorization_reviews SET scheduled_at = ? WHERE id = ?', scheduledAt, id);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE memorization_reviews SET scheduled_at = ? WHERE id = ?', scheduledAt, id);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ export async function deleteMemorizationReview(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM memorization_reviews WHERE id = ?', id);
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM memorization_reviews WHERE id = ?', id);
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* ------------------------------ Stage 4: habits ------------------------------ */
+@@ -893,44 +961,50 @@ function mapCategory(r: Row): HabitCategory {
+ 
+ export async function listHabitCategories(): Promise<HabitCategory[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM habit_categories ORDER BY sort_order ASC, created_at ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM habit_categories WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC');
+   return rows.map(mapCategory);
+ }
+ 
+ export async function insertHabitCategory(c: HabitCategory): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO habit_categories (id, name_ar, name_en, desc_ar, desc_en, icon, color, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+-    c.id,
+-    c.nameAr,
+-    c.nameEn,
+-    c.descAr,
+-    c.descEn,
+-    c.icon,
+-    c.color,
+-    c.sortOrder,
+-    c.createdAt,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO habit_categories (id, name_ar, name_en, desc_ar, desc_en, icon, color, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
++      c.id,
++      c.nameAr,
++      c.nameEn,
++      c.descAr,
++      c.descEn,
++      c.icon,
++      c.color,
++      c.sortOrder,
++      c.createdAt,
++    );
++  });
+ }
+ 
+ export async function updateHabitCategory(c: HabitCategory): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'UPDATE habit_categories SET name_ar=?, name_en=?, desc_ar=?, desc_en=?, icon=?, color=?, sort_order=? WHERE id=?',
+-    c.nameAr,
+-    c.nameEn,
+-    c.descAr,
+-    c.descEn,
+-    c.icon,
+-    c.color,
+-    c.sortOrder,
+-    c.id,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'UPDATE habit_categories SET name_ar=?, name_en=?, desc_ar=?, desc_en=?, icon=?, color=?, sort_order=? WHERE id=?',
++      c.nameAr,
++      c.nameEn,
++      c.descAr,
++      c.descEn,
++      c.icon,
++      c.color,
++      c.sortOrder,
++      c.id,
++    );
++  });
+ }
+ 
+ export async function deleteHabitCategory(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM habit_categories WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM habit_categories WHERE id = ?', id);
++  });
+ }
+ 
+ function mapHistory(r: Row): ScheduleHistoryEntry {
+@@ -948,7 +1022,7 @@ function mapHistory(r: Row): ScheduleHistoryEntry {
+ export async function listScheduleHistory(activityId: string): Promise<ScheduleHistoryEntry[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM habit_schedule_history WHERE activity_id = ? ORDER BY effective_from ASC',
++    'SELECT * FROM habit_schedule_history WHERE deleted_at IS NULL AND activity_id = ? ORDER BY effective_from ASC',
+     activityId,
+   );
+   return rows.map(mapHistory);
+@@ -956,7 +1030,7 @@ export async function listScheduleHistory(activityId: string): Promise<ScheduleH
+ 
+ export async function listAllScheduleHistory(): Promise<ScheduleHistoryEntry[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM habit_schedule_history ORDER BY effective_from ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM habit_schedule_history WHERE deleted_at IS NULL ORDER BY effective_from ASC');
+   return rows.map(mapHistory);
+ }
+ 
+@@ -965,27 +1039,29 @@ export async function listAllScheduleHistory(): Promise<ScheduleHistoryEntry[]>
+  * the new one starts, so each day is read with the schedule it actually had.
+  */
+ export async function recordScheduleChange(entry: ScheduleHistoryEntry): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync(
+-      `UPDATE habit_schedule_history SET effective_until = ?
+-       WHERE activity_id = ? AND effective_until IS NULL AND effective_from < ?`,
+-      entry.effectiveFrom,
+-      entry.activityId,
+-      entry.effectiveFrom,
+-    );
+-    await db.runAsync(
+-      'INSERT INTO habit_schedule_history (id, activity_id, schedule_config, target_value, target_period, effective_from, effective_until) VALUES (?,?,?,?,?,?,?)',
+-      entry.id,
+-      entry.activityId,
+-      entry.scheduleConfig,
+-      entry.targetValue,
+-      entry.targetPeriod,
+-      entry.effectiveFrom,
+-      entry.effectiveUntil,
+-    );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      await db.runAsync(
++        `UPDATE habit_schedule_history SET effective_until = ?
++         WHERE activity_id = ? AND effective_until IS NULL AND effective_from < ?`,
++        entry.effectiveFrom,
++        entry.activityId,
++        entry.effectiveFrom,
++      );
++      await db.runAsync(
++        'INSERT INTO habit_schedule_history (id, activity_id, schedule_config, target_value, target_period, effective_from, effective_until) VALUES (?,?,?,?,?,?,?)',
++        entry.id,
++        entry.activityId,
++        entry.scheduleConfig,
++        entry.targetValue,
++        entry.targetPeriod,
++        entry.effectiveFrom,
++        entry.effectiveUntil,
++      );
++    });
++    bumpAnalyticsVersion();
+   });
+-  bumpAnalyticsVersion();
+ }
+ 
+ /* ------------------------------ Stage 4: routines ---------------------------- */
+@@ -1009,59 +1085,65 @@ function mapRoutine(r: Row): Routine {
+ 
+ export async function listRoutines(): Promise<Routine[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM routines ORDER BY sort_order ASC, created_at ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM routines WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC');
+   return rows.map(mapRoutine);
+ }
+ 
+ export async function insertRoutine(r: Routine): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO routines (id, name_ar, name_en, desc_ar, desc_en, icon, preferred_time, reminder_time, active_days, enabled, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+-    r.id,
+-    r.nameAr,
+-    r.nameEn,
+-    r.descAr,
+-    r.descEn,
+-    r.icon,
+-    r.preferredTime,
+-    r.reminderTime,
+-    r.activeDays,
+-    r.enabled ? 1 : 0,
+-    r.sortOrder,
+-    r.createdAt,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO routines (id, name_ar, name_en, desc_ar, desc_en, icon, preferred_time, reminder_time, active_days, enabled, sort_order, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
++      r.id,
++      r.nameAr,
++      r.nameEn,
++      r.descAr,
++      r.descEn,
++      r.icon,
++      r.preferredTime,
++      r.reminderTime,
++      r.activeDays,
++      r.enabled ? 1 : 0,
++      r.sortOrder,
++      r.createdAt,
++    );
++  });
+ }
+ 
+ export async function updateRoutine(r: Routine): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'UPDATE routines SET name_ar=?, name_en=?, desc_ar=?, desc_en=?, icon=?, preferred_time=?, reminder_time=?, active_days=?, enabled=?, sort_order=? WHERE id=?',
+-    r.nameAr,
+-    r.nameEn,
+-    r.descAr,
+-    r.descEn,
+-    r.icon,
+-    r.preferredTime,
+-    r.reminderTime,
+-    r.activeDays,
+-    r.enabled ? 1 : 0,
+-    r.sortOrder,
+-    r.id,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'UPDATE routines SET name_ar=?, name_en=?, desc_ar=?, desc_en=?, icon=?, preferred_time=?, reminder_time=?, active_days=?, enabled=?, sort_order=? WHERE id=?',
++      r.nameAr,
++      r.nameEn,
++      r.descAr,
++      r.descEn,
++      r.icon,
++      r.preferredTime,
++      r.reminderTime,
++      r.activeDays,
++      r.enabled ? 1 : 0,
++      r.sortOrder,
++      r.id,
++    );
++  });
+ }
+ 
+ export async function deleteRoutine(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync('DELETE FROM routine_steps WHERE routine_id = ?', id);
+-    await db.runAsync('DELETE FROM routines WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      await db.runAsync('DELETE FROM routine_steps WHERE routine_id = ?', id);
++      await db.runAsync('DELETE FROM routines WHERE id = ?', id);
++    });
+   });
+ }
+ 
+ export async function listRoutineSteps(routineId: string): Promise<RoutineStep[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM routine_steps WHERE routine_id = ? ORDER BY sort_order ASC',
++    'SELECT * FROM routine_steps WHERE deleted_at IS NULL AND routine_id = ? ORDER BY sort_order ASC',
+     routineId,
+   );
+   return rows.map((r) => ({
+@@ -1074,7 +1156,7 @@ export async function listRoutineSteps(routineId: string): Promise<RoutineStep[]
+ 
+ export async function listAllRoutineSteps(): Promise<RoutineStep[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM routine_steps ORDER BY routine_id ASC, sort_order ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM routine_steps WHERE deleted_at IS NULL ORDER BY routine_id ASC, sort_order ASC');
+   return rows.map((r) => ({
+     id: String(r.id),
+     routineId: String(r.routine_id),
+@@ -1084,25 +1166,34 @@ export async function listAllRoutineSteps(): Promise<RoutineStep[]> {
+ }
+ 
+ export async function saveRoutineSteps(routineId: string, steps: RoutineStep[]): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    await db.runAsync('DELETE FROM routine_steps WHERE routine_id = ?', routineId);
+-    for (const step of steps) {
+-      await db.runAsync(
+-        'INSERT INTO routine_steps (id, routine_id, activity_id, sort_order) VALUES (?,?,?,?)',
+-        step.id,
+-        routineId,
+-        step.activityId,
+-        step.sortOrder,
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      const desired = new Set(steps.map((step) => step.activityId));
++      const current = await db.getAllAsync<{ id: string; activity_id: string }>(
++        'SELECT id, activity_id FROM routine_steps WHERE deleted_at IS NULL AND routine_id = ?', routineId,
+       );
+-    }
++      for (const step of current) if (!desired.has(step.activity_id)) {
++        await db.runAsync('DELETE FROM routine_steps WHERE id = ?', step.id);
++      }
++      for (const step of steps) {
++        await db.runAsync(
++          `INSERT INTO routine_steps (id, routine_id, activity_id, sort_order) VALUES (?,?,?,?)
++           ON CONFLICT(routine_id, activity_id) DO UPDATE SET sort_order = excluded.sort_order`,
++          naturalId('routine_steps', routineId, step.activityId),
++          routineId,
++          step.activityId,
++          step.sortOrder,
++        );
++      }
++    });
+   });
+ }
+ 
+ export async function routineRecordsBetween(from: string, to: string): Promise<RoutineRecord[]> {
+   const db = await getDb();
+   const rows = await db.getAllAsync<Row>(
+-    'SELECT * FROM routine_records WHERE date >= ? AND date <= ? ORDER BY date DESC',
++    'SELECT * FROM routine_records WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date DESC',
+     from,
+     to,
+   );
+@@ -1117,19 +1208,21 @@ export async function routineRecordsBetween(from: string, to: string): Promise<R
+ }
+ 
+ export async function upsertRoutineRecord(rec: RoutineRecord): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    `INSERT INTO routine_records (id, routine_id, date, status, notes, completed_at)
+-     VALUES (?,?,?,?,?,?)
+-     ON CONFLICT(routine_id, date) DO UPDATE SET status = excluded.status, notes = excluded.notes, completed_at = excluded.completed_at`,
+-    rec.id,
+-    rec.routineId,
+-    rec.date,
+-    rec.status,
+-    rec.notes,
+-    rec.completedAt,
+-  );
+-  bumpAnalyticsVersion();
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      `INSERT INTO routine_records (id, routine_id, date, status, notes, completed_at)
++       VALUES (?,?,?,?,?,?)
++       ON CONFLICT(routine_id, date) DO UPDATE SET status = excluded.status, notes = excluded.notes, completed_at = excluded.completed_at`,
++      naturalId('routine_records', rec.routineId, rec.date),
++      rec.routineId,
++      rec.date,
++      rec.status,
++      rec.notes,
++      rec.completedAt,
++    );
++    bumpAnalyticsVersion();
++  });
+ }
+ 
+ /* --------------------------- Stage 4: Islamic events ------------------------- */
+@@ -1150,24 +1243,26 @@ function mapEvent(r: Row): IslamicEvent {
+ 
+ export async function listIslamicEvents(): Promise<IslamicEvent[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM islamic_events ORDER BY hijri_month ASC, hijri_day ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM islamic_events WHERE deleted_at IS NULL ORDER BY hijri_month ASC, hijri_day ASC');
+   return rows.map(mapEvent);
+ }
+ 
+ export async function insertIslamicEvent(e: IslamicEvent): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO islamic_events (id, title_ar, title_en, hijri_month, hijri_day, event_type, source, confirmation, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+-    e.id,
+-    e.titleAr,
+-    e.titleEn,
+-    e.hijriMonth,
+-    e.hijriDay,
+-    e.eventType,
+-    e.source,
+-    e.confirmation,
+-    e.createdAt,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO islamic_events (id, title_ar, title_en, hijri_month, hijri_day, event_type, source, confirmation, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
++      e.id,
++      e.titleAr,
++      e.titleEn,
++      e.hijriMonth,
++      e.hijriDay,
++      e.eventType,
++      e.source,
++      e.confirmation,
++      e.createdAt,
++    );
++  });
+ }
+ 
+ /* ------------------------- Stage 5: user occasions -------------------------- */
+@@ -1198,32 +1293,38 @@ function mapUserOccasion(r: Row): UserOccasion {
+ 
+ export async function listUserOccasions(): Promise<UserOccasion[]> {
+   const db = await getDb();
+-  const rows = await db.getAllAsync<Row>('SELECT * FROM user_occasions ORDER BY hijri_month ASC, hijri_day ASC');
++  const rows = await db.getAllAsync<Row>('SELECT * FROM user_occasions WHERE deleted_at IS NULL ORDER BY hijri_month ASC, hijri_day ASC');
+   return rows.map(mapUserOccasion);
+ }
+ 
+ export async function insertUserOccasion(o: UserOccasion): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync(
+-    'INSERT INTO user_occasions (id, title_ar, title_en, hijri_month, hijri_day, note, confirmation, created_at) VALUES (?,?,?,?,?,?,?,?)',
+-    o.id,
+-    o.titleAr,
+-    o.titleEn,
+-    o.hijriMonth,
+-    o.hijriDay,
+-    o.note,
+-    o.confirmation,
+-    o.createdAt,
+-  );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync(
++      'INSERT INTO user_occasions (id, title_ar, title_en, hijri_month, hijri_day, note, confirmation, created_at) VALUES (?,?,?,?,?,?,?,?)',
++      o.id,
++      o.titleAr,
++      o.titleEn,
++      o.hijriMonth,
++      o.hijriDay,
++      o.note,
++      o.confirmation,
++      o.createdAt,
++    );
++  });
+ }
+ 
+ /** Only the user can turn a calculated occasion into a confirmed one. */
+ export async function setUserOccasionConfirmation(id: string, confirmation: 'calculated' | 'confirmed'): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('UPDATE user_occasions SET confirmation = ? WHERE id = ?', confirmation, id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('UPDATE user_occasions SET confirmation = ? WHERE id = ?', confirmation, id);
++  });
+ }
+ 
+ export async function deleteUserOccasion(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM user_occasions WHERE id = ?', id);
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.runAsync('DELETE FROM user_occasions WHERE id = ?', id);
++  });
+ }
+diff --git a/src/db/schema.ts b/src/db/schema.ts
+index b89a4b5..3c755ed 100644
+--- a/src/db/schema.ts
++++ b/src/db/schema.ts
+@@ -1,3 +1,6 @@
++import { canonicalizeNaturalIds } from './natural-keys';
++import { captureMigrations } from './sync-write';
++
+ export type Migration = { version: number; statements: string[] };
+ 
+ /**
+@@ -431,4 +434,20 @@ export const MIGRATIONS: Migration[] = [
+       `CREATE INDEX IF NOT EXISTS idx_conflicts_entity ON sync_conflicts(entity_type, entity_id);`,
+     ],
+   },
++  {
++    version: 10,
++    statements: [
++      'ALTER TABLE settings ADD COLUMN updated_at TEXT',
++      'ALTER TABLE settings ADD COLUMN deleted_at TEXT',
++      'ALTER TABLE settings ADD COLUMN rev INTEGER NOT NULL DEFAULT 0',
++      'CREATE TABLE IF NOT EXISTS sync_capture_guard (id INTEGER PRIMARY KEY CHECK (id = 1))',
++      'CREATE TABLE IF NOT EXISTS sync_pull_state (user_id TEXT PRIMARY KEY NOT NULL, cursors TEXT NOT NULL)',
++      'CREATE TABLE IF NOT EXISTS sync_owner (id INTEGER PRIMARY KEY CHECK (id = 1), user_id TEXT NOT NULL)',
++      'CREATE TABLE IF NOT EXISTS sync_row_version (entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY (entity_type, entity_id))',
++      'ALTER TABLE sync_ops ADD COLUMN payload_format INTEGER NOT NULL DEFAULT 0',
++      'ALTER TABLE sync_conflicts ADD COLUMN remote_version TEXT',
++      ...canonicalizeNaturalIds,
++      ...captureMigrations,
++    ],
++  },
+ ];
+diff --git a/src/db/seed.ts b/src/db/seed.ts
+index 0e0f7e3..1565d4a 100644
+--- a/src/db/seed.ts
++++ b/src/db/seed.ts
+@@ -7,7 +7,7 @@ export { defaultActivities, missingDefaults } from './default-activities';
+ 
+ /** Adds any default activity an older install never received, without touching existing rows. */
+ export async function seedMissingDefaults(settings: Settings): Promise<void> {
+-  const existing = await listActivities();
++  const existing = await listActivities(true);
+   for (const a of missingDefaults(settings, existing)) {
+     await insertActivity({ ...a, id: a.id || uid('act') });
+   }
+diff --git a/src/db/sync-apply.ts b/src/db/sync-apply.ts
+index 391df06..d7f3fed 100644
+--- a/src/db/sync-apply.ts
++++ b/src/db/sync-apply.ts
+@@ -1,98 +1,102 @@
++import { serializeSync } from '../sync/exclusive';
+ import { getDb } from './index';
+-import { USER_TABLES } from './tables';
+-import { keyOf, planApply } from '../sync/apply';
++import { entityPredicate, remoteWrite } from './sync-sql';
++import { resumeCapture, serializeLocalWrite, suspendCapture } from './sync-write';
++import { isDeviceSetting, isUserTable } from '../sync/entities';
++import { decideBetween, mergeFirstRecord, stateFromRow } from '../sync/cas';
++import { planApply, keyOf } from '../sync/apply';
+ import type { LocalState } from '../sync/conflicts';
+-import type { RemoteChange } from '../sync/types';
+-
+-/**
+- * Writing what came back from the cloud into SQLite (Stage 6 Phase D).
+- *
+- * Local rows keep their identity: the remote row is written with the same id, so
+- * a record created on another device becomes the same record here. Deletes are
+- * tombstones (`deleted_at`), never a vanished row. Anything ambiguous goes to
+- * `sync_conflicts` and stays there until the user decides.
+- */
++import type { RemoteChange, SyncOp } from '../sync/types';
+ 
+ type Row = Record<string, unknown>;
++export type ApplyResult = { written: number; tombstoned: number; conflicts: number };
++export type StoredConflict = { id: string; entityType: string; entityId: string; local: LocalState; remote: RemoteChange };
++type Db = Awaited<ReturnType<typeof getDb>>;
+ 
+-function localState(row: Row): LocalState {
+-  return {
+-    rev: Number(row.rev ?? 0),
+-    updatedAt: row.updated_at == null ? null : String(row.updated_at),
+-    deletedAt: row.deleted_at == null ? null : String(row.deleted_at),
+-  };
++async function remember(db: Db, entityType: string, entityId: string, version?: string) {
++  if (!version) return;
++  await db.runAsync(`INSERT INTO sync_row_version (entity_type, entity_id, version) VALUES (?,?,?)
++    ON CONFLICT(entity_type, entity_id) DO UPDATE SET version = excluded.version`, entityType, entityId, version);
+ }
+ 
+-export async function loadLocalStates(entityType: string, ids: string[]): Promise<Map<string, LocalState>> {
+-  const out = new Map<string, LocalState>();
+-  if (!ids.length) return out;
+-  const db = await getDb();
+-  const placeholders = ids.map(() => '?').join(',');
+-  const rows = await db.getAllAsync<Row>(`SELECT * FROM ${entityType} WHERE id IN (${placeholders})`, ...ids);
+-  for (const row of rows) out.set(keyOf(entityType, String(row.id)), localState(row));
+-  return out;
++async function saveConflict(db: Db, local: LocalState, remote: RemoteChange) {
++  await db.runAsync(`INSERT INTO sync_conflicts (id, entity_type, entity_id, local_json, remote_json, created_at, remote_version)
++    VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET local_json=excluded.local_json,
++    remote_json=excluded.remote_json, remote_version=excluded.remote_version, created_at=excluded.created_at`,
++  keyOf(remote.entityType, remote.entityId), remote.entityType, remote.entityId, JSON.stringify(local), remote.payload,
++  new Date().toISOString(), remote.serverVersion ?? null);
+ }
+ 
+-export type ApplyResult = { written: number; tombstoned: number; conflicts: number };
++const rowState = (change: RemoteChange) => stateFromRow(JSON.parse(change.payload ?? '{}'));
+ 
+-export async function applyRemoteChanges(changes: RemoteChange[]): Promise<ApplyResult> {
+-  const db = await getDb();
+-  const result: ApplyResult = { written: 0, tombstoned: 0, conflicts: 0 };
+-  const byTable = new Map<string, RemoteChange[]>();
+-  for (const change of changes) {
+-    if (!USER_TABLES.includes(change.entityType as never)) continue;
+-    const list = byTable.get(change.entityType) ?? [];
+-    list.push(change);
+-    byTable.set(change.entityType, list);
+-  }
++async function supersede(db: Db, change: RemoteChange) {
++  await db.runAsync("UPDATE sync_ops SET status='sent' WHERE entity_type=? AND entity_id=?", change.entityType, change.entityId);
++  await db.runAsync('DELETE FROM sync_conflicts WHERE entity_type=? AND entity_id=?', change.entityType, change.entityId);
++}
+ 
+-  for (const [table, list] of byTable) {
+-    const local = await loadLocalStates(table, list.map((c) => c.entityId));
+-    const plan = planApply({ local, changes: list });
++async function apply(db: Db, change: RemoteChange) {
++  if (!isUserTable(change.entityType)) return;
++  const statement = remoteWrite(change.entityType, change);
++  await db.runAsync(statement.sql, ...(statement.params as never[]));
++  await remember(db, change.entityType, change.entityId, change.serverVersion);
++  await supersede(db, change);
++}
+ 
++export async function applyRemoteChanges(changes: RemoteChange[], force = false): Promise<ApplyResult> {
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    const result: ApplyResult = { written: 0, tombstoned: 0, conflicts: 0 };
+     await db.withTransactionAsync(async () => {
+-      for (const { change, deleted } of plan.write) {
+-        const payload = change.payload ? (JSON.parse(change.payload) as Row) : {};
+-        const columns = Object.keys(payload).filter((c) => c !== 'user_id');
+-        if (!columns.length) continue;
+-        const values = columns.map((c) => {
+-          const value = payload[c];
+-          if (c === 'deleted_at') return deleted ? change.updatedAt : value ?? null;
+-          if (c === 'rev') return change.rev;
+-          if (c === 'updated_at') return change.updatedAt;
+-          return value === undefined ? null : value;
+-        });
+-        const sql = `INSERT OR REPLACE INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`;
+-        await db.runAsync(sql, ...(values as never[]));
+-        if (deleted) result.tombstoned += 1;
+-        else result.written += 1;
+-      }
+-      for (const conflict of plan.conflicts) {
+-        await db.runAsync(
+-          `INSERT OR REPLACE INTO sync_conflicts (id, entity_type, entity_id, local_json, remote_json, created_at)
+-           VALUES (?,?,?,?,?,?)`,
+-          `cf_${conflict.change.entityType}_${conflict.change.entityId}`,
+-          conflict.change.entityType,
+-          conflict.change.entityId,
+-          JSON.stringify(conflict.local),
+-          conflict.change.payload,
+-          new Date().toISOString(),
+-        );
+-        result.conflicts += 1;
++      await db.runAsync(suspendCapture);
++      for (const change of changes) {
++        const table = change.entityType;
++        if (!isUserTable(table) || (table === 'settings' && isDeviceSetting(change.entityId))) continue;
++        const predicate = entityPredicate(table, change.entityId);
++        const row = await db.getFirstAsync<Row>(`SELECT * FROM ${table} WHERE ${predicate.sql}`, ...predicate.params);
++        const previous = await db.getFirstAsync<{ version: string }>(
++          'SELECT version FROM sync_row_version WHERE entity_type=? AND entity_id=?', table, change.entityId);
++        if (!force && previous && change.serverVersion && BigInt(previous.version) >= BigInt(change.serverVersion)) continue;
++        const openConflict = await db.getFirstAsync<{ remote_version: string | null }>(
++          'SELECT remote_version FROM sync_conflicts WHERE entity_type=? AND entity_id=?', table, change.entityId);
++        if (!force && openConflict) {
++          if (!openConflict.remote_version || (change.serverVersion && BigInt(change.serverVersion) > BigInt(openConflict.remote_version))) {
++            await saveConflict(db, row ? stateFromRow(row) : rowState(change), change);
++          }
++          continue;
++        }
++        const queued = await db.getFirstAsync<SyncOp>(`SELECT id,op,payload FROM sync_ops
++          WHERE entity_type=? AND entity_id=? AND status IN ('pending','failed') ORDER BY rowid DESC LIMIT 1`, table, change.entityId);
++        if (queued) Object.assign(queued, { entityType: table, entityId: change.entityId, baseVersion: previous?.version ?? '0' });
++        const local = queued?.payload && queued.op === 'delete' ? stateFromRow(JSON.parse(queued.payload)) : row ? stateFromRow(row) : null;
++        const plan = planApply({ changes: [change], local: local ? new Map([[keyOf(table, change.entityId), local]]) : new Map() });
++        const decision = force ? 'take-remote' : queued?.payload
++          ? decideBetween(queued as SyncOp, change)
++          : plan.write.length ? 'take-remote' : plan.conflicts.length ? 'needs-user' : 'keep-local';
++        const merged = !force && queued && decision !== 'needs-user' ? mergeFirstRecord(queued, change, decision === 'take-remote' ? 'remote' : 'local') : null;
++        if (merged) {
++          await db.runAsync('UPDATE sync_ops SET payload=?, payload_format=1 WHERE id=?', merged.payload, merged.id);
++          await remember(db, table, change.entityId, change.serverVersion);
++        } else if (decision === 'take-remote') {
++          await apply(db, change);
++          result[change.op === 'delete' ? 'tombstoned' : 'written'] += 1;
++        } else if (decision === 'needs-user') {
++          await saveConflict(db, local ?? rowState(change), change);
++          result.conflicts += 1;
++        } else {
++          await remember(db, table, change.entityId, change.serverVersion);
++        }
+       }
++      await db.runAsync(resumeCapture);
+     });
+-  }
+-
+-  return result;
++    return result;
++  });
+ }
+ 
+-export type StoredConflict = {
+-  id: string;
+-  entityType: string;
+-  entityId: string;
+-  local: LocalState;
+-  remote: RemoteChange;
+-};
++export async function recordPushConflict(op: SyncOp, current: RemoteChange) {
++  return serializeLocalWrite(async () => {
++    await saveConflict(await getDb(), stateFromRow(JSON.parse(op.payload ?? '{}')), current);
++  });
++}
+ 
+ export async function listConflicts(): Promise<StoredConflict[]> {
+   const db = await getDb();
+@@ -100,30 +104,36 @@ export async function listConflicts(): Promise<StoredConflict[]> {
+   return rows.map((r) => {
+     const remote = (r.remote_json ? JSON.parse(String(r.remote_json)) : {}) as Row;
+     return {
+-      id: String(r.id),
+-      entityType: String(r.entity_type),
+-      entityId: String(r.entity_id),
+-      local: (r.local_json ? JSON.parse(String(r.local_json)) : { rev: 0, updatedAt: null, deletedAt: null }) as LocalState,
++      id: String(r.id), entityType: String(r.entity_type), entityId: String(r.entity_id),
++      local: r.local_json ? JSON.parse(String(r.local_json)) : stateFromRow({}),
+       remote: {
+-        entityType: String(r.entity_type),
+-        entityId: String(r.entity_id),
+-        op: remote.deleted_at ? 'delete' : 'upsert',
+-        payload: r.remote_json == null ? null : String(r.remote_json),
+-        updatedAt: String(remote.updated_at ?? ''),
+-        rev: Number(remote.rev ?? 0),
++        entityType: String(r.entity_type), entityId: String(r.entity_id),
++        op: remote.deleted_at ? 'delete' : 'upsert', payload: r.remote_json == null ? null : String(r.remote_json),
++        updatedAt: String(remote.updated_at ?? ''), rev: Number(remote.rev ?? 0),
++        serverVersion: r.remote_version == null ? undefined : String(r.remote_version),
+       },
+     };
+   });
+ }
+ 
+-/** Drops a conflict without touching either side (the user kept what is on the device). */
+-export async function dismissConflict(id: string): Promise<void> {
+-  const db = await getDb();
+-  await db.runAsync('DELETE FROM sync_conflicts WHERE id = ?', id);
++/** Keep the local operation eligible to push against the specific version shown. */
++export async function dismissConflict(id: string, version?: string): Promise<void> {
++  return serializeSync(() => serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      const row = await db.getFirstAsync<{ entity_type: string; entity_id: string; remote_version: string | null }>(
++        'SELECT entity_type, entity_id, remote_version FROM sync_conflicts WHERE id=?', id);
++      if (!row || (row.remote_version ?? undefined) !== version) return;
++      await remember(db, row.entity_type, row.entity_id, row.remote_version ?? undefined);
++      await db.runAsync('DELETE FROM sync_conflicts WHERE id=?', id);
++    });
++  }));
+ }
+ 
+-/** Takes the cloud row for a conflict: the remote version is written, then the row is cleared. */
+ export async function takeRemoteConflict(conflict: StoredConflict): Promise<void> {
+-  await applyRemoteChanges([{ ...conflict.remote, op: 'upsert' }]);
+-  await dismissConflict(conflict.id);
++  await serializeSync(async () => {
++    const current = (await listConflicts()).find((item) => item.id === conflict.id);
++    if (!current || current.remote.serverVersion !== conflict.remote.serverVersion) return;
++    await applyRemoteChanges([conflict.remote], true);
++  });
+ }
+diff --git a/src/db/sync-ops.ts b/src/db/sync-ops.ts
+index 6403759..f8a47aa 100644
+--- a/src/db/sync-ops.ts
++++ b/src/db/sync-ops.ts
+@@ -1,6 +1,8 @@
+ import { getDb } from './index';
+-import { collapsePending } from '../sync/outbox';
+-import type { SyncOp } from '../sync/types';
++import { entityPredicate, remoteWrite } from './sync-sql';
++import { isDeviceSetting, isUserTable, pickSyncRow, syncKeys, entityKeyValues } from '../sync/entities';
++import { resumeCapture, serializeLocalWrite, suspendCapture } from './sync-write';
++import type { RemoteChange, SyncOp } from '../sync/types';
+ 
+ /**
+  * The local outbox, read and written (Stage 6 Phase B). Every function here is
+@@ -42,30 +44,92 @@ export async function enqueue(op: SyncOp): Promise<void> {
+ }
+ 
+ export async function enqueueMany(ops: SyncOp[]): Promise<void> {
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    for (const op of ops) {
+-      await db.runAsync(
+-        `INSERT OR REPLACE INTO sync_ops (id, entity_type, entity_id, op, payload, created_at, retry_count, status, last_error)
+-         VALUES (?,?,?,?,?,?,?,?,?)`,
+-        op.id,
+-        op.entityType,
+-        op.entityId,
+-        op.op,
+-        op.payload,
+-        op.createdAt,
+-        op.retryCount,
+-        op.status,
+-        op.lastError,
+-      );
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      for (const op of ops) {
++        await db.runAsync(
++          `INSERT OR REPLACE INTO sync_ops (id, entity_type, entity_id, op, payload, created_at, retry_count, status, last_error)
++           VALUES (?,?,?,?,?,?,?,?,?)`,
++          op.id,
++          op.entityType,
++          op.entityId,
++          op.op,
++          op.payload,
++          op.createdAt,
++          op.retryCount,
++          op.status,
++          op.lastError,
++        );
++      }
++    });
++  });
++}
++
++export async function pendingOps(includeConflicts = false): Promise<SyncOp[]> {
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    const rows = await db.getAllAsync<Row>(`SELECT q.*, v.version FROM sync_ops q
++      LEFT JOIN sync_row_version v ON q.entity_type=v.entity_type AND q.entity_id=v.entity_id
++      WHERE q.status='pending'
++        AND (? OR NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE q.entity_type=c.entity_type AND q.entity_id=c.entity_id))
++        AND NOT EXISTS (SELECT 1 FROM sync_ops n WHERE q.entity_type=n.entity_type AND q.entity_id=n.entity_id
++          AND n.rowid > q.rowid AND n.status IN ('pending','failed'))
++      ORDER BY q.rowid ASC`, includeConflicts ? 1 : 0);
++    const ops: SyncOp[] = [];
++    for (const row of rows) {
++      const op = mapOp(row);
++      const table = op.entityType;
++      if (!isUserTable(table) || (table === 'settings' && isDeviceSetting(op.entityId))) {
++        await db.runAsync("UPDATE sync_ops SET status='failed', last_error='unsupported-legacy-entity' WHERE id=?", op.id);
++        continue;
++      }
++      if (Number(row.payload_format) === 0) {
++        const source = op.payload ? JSON.parse(op.payload) as Row : {};
++        const predicate = entityPredicate(table, op.entityId);
++        // Old queue payloads were model objects. SQLite has the canonical
++        // snake_case row, including the ID used by natural-key upserts.
++        const persisted = await db.getFirstAsync<Row>(`SELECT * FROM ${table} WHERE ${predicate.sql}`, ...predicate.params);
++        if (op.op === 'upsert' && !persisted) {
++          await db.runAsync("UPDATE sync_ops SET status='failed', last_error='legacy-row-missing' WHERE id=?", op.id);
++          continue;
++        }
++        const data = pickSyncRow(table, persisted ?? source);
++        entityKeyValues(table, op.entityId).forEach((key, i) => { data[syncKeys(table)[i]] = key; });
++        // Legacy deletes only had the key. If there is an existing server row,
++        // the RPC updates it in-place; an absent row is already deleted.
++        data.updated_at ??= op.createdAt;
++        data.rev = Math.max(Number(data.rev ?? 0), 1);
++        data.deleted_at = op.op === 'delete' ? op.createdAt : null;
++        op.payload = JSON.stringify(data);
++        await db.runAsync('UPDATE sync_ops SET payload=?, payload_format=1 WHERE id=?', op.payload, op.id);
++      }
++      ops.push({ ...op, baseVersion: row.version == null ? '0' : String(row.version) });
+     }
++    return ops;
+   });
+ }
+ 
+-export async function pendingOps(): Promise<SyncOp[]> {
+-  const db = await getDb();
+-  const rows = await db.getAllAsync<Row>("SELECT * FROM sync_ops WHERE status = 'pending' ORDER BY created_at ASC LIMIT 500");
+-  return collapsePending(rows.map(mapOp));
++export async function acceptVersion(op: SyncOp, version: string, written?: RemoteChange): Promise<void> {
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      const newer = await db.getFirstAsync(`SELECT id FROM sync_ops WHERE entity_type=? AND entity_id=?
++        AND rowid > (SELECT rowid FROM sync_ops WHERE id=?) AND status IN ('pending','failed')`, op.entityType, op.entityId, op.id);
++      // An accepted merge can add fields to our row. Never replace an edit
++      // written while the request was in flight, or recreate a local delete.
++      if (!newer && written?.op === 'upsert' && isUserTable(op.entityType)) {
++        const statement = remoteWrite(op.entityType, written);
++        await db.runAsync(suspendCapture);
++        await db.runAsync(statement.sql, ...(statement.params as never[]));
++        await db.runAsync(resumeCapture);
++      }
++      await db.runAsync(`INSERT INTO sync_row_version (entity_type,entity_id,version) VALUES (?,?,?)
++        ON CONFLICT(entity_type,entity_id) DO UPDATE SET version=excluded.version`, op.entityType, op.entityId, version);
++      await db.runAsync(`UPDATE sync_ops SET status='sent',last_error=NULL WHERE entity_type=? AND entity_id=?
++        AND rowid <= (SELECT rowid FROM sync_ops WHERE id=?)`, op.entityType, op.entityId, op.id);
++    });
++  });
+ }
+ 
+ export async function pendingCount(): Promise<number> {
+@@ -74,32 +138,27 @@ export async function pendingCount(): Promise<number> {
+   return row?.n ?? 0;
+ }
+ 
+-export async function markSent(ids: string[]): Promise<void> {
+-  if (!ids.length) return;
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    for (const id of ids) await db.runAsync("UPDATE sync_ops SET status = 'sent', last_error = NULL WHERE id = ?", id);
+-  });
+-}
+-
+ export async function markFailed(ids: string[], error: string): Promise<void> {
+   if (!ids.length) return;
+-  const db = await getDb();
+-  await db.withTransactionAsync(async () => {
+-    for (const id of ids) {
+-      await db.runAsync(
+-        "UPDATE sync_ops SET retry_count = retry_count + 1, last_error = ?, status = CASE WHEN retry_count + 1 >= 10 THEN 'failed' ELSE 'pending' END WHERE id = ?",
+-        error,
+-        id,
+-      );
+-    }
++  await serializeLocalWrite(async () => {
++    const db = await getDb();
++    await db.withTransactionAsync(async () => {
++      for (const id of ids) {
++        await db.runAsync(
++          "UPDATE sync_ops SET retry_count = retry_count + 1, last_error = ?, status = CASE WHEN retry_count + 1 >= 10 THEN 'failed' ELSE 'pending' END WHERE id = ?",
++          error,
++          id,
++        );
++      }
++    });
+   });
+ }
+ 
+ /** Drops operations that already reached the server, so the table does not grow forever. */
+ export async function pruneSent(): Promise<number> {
+-  const db = await getDb();
+-  const row = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM sync_ops WHERE status = 'sent'");
+-  await db.runAsync("DELETE FROM sync_ops WHERE status = 'sent'");
+-  return row?.n ?? 0;
++  return serializeLocalWrite(async () => {
++    const db = await getDb();
++    const result = await db.runAsync("DELETE FROM sync_ops WHERE status = 'sent'");
++    return result.changes;
++  });
+ }
+diff --git a/src/db/sync-sql.ts b/src/db/sync-sql.ts
+new file mode 100644
+index 0000000..90dffbf
+--- /dev/null
++++ b/src/db/sync-sql.ts
+@@ -0,0 +1,24 @@
++import type { UserTable } from './tables';
++import { entityKeyValues, pickSyncRow, syncKeys } from '../sync/entities';
++import type { RemoteChange } from '../sync/types';
++
++export function entityPredicate(table: UserTable, id: string) {
++  return { sql: syncKeys(table).map((key) => `${key} = ?`).join(' AND '), params: entityKeyValues(table, id) };
++}
++
++export function remoteWrite(table: UserTable, change: RemoteChange) {
++  const keys = syncKeys(table);
++  const row = pickSyncRow(table, JSON.parse(change.payload ?? '{}'));
++  const identity = entityKeyValues(table, change.entityId);
++  keys.forEach((key, index) => { row[key] = identity[index]; });
++  row.rev = change.rev;
++  row.updated_at = change.updatedAt;
++  row.deleted_at = change.op === 'delete' ? row.deleted_at ?? change.updatedAt : null;
++  const columns = Object.keys(row);
++  const updates = columns.filter((column) => !keys.includes(column));
++  return {
++    sql: `INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})
++          ON CONFLICT (${keys.join(',')}) DO UPDATE SET ${updates.map((column) => `${column} = excluded.${column}`).join(',')}`,
++    params: columns.map((column) => row[column] ?? null),
++  };
++}
+diff --git a/src/db/sync-write.ts b/src/db/sync-write.ts
+new file mode 100644
+index 0000000..c6055f4
+--- /dev/null
++++ b/src/db/sync-write.ts
+@@ -0,0 +1,45 @@
++import { DEVICE_SETTINGS, syncColumns, syncKeys } from '../sync/entities';
++import { USER_TABLES, type UserTable } from './tables';
++
++function captureSql(table: UserTable, kind: 'INSERT' | 'UPDATE' | 'DELETE'): string {
++  const key = syncKeys(table);
++  const source = kind === 'DELETE' ? 'OLD' : 'NEW';
++  const identity = key.length === 1 ? `${source}.${key[0]}` : `json_array(${key.map((column) => `${source}.${column}`).join(', ')})`;
++  const where = key.map((column) => `${column} = ${source}.${column}`).join(' AND ');
++  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
++  const rev = kind === 'INSERT' ? 'max(NEW.rev, 0) + 1' : 'OLD.rev + 1';
++  const columns = syncColumns(table);
++  const payload = `json_object(${columns.map((column) => `'${column}', ${kind === 'DELETE' ? (column === 'deleted_at' || column === 'updated_at' ? now : column === 'rev' ? rev : `OLD.${column}`) : column}`).join(', ')})`;
++  const dataColumns = columns.filter((column) => !['rev', 'updated_at', 'deleted_at'].includes(column));
++  const event = kind === 'UPDATE' ? `UPDATE OF ${dataColumns.join(', ')}` : kind;
++  const scope = table === 'settings' ? ` AND ${source}.key NOT IN (${DEVICE_SETTINGS.map((setting) => `'${setting}'`).join(', ')})` : '';
++  const stamp = kind === 'DELETE' ? '' : `UPDATE ${table} SET updated_at = ${now}, rev = ${rev}, deleted_at = NULL WHERE ${where};`;
++  // Queue every write in the same transaction as the row. Only local writes
++  // reach these triggers; pull, backup restore and erase close the capture gate.
++  return `CREATE TRIGGER IF NOT EXISTS capture_${table}_${kind.toLowerCase()} AFTER ${event} ON ${table}
++    WHEN NOT EXISTS (SELECT 1 FROM sync_capture_guard)${scope}
++    BEGIN
++      ${stamp}
++      INSERT INTO sync_ops (id, entity_type, entity_id, op, payload, created_at, payload_format)
++      SELECT 'local:' || lower(hex(randomblob(16))), '${table}', ${identity}, '${kind === 'DELETE' ? 'delete' : 'upsert'}', ${payload}, ${now}, 1
++      ${kind === 'DELETE' ? '' : `FROM ${table} WHERE ${where}`};
++    END;`;
++}
++
++export const captureMigrations = USER_TABLES.flatMap((table) =>
++  (['INSERT', 'UPDATE', 'DELETE'] as const).map((kind) => captureSql(table, kind)),
++);
++
++export const suspendCapture = 'INSERT INTO sync_capture_guard (id) VALUES (1)';
++export const resumeCapture = 'DELETE FROM sync_capture_guard WHERE id = 1';
++
++/** SQLite's shared connection allows async work to enter an open transaction.
++ * Serialize repository mutations with the short restore/apply/reset transactions. */
++let tail: Promise<unknown> = Promise.resolve();
++export function serializeLocalWrite<T>(fn: () => Promise<T>): Promise<T> {
++  const result = tail.then(fn);
++  tail = result.catch(() => {});
++  return result;
++}
++
++export const restoreSyncCleanup = ['sync_ops', 'sync_conflicts', 'sync_row_version', 'sync_pull_state'].map((table) => `DELETE FROM ${table}`);
+diff --git a/src/db/tables.ts b/src/db/tables.ts
+index 8f47959..5a7fd5d 100644
+--- a/src/db/tables.ts
++++ b/src/db/tables.ts
+@@ -42,7 +42,7 @@ export type UserTable = (typeof USER_TABLES)[number];
+  * They are never part of a backup (a queue of pending uploads is not something to
+  * restore onto another device) but they are still emptied by "delete everything".
+  */
+-export const NOT_BACKED_UP = ['sync_ops', 'sync_conflicts'] as const;
++export const NOT_BACKED_UP = ['sync_ops', 'sync_conflicts', 'sync_capture_guard', 'sync_pull_state', 'sync_row_version', 'sync_owner'] as const;
+ 
+ /** Tables in the order rows must be deleted (children first). */
+ export const USER_TABLES_DELETE_ORDER = [...USER_TABLES].reverse();
+diff --git a/src/hooks/useDayRollover.ts b/src/hooks/useDayRollover.ts
+index 8f62ffc..30c8afe 100644
+--- a/src/hooks/useDayRollover.ts
++++ b/src/hooks/useDayRollover.ts
+@@ -16,8 +16,10 @@ import { watchConnectivity } from '../sync/network';
+  */
+ export function useDayRollover(): void {
+   const syncDay = useStore((s) => s.syncDay);
++  const ready = useStore((s) => s.ready);
+ 
+   useEffect(() => {
++    if (!ready) return;
+     let timer: ReturnType<typeof setTimeout> | null = null;
+ 
+     const armMidnight = () => {
+@@ -32,17 +34,28 @@ export function useDayRollover(): void {
+       }, wait);
+     };
+ 
++    const autoSync = async (force = false) => {
++      if (await maybeAutoSync(useStore.getState().settings.syncLastAt, Date.now(), { force })) {
++        const state = useStore.getState();
++        await state.loadDay(state.date);
++      }
++    };
++    const runAutoSync = (force = false) => {
++      void autoSync(force).catch(() => console.warn('Automatic sync: could not reload local records'));
++    };
+     armMidnight();
++    // Restore the secure session at startup before attempting cloud writes.
++    runAutoSync();
+     // The queue moves the moment the network comes back, not only on foreground.
+     const stopWatching = watchConnectivity(() => {
+-      void maybeAutoSync(useStore.getState().settings.syncLastAt, Date.now(), { force: true });
++      runAutoSync(true);
+     });
+     const sub = AppState.addEventListener('change', (state) => {
+       if (state !== 'active') return;
+       void syncDay();
+       const current = useStore.getState().settings;
+       void maybeAutoBackup(current);
+-      void maybeAutoSync(current.syncLastAt);
++      runAutoSync();
+       armMidnight();
+     });
+ 
+@@ -51,5 +64,5 @@ export function useDayRollover(): void {
+       sub.remove();
+       stopWatching();
+     };
+-  }, [syncDay]);
++  }, [ready, syncDay]);
+ }
+diff --git a/src/i18n/index.ts b/src/i18n/index.ts
+index a124ae0..66b1b64 100644
+--- a/src/i18n/index.ts
++++ b/src/i18n/index.ts
+@@ -348,6 +348,7 @@ const ar: Dict = {
+   'sync.statusSignedIn': 'مربوطة بحسابك',
+   'sync.statusGuest': 'ضيف، من غير حساب',
+   'sync.pendingLine': 'تغييرات مستنية الرفع: {n}',
++  'sync.accountMismatch': 'بيانات الجهاز مرتبطة بحساب تاني. سجّل الدخول بالحساب السابق للمزامنة. بياناتك على الجهاز لم تتغيّر.',
+   'sync.lastAt': 'آخر مزامنة: {at}',
+   'sync.never': 'لسه محصلش مزامنة.',
+   'sync.actions': 'إجراءات',
+@@ -1582,6 +1583,7 @@ const en: Dict = {
+   'sync.statusSignedIn': 'Connected to your account',
+   'sync.statusGuest': 'Guest, no account',
+   'sync.pendingLine': 'Changes waiting to upload: {n}',
++  'sync.accountMismatch': 'This device’s data is linked to another account. Sign in to the previous account to sync. Your local data has not changed.',
+   'sync.lastAt': 'Last sync: {at}',
+   'sync.never': 'No sync yet.',
+   'sync.actions': 'Actions',
+diff --git a/src/lib/auto-backup.ts b/src/lib/auto-backup.ts
+index 77f83df..d79fd7d 100644
+--- a/src/lib/auto-backup.ts
++++ b/src/lib/auto-backup.ts
+@@ -1,7 +1,7 @@
+ import { cloudProvider } from '../cloud';
+ import { createBackupStore } from '../cloud/backup-store';
+ import { resolveCloudConfig } from '../cloud/config';
+-import { secureSessionStore } from '../auth/session';
++import { restoreCloudSession } from '../auth/session';
+ import { exportBackup } from '../db/backup';
+ import { saveSettingsPatch } from '../db/repositories';
+ import { backupObjectPath, isBackupDue } from './backup-schedule';
+@@ -22,12 +22,10 @@ export async function maybeAutoBackup(settings: Settings): Promise<{ uploaded: b
+   }
+   const config = resolveCloudConfig(process.env);
+   if (!config) return { uploaded: false, error: null };
+-  const session = await secureSessionStore.load();
+-  if (!session?.accessToken) return { uploaded: false, error: null };
+-
+   try {
+     const provider = cloudProvider();
+-    if (provider.id === 'none') return { uploaded: false, error: null };
++    const session = await restoreCloudSession(provider);
++    if (!session?.accessToken) return { uploaded: false, error: null };
+     const backup = await exportBackup(settings as unknown as Record<string, unknown>);
+     const store = createBackupStore(config, session.accessToken);
+     const at = new Date();
+diff --git a/src/lib/errors.ts b/src/lib/errors.ts
+index b9d247e..33e1749 100644
+--- a/src/lib/errors.ts
++++ b/src/lib/errors.ts
+@@ -9,12 +9,13 @@
+ import { CloudError } from '../sync/types';
+ import { BackupError } from '../db/backup-format';
+ 
+-export type ErrorKind = 'network' | 'database' | 'storage' | 'auth' | 'validation' | 'unconfigured' | 'unknown';
++export type ErrorKind = 'network' | 'database' | 'storage' | 'auth' | 'validation' | 'unconfigured' | 'account-mismatch' | 'unknown';
+ 
+ export function classifyError(e: unknown): ErrorKind {
+   if (e instanceof CloudError) {
+     if (e.code === 'NETWORK') return 'network';
+     if (e.code === 'NO_SESSION' || e.code === 'INVALID_CREDENTIALS') return 'auth';
++    if (e.code === 'ACCOUNT_MISMATCH') return 'account-mismatch';
+     if (e.code === 'UNCONFIGURED') return 'unconfigured';
+     return 'unknown';
+   }
+@@ -40,6 +41,8 @@ export function errorMessageKey(kind: ErrorKind): string {
+       return 'err.auth';
+     case 'validation':
+       return 'err.validation';
++    case 'account-mismatch':
++      return 'sync.accountMismatch';
+     case 'unconfigured':
+       return 'account.notConfigured';
+     default:
+diff --git a/src/store/defaults.ts b/src/store/defaults.ts
+index cdbdeb5..a3261fa 100644
+--- a/src/store/defaults.ts
++++ b/src/store/defaults.ts
+@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
+   notifLastRun: null,
+   syncLastAt: null,
+   syncCursor: null,
++  syncLastError: null,
+   snapshotThrough: null,
+   tzOffsetMinutes: null,
+   backupFrequency: 'off' as const,
+diff --git a/src/store/index.ts b/src/store/index.ts
+index 3da3120..109f833 100644
+--- a/src/store/index.ts
++++ b/src/store/index.ts
+@@ -106,7 +106,6 @@ import { writeFailureKind } from '../lib/write-errors';
+ import { rolloverDecision } from '../lib/day-rollover';
+ import { daysToBackfill } from '../lib/snapshot-backfill';
+ import { currentOffsetMinutes, timezoneChanged } from '../lib/timezone-watch';
+-import { withQueue } from '../sync/outbox';
+ 
+ type State = {
+   ready: boolean;
+@@ -267,28 +266,28 @@ function guardWrite<T extends (...args: never[]) => Promise<unknown>>(fn: T): T
+ 
+ 
+ /** Repository write functions, guarded: a failed write is reported and kept for a retry. */
+-const upsertDaily = guardWrite(withQueue(upsertDailyRaw, (rec: DailyRecord) => ({ table: 'daily_records', id: rec.id, payload: rec })));
+-const upsertPrayer = guardWrite(withQueue(upsertPrayerRaw, (rec: PrayerRecord) => ({ table: 'prayer_records', id: rec.id, payload: rec })));
+-const upsertDhikr = guardWrite(withQueue(upsertDhikrRaw, (rec: DhikrSession) => ({ table: 'dhikr_sessions', id: rec.id, payload: rec })));
+-const upsertFasting = guardWrite(withQueue(upsertFastingRaw, (rec: FastingRecord) => ({ table: 'fasting_records', id: rec.id, payload: rec })));
+-const insertQuran = guardWrite(withQueue(insertQuranRaw, (rec: QuranRecord) => ({ table: 'quran_records', id: rec.id, payload: rec })));
+-const insertBookmark = guardWrite(withQueue(insertBookmarkRaw, (b: Bookmark) => ({ table: 'bookmarks', id: b.id, payload: b })));
+-const deleteBookmark = guardWrite(withQueue(deleteBookmarkRaw, (id: string) => ({ table: 'bookmarks', id, op: 'delete' as const })));
++const upsertDaily = guardWrite(upsertDailyRaw);
++const upsertPrayer = guardWrite(upsertPrayerRaw);
++const upsertDhikr = guardWrite(upsertDhikrRaw);
++const upsertFasting = guardWrite(upsertFastingRaw);
++const insertQuran = guardWrite(insertQuranRaw);
++const insertBookmark = guardWrite(insertBookmarkRaw);
++const deleteBookmark = guardWrite(deleteBookmarkRaw);
+ const updateBookmarkNotes = guardWrite(updateBookmarkNotesRaw);
+-const insertReadingSession = guardWrite(withQueue(insertReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
+-const updateReadingSession = guardWrite(withQueue(updateReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
++const insertReadingSession = guardWrite(insertReadingSessionRaw);
++const updateReadingSession = guardWrite(updateReadingSessionRaw);
+ const deleteReadingSession = guardWrite(deleteReadingSessionRaw);
+-const insertMemorization = guardWrite(withQueue(insertMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
+-const updateMemorization = guardWrite(withQueue(updateMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
+-const deleteMemorization = guardWrite(withQueue(deleteMemorizationRaw, (id: string) => ({ table: 'memorization', id, op: 'delete' as const })));
+-const insertMemorizationReview = guardWrite(withQueue(insertMemorizationReviewRaw, (review: MemorizationReview) => ({ table: 'memorization_reviews', id: review.id, payload: review })));
++const insertMemorization = guardWrite(insertMemorizationRaw);
++const updateMemorization = guardWrite(updateMemorizationRaw);
++const deleteMemorization = guardWrite(deleteMemorizationRaw);
++const insertMemorizationReview = guardWrite(insertMemorizationReviewRaw);
+ const completeMemorizationReview = guardWrite(completeMemorizationReviewRaw);
+ const deleteMemorizationReview = guardWrite(deleteMemorizationReviewRaw);
+ const rescheduleMemorizationReview = guardWrite(rescheduleMemorizationReviewRaw);
+-const insertHadithRead = guardWrite(withQueue(insertHadithReadRaw, (rec: HadithRead) => ({ table: 'hadith_reads', id: rec.id, payload: rec })));
+-const insertTafsirRead = guardWrite(withQueue(insertTafsirReadRaw, (rec: TafsirRead) => ({ table: 'tafsir_reads', id: rec.id, payload: rec })));
+-const upsertReminder = guardWrite(withQueue(upsertReminderRaw, (rec: Reminder) => ({ table: 'reminders', id: rec.id, payload: rec })));
+-const deleteReminder = guardWrite(withQueue(deleteReminderRaw, (id: string) => ({ table: 'reminders', id, op: 'delete' as const })));
++const insertHadithRead = guardWrite(insertHadithReadRaw);
++const insertTafsirRead = guardWrite(insertTafsirReadRaw);
++const upsertReminder = guardWrite(upsertReminderRaw);
++const deleteReminder = guardWrite(deleteReminderRaw);
+ const insertHabitCategory = guardWrite(insertHabitCategoryRaw);
+ const updateHabitCategory = guardWrite(updateHabitCategoryRaw);
+ const deleteHabitCategory = guardWrite(deleteHabitCategoryRaw);
+diff --git a/src/sync/auto.ts b/src/sync/auto.ts
+index 164100f..18f8ea4 100644
+--- a/src/sync/auto.ts
++++ b/src/sync/auto.ts
+@@ -1,27 +1,31 @@
+ import { cloudProvider } from '../cloud';
+-import { secureSessionStore } from '../auth/session';
++import { restoreCloudSession } from '../auth/session';
++import { saveSettingsPatch } from '../db/repositories';
++import { classifyError } from '../lib/errors';
+ import { syncOnce } from './engine';
+ import { shouldAutoSync } from './auto-policy';
+ 
+-/**
+- * Sync when the app comes back to the front (Stage 6 Phase D).
+- *
+- * Only when a backend is configured, this device is signed in, and the last pass
+- * is old enough. A failure here is silent on purpose: the queue keeps the work,
+- * the sync screen shows the state, and nothing about recording worship changes.
+- */
+ export { AUTO_SYNC_MIN_GAP_MS } from './auto-policy';
+ 
++let running = false;
++let lastSuccess: string | null = null;
++
+ export async function maybeAutoSync(lastSyncAt: string | null, now = Date.now(), opts: { force?: boolean } = {}): Promise<boolean> {
+   const provider = cloudProvider();
+-  if (provider.id === 'none') return false;
+-  const session = await secureSessionStore.load();
+-  if (!session?.accessToken) return false;
+-  if (!opts.force && !shouldAutoSync(lastSyncAt, now)) return false;
++  if (provider.id === 'none' || running) return false;
++  running = true;
+   try {
+-    await syncOnce(provider);
++    if (!await restoreCloudSession(provider)) return false;
++    if (!opts.force && !shouldAutoSync(lastSuccess ?? lastSyncAt, now)) return false;
++    const result = await syncOnce(provider);
++    lastSuccess = result.at;
+     return true;
+-  } catch {
++  } catch (error) {
++    const kind = classifyError(error);
++    try { await saveSettingsPatch({ syncLastError: kind }); }
++    catch { console.warn('Automatic sync: diagnostic could not be saved'); }
+     return false;
++  } finally {
++    running = false;
+   }
+ }
+diff --git a/src/sync/cas.ts b/src/sync/cas.ts
+new file mode 100644
+index 0000000..23397a8
+--- /dev/null
++++ b/src/sync/cas.ts
+@@ -0,0 +1,39 @@
++import { resolveConflict, type LocalState } from './conflicts';
++import { naturalTables, type NaturalTable } from '../db/natural-keys';
++import type { RemoteChange, SyncOp } from './types';
++
++export function stateFromRow(row: Record<string, unknown>): LocalState {
++  return { rev: Number(row.rev ?? 0), updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
++    deletedAt: typeof row.deleted_at === 'string' ? row.deleted_at : null };
++}
++
++export function decideBetween(op: SyncOp, remote: RemoteChange) {
++  const local = stateFromRow(JSON.parse(op.payload ?? '{}'));
++  const cloud = stateFromRow(JSON.parse(remote.payload ?? '{}'));
++  if (local.deletedAt && !cloud.deletedAt) {
++    return Date.parse(cloud.updatedAt ?? '') > Date.parse(local.deletedAt) ? 'needs-user' : 'keep-local';
++  }
++  if (local.rev === cloud.rev && Date.parse(local.updatedAt ?? '') === Date.parse(cloud.updatedAt ?? '') && op.op === remote.op) {
++    const a = JSON.parse(op.payload ?? '{}') as Record<string, unknown>;
++    const b = JSON.parse(remote.payload ?? '{}') as Record<string, unknown>;
++    return Object.keys(a).every((key) => key === 'updated_at' || (key === 'deleted_at' && a[key] && b[key]
++      ? Date.parse(String(a[key])) === Date.parse(String(b[key])) : a[key] === b[key])) ? 'take-remote' : 'needs-user';
++  }
++  return resolveConflict(op.entityType, local, { ...cloud, updatedAt: remote.updatedAt });
++}
++
++/** Two independently created daily rows may have complementary optional fields.
++ * Preserve those fields. If both set a field differently, keep policy's winner. */
++export function mergeFirstRecord(op: SyncOp, remote: RemoteChange, winner: 'local' | 'remote'): SyncOp | null {
++  if ((op.baseVersion ?? '0') !== '0' || op.op !== 'upsert' || remote.op !== 'upsert' ||
++      !naturalTables.includes(op.entityType as NaturalTable)) return null;
++  const local = JSON.parse(op.payload ?? '{}') as Record<string, unknown>;
++  const cloud = JSON.parse(remote.payload ?? '{}') as Record<string, unknown>;
++  const primary = winner === 'local' ? local : cloud;
++  const other = winner === 'local' ? cloud : local;
++  const merged = { ...primary };
++  const optional = ['notes', 'actual', 'scheduled', 'congregation', 'completed_at', 'started_at', 'ended_at'];
++  for (const key of optional) if (merged[key] == null && other[key] != null) merged[key] = other[key];
++  if (winner === 'remote' && optional.every((key) => merged[key] === cloud[key])) return null;
++  return { ...op, payload: JSON.stringify(merged), baseVersion: remote.serverVersion };
++}
+diff --git a/src/sync/engine.ts b/src/sync/engine.ts
+index 27ec7d9..27f9021 100644
+--- a/src/sync/engine.ts
++++ b/src/sync/engine.ts
+@@ -1,60 +1,75 @@
++import { getDb } from '../db';
++import { serializeLocalWrite } from '../db/sync-write';
+ import { saveSettingsPatch } from '../db/repositories';
+-import { markFailed, markSent, pendingOps, pruneSent } from '../db/sync-ops';
+-import { applyRemoteChanges } from '../db/sync-apply';
+-import { loadSettingsRow } from '../db/repositories';
+-import type { CloudProvider } from './types';
++import { acceptVersion, markFailed, pendingOps, pruneSent } from '../db/sync-ops';
++import { applyRemoteChanges, recordPushConflict } from '../db/sync-apply';
++import { CloudError, type CloudProvider, type PullCursors } from './types';
++import { pushWithVersion } from './write-cycle';
++import { serializeSync } from './exclusive';
+ 
+-/**
+- * One sync pass (Stage 6 Phase D): push what is queued, then pull what other
+- * devices wrote, apply it, and remember where the pull stopped.
+- *
+- * The order matters. Pushing first means this device's own work is safe before
+- * anything is written over it, and every local change already exists in SQLite,
+- * so a sync that fails at any point loses nothing.
+- */
+ export type SyncOutcome = {
+-  pushed: number;
+-  rejected: number;
+-  pulled: number;
+-  written: number;
+-  tombstoned: number;
+-  conflicts: number;
+-  at: string;
++  pushed: number; rejected: number; pulled: number;
++  written: number; tombstoned: number; conflicts: number; at: string;
+ };
+ 
+-export async function syncOnce(provider: CloudProvider, opts: { limit?: number } = {}): Promise<SyncOutcome> {
++export function syncOnce(provider: CloudProvider, opts: { limit?: number } = {}): Promise<SyncOutcome> {
++  return serializeSync(() => pass(provider, opts.limit));
++}
++
++async function pass(provider: CloudProvider, limit?: number): Promise<SyncOutcome> {
++  const account = await provider.auth.currentSession();
++  if (!account) throw new CloudError('NO_SESSION');
+   const at = new Date().toISOString();
+   const outcome: SyncOutcome = { pushed: 0, rejected: 0, pulled: 0, written: 0, tombstoned: 0, conflicts: 0, at };
+-
+-  const ops = await pendingOps();
+-  if (ops.length) {
+-    const result = await provider.store.push(ops);
+-    if (result.accepted.length) {
+-      await markSent(result.accepted);
+-      outcome.pushed = result.accepted.length;
+-    }
+-    if (result.rejected.length) {
+-      await markFailed(result.rejected.map((r) => r.id), result.rejected[0].reason);
+-      outcome.rejected = result.rejected.length;
+-    }
+-    await pruneSent();
++  const db = await getDb();
++  // The local database and outbox are shared by the app, not partitioned by login.
++  // Do not send one account's local data to another account after a sign-in switch.
++  const owner = await db.getFirstAsync<{ user_id: string }>('SELECT user_id FROM sync_owner WHERE id=1');
++  if (owner && owner.user_id !== account.userId) throw new CloudError('ACCOUNT_MISMATCH');
++  await serializeLocalWrite(() => db.runAsync('INSERT OR IGNORE INTO sync_owner (id,user_id) VALUES(1,?)', account.userId));
++  const row = await db.getFirstAsync<{ cursors: string }>('SELECT cursors FROM sync_pull_state WHERE user_id=?', account.userId);
++  // Upgrade any pre-v10 queue payloads before comparing them against a pull.
++  await pendingOps(true);
++  let cursors: PullCursors = row ? JSON.parse(row.cursors) : {};
++  // Only checkpoint a page after SQLite applied it. A failed table throws and
++  // leaves the previous checkpoint intact instead of silently skipping data.
++  for (;;) {
++    if ((await provider.auth.currentSession())?.userId !== account.userId) throw new CloudError('NO_SESSION');
++    const page = await provider.store.pull(cursors, limit);
++    if ((await provider.auth.currentSession())?.userId !== account.userId) throw new CloudError('NO_SESSION');
++    const applied = await applyRemoteChanges(page.changes);
++    outcome.pulled += page.changes.length;
++    outcome.written += applied.written;
++    outcome.tombstoned += applied.tombstoned;
++    outcome.conflicts += applied.conflicts;
++    cursors = page.cursors;
++    await serializeLocalWrite(() => db.runAsync(`INSERT INTO sync_pull_state (user_id,cursors) VALUES (?,?)
++      ON CONFLICT(user_id) DO UPDATE SET cursors=excluded.cursors`, account.userId, JSON.stringify(cursors)));
++    if (!page.hasMore) break;
+   }
+-
+-  const settings = await loadSettingsRow();
+-  const cursor = typeof settings.syncCursor === 'string' ? settings.syncCursor : null;
+-  const pulled = await provider.store.pull(cursor, opts.limit ?? 500);
+-  outcome.pulled = pulled.changes.length;
+-
+-  if (pulled.changes.length) {
+-    const applied = await applyRemoteChanges(pulled.changes);
+-    outcome.written = applied.written;
+-    outcome.tombstoned = applied.tombstoned;
+-    outcome.conflicts = applied.conflicts;
++  for (const op of await pendingOps()) {
++    const result = await pushWithVersion({ push: async (ops) => {
++      if ((await provider.auth.currentSession())?.userId !== account.userId) throw new CloudError('NO_SESSION');
++      return provider.store.push(ops);
++    } }, op);
++    if (result.kind === 'accepted') {
++      await acceptVersion(op, result.version, result.written);
++      outcome.pushed += 1;
++    } else if (result.kind === 'remote') {
++      // Recheck against the live SQLite row: an edit may have landed during HTTP.
++      const applied = await applyRemoteChanges([result.current]);
++      outcome.written += applied.written;
++      outcome.tombstoned += applied.tombstoned;
++      outcome.conflicts += applied.conflicts;
++    } else if (result.kind === 'conflict') {
++      await recordPushConflict(op, result.current);
++      outcome.conflicts += 1;
++    } else if (result.kind === 'rejected') {
++      await markFailed([op.id], result.reason);
++      outcome.rejected += 1;
++    }
+   }
+-
+-  await saveSettingsPatch({
+-    syncLastAt: at,
+-    syncCursor: pulled.cursor ?? cursor,
+-  });
++  await pruneSent();
++  await saveSettingsPatch({ syncLastAt: at, syncLastError: null });
+   return outcome;
+ }
+diff --git a/src/sync/entities.ts b/src/sync/entities.ts
+new file mode 100644
+index 0000000..eba497f
+--- /dev/null
++++ b/src/sync/entities.ts
+@@ -0,0 +1,74 @@
++import { USER_TABLES, type UserTable } from '../db/tables';
++
++export type SyncRow = Record<string, unknown>;
++
++/** Explicit wire schema; never use a payload to choose SQL identifiers. */
++const columns: Record<UserTable, readonly string[]> = {
++  settings: ['key', 'value'],
++  activities: ['id', 'key', 'category', 'title_ar', 'title_en', 'desc_ar', 'desc_en', 'tracking', 'target', 'unit_ar', 'unit_en', 'frequency', 'days', 'icon', 'sort_order', 'enabled', 'archived', 'created_at', 'category_id', 'color', 'verification', 'schedule_config', 'checklist', 'start_date', 'end_date', 'paused', 'target_period'],
++  daily_records: ['id', 'activity_id', 'date', 'value', 'target', 'completed', 'completed_at', 'notes'],
++  prayer_records: ['id', 'prayer', 'date', 'scheduled', 'actual', 'status', 'congregation', 'notes'],
++  quran_records: ['id', 'date', 'surah', 'ayah_start', 'ayah_end', 'pages', 'minutes', 'kind', 'notes'],
++  dhikr_sessions: ['id', 'dhikr_id', 'date', 'count', 'target', 'completed_at'],
++  fasting_records: ['id', 'date', 'type', 'planned', 'completed', 'notes', 'status', 'started_at', 'ended_at'],
++  reminders: ['id', 'activity_id', 'time', 'days', 'enabled', 'kind', 'routine_id', 'offset_days'],
++  bookmarks: ['id', 'content_type', 'reference', 'notes', 'created_at', 'collection_id'],
++  memorization: ['id', 'surah', 'ayah_start', 'ayah_end', 'kind', 'quality', 'last_review', 'next_review', 'created_at', 'notes', 'difficulty', 'duration_minutes', 'type'],
++  activity_snapshots: ['date', 'activity_id', 'category', 'key', 'title_ar', 'title_en', 'target'],
++  custom_dhikr: ['id', 'text', 'target', 'created_at'],
++  reading_sessions: ['id', 'content_type', 'content_ref', 'start_ref', 'end_ref', 'started_at', 'completed_at', 'duration_seconds', 'target_value', 'achieved_value', 'status', 'notes'],
++  memorization_reviews: ['id', 'memorization_id', 'scheduled_at', 'completed_at', 'quality', 'notes'],
++  hadith_reads: ['id', 'hadith_id', 'read_at', 'notes'],
++  tafsir_reads: ['id', 'tafsir_id', 'read_at', 'duration_seconds', 'notes'],
++  bookmark_collections: ['id', 'name', 'created_at'],
++  habit_categories: ['id', 'name_ar', 'name_en', 'desc_ar', 'desc_en', 'icon', 'color', 'sort_order', 'created_at'],
++  habit_schedule_history: ['id', 'activity_id', 'schedule_config', 'target_value', 'target_period', 'effective_from', 'effective_until'],
++  routines: ['id', 'name_ar', 'name_en', 'desc_ar', 'desc_en', 'icon', 'preferred_time', 'reminder_time', 'active_days', 'enabled', 'sort_order', 'created_at'],
++  routine_steps: ['id', 'routine_id', 'activity_id', 'sort_order'],
++  routine_records: ['id', 'routine_id', 'date', 'status', 'notes', 'completed_at'],
++  islamic_events: ['id', 'title_ar', 'title_en', 'hijri_month', 'hijri_day', 'event_type', 'source', 'confirmation', 'created_at', 'note', 'user_created'],
++  user_occasions: ['id', 'title_ar', 'title_en', 'hijri_month', 'hijri_day', 'note', 'confirmation', 'created_at'],
++};
++
++export function isUserTable(table: string): table is UserTable {
++  return (USER_TABLES as readonly string[]).includes(table);
++}
++
++export function syncColumns(table: UserTable): readonly string[] {
++  return [...columns[table], 'updated_at', 'deleted_at', 'rev'];
++}
++
++export function syncKeys(table: UserTable): readonly string[] {
++  if (table === 'settings') return ['key'];
++  if (table === 'activity_snapshots') return ['date', 'activity_id'];
++  return ['id'];
++}
++
++export function entityIdOf(table: UserTable, row: SyncRow): string | null {
++  const key = syncKeys(table).map((column) => row[column]);
++  if (!key.every((value): value is string => typeof value === 'string' && value.length > 0)) return null;
++  return key.length === 1 ? key[0] : JSON.stringify(key);
++}
++
++export function entityKeyValues(table: UserTable, id: string): string[] {
++  if (syncKeys(table).length === 1 && id) return [id];
++  let key: unknown;
++  try { key = JSON.parse(id); } catch { /* validated below */ }
++  if (!Array.isArray(key) || key.length !== syncKeys(table).length || !key.every((value) => typeof value === 'string' && value.length > 0)) {
++    throw new Error(`Invalid sync key for ${table}`);
++  }
++  return key;
++}
++
++// Device bookkeeping is never pushed, applied, or allowed to feed the outbox.
++export const DEVICE_SETTINGS = [
++  'syncCursor', 'syncLastAt', 'syncLastError', 'snapshotThrough', 'tzOffsetMinutes',
++  'notifAsked', 'notifScheduledCount', 'notifLastRun', 'backupLastAt', 'backupLastError',
++] as const;
++const localSettings = new Set<string>(DEVICE_SETTINGS);
++export function isDeviceSetting(key: string): boolean { return localSettings.has(key); }
++
++/** Use explicit columns and ignore unknown fields, including server metadata. */
++export function pickSyncRow(table: UserTable, row: SyncRow): SyncRow {
++  return Object.fromEntries(syncColumns(table).filter((column) => Object.hasOwn(row, column)).map((column) => [column, row[column]]));
++}
+diff --git a/src/sync/exclusive.ts b/src/sync/exclusive.ts
+new file mode 100644
+index 0000000..a593f19
+--- /dev/null
++++ b/src/sync/exclusive.ts
+@@ -0,0 +1,7 @@
++/** A backup restore/erase cannot interleave with an in-flight cloud write. */
++let tail: Promise<unknown> = Promise.resolve();
++export function serializeSync<T>(fn: () => Promise<T>): Promise<T> {
++  const result = tail.then(fn);
++  tail = result.catch(() => {});
++  return result;
++}
+diff --git a/src/sync/migrate.ts b/src/sync/migrate.ts
+index afa60e3..a3aa8ca 100644
+--- a/src/sync/migrate.ts
++++ b/src/sync/migrate.ts
+@@ -7,6 +7,7 @@
+  * migration twice cannot duplicate anything.
+  */
+ import { USER_TABLES } from '../db/tables';
++import { entityIdOf, isDeviceSetting } from './entities';
+ import type { SyncOp } from './types';
+ 
+ export type Row = Record<string, unknown>;
+@@ -17,13 +18,13 @@ export function migrationOps(args: { tables: Record<string, Row[]>; now: string;
+   for (const table of USER_TABLES) {
+     const rows = args.tables[table] ?? [];
+     for (const row of rows) {
+-      const id = String(row.id ?? row.key ?? '');
+-      if (!id) continue;
++      const id = entityIdOf(table, row);
++      if (!id || (table === 'settings' && isDeviceSetting(id))) continue;
+       ops.push({
+         id: `${prefix}:${table}:${id}`,
+         entityType: table,
+         entityId: id,
+-        op: 'upsert',
++        op: row.deleted_at ? 'delete' : 'upsert',
+         payload: JSON.stringify(row),
+         createdAt: args.now,
+         retryCount: 0,
+diff --git a/src/sync/types.ts b/src/sync/types.ts
+index d3199f7..dc3b936 100644
+--- a/src/sync/types.ts
++++ b/src/sync/types.ts
+@@ -16,6 +16,7 @@ export type SyncOp = {
+   op: SyncOpKind;
+   /** JSON of the row as it was written locally. Never the bundled content. */
+   payload: string | null;
++  baseVersion?: string;
+   createdAt: string;
+   retryCount: number;
+   status: 'pending' | 'sent' | 'failed';
+@@ -26,7 +27,9 @@ export type PushResult = {
+   /** Operation ids the server accepted. */
+   accepted: string[];
+   /** Operation ids it refused, with a reason code the UI can explain. */
+-  rejected: { id: string; reason: string }[];
++  rejected: { id: string; reason: string; current?: RemoteChange }[];
++  versions?: Record<string, string>;
++  written?: Record<string, RemoteChange>;
+ };
+ 
+ export type RemoteChange = {
+@@ -37,9 +40,11 @@ export type RemoteChange = {
+   /** Server time of the change, used to order what comes back. */
+   updatedAt: string;
+   rev: number;
++  serverVersion?: string;
+ };
+ 
+-export type PullResult = { changes: RemoteChange[]; cursor: string | null };
++export type PullCursors = Partial<Record<import('../db/tables').UserTable, string>>;
++export type PullResult = { changes: RemoteChange[]; cursors: PullCursors; hasMore: boolean };
+ 
+ export type Session = {
+   userId: string;
+@@ -64,7 +69,7 @@ export interface CloudAuth {
+ 
+ export interface CloudStore {
+   push(ops: SyncOp[]): Promise<PushResult>;
+-  pull(since: string | null, limit?: number): Promise<PullResult>;
++  pull(since: PullCursors | null, limit?: number): Promise<PullResult>;
+   /** Removes the user's cloud rows. Only ever called by an explicit user action. */
+   deleteAll(): Promise<void>;
+ }
+@@ -81,7 +86,7 @@ export interface CloudProvider {
+ 
+ /** A refusal the UI can turn into a sentence, instead of a raw provider error. */
+ export class CloudError extends Error {
+-  code: 'UNCONFIGURED' | 'NO_SESSION' | 'NETWORK' | 'REJECTED' | 'INVALID_CREDENTIALS' | 'UNKNOWN';
++  code: 'UNCONFIGURED' | 'NO_SESSION' | 'NETWORK' | 'REJECTED' | 'INVALID_CREDENTIALS' | 'ACCOUNT_MISMATCH' | 'UNKNOWN';
+   constructor(code: CloudError['code'], detail?: string) {
+     super(detail ?? code);
+     this.name = 'CloudError';
+diff --git a/src/sync/write-cycle.ts b/src/sync/write-cycle.ts
+new file mode 100644
+index 0000000..c1dd563
+--- /dev/null
++++ b/src/sync/write-cycle.ts
+@@ -0,0 +1,26 @@
++import { decideBetween, mergeFirstRecord } from './cas';
++import type { CloudStore, RemoteChange, SyncOp } from './types';
++
++export type WriteResult =
++  | { kind: 'accepted'; version: string; written?: RemoteChange }
++  | { kind: 'remote' | 'conflict'; current: RemoteChange }
++  | { kind: 'rejected'; reason: string };
++
++export async function pushWithVersion(store: Pick<CloudStore, 'push'>, op: SyncOp): Promise<WriteResult> {
++  const attempt = async (candidate: SyncOp): Promise<WriteResult> => {
++    const result = await store.push([candidate]);
++    const version = result.versions?.[candidate.id];
++    if (result.accepted.includes(candidate.id) && version) return { kind: 'accepted', version, written: result.written?.[candidate.id] };
++    const rejected = result.rejected.find((r) => r.id === candidate.id);
++    return rejected?.current ? { kind: 'conflict', current: rejected.current }
++      : { kind: 'rejected', reason: rejected?.reason ?? 'missing-write-result' };
++  };
++  const initial = await attempt(op);
++  if (initial.kind !== 'conflict') return initial;
++  const decision = decideBetween(op, initial.current);
++  if (decision === 'needs-user' || !initial.current.serverVersion) return initial;
++  const merged = mergeFirstRecord(op, initial.current, decision === 'take-remote' ? 'remote' : 'local');
++  if (decision === 'take-remote' && !merged) return { kind: 'remote', current: initial.current };
++  // Even when policy favors local, a second racing writer goes to the UI.
++  return attempt(merged ?? { ...op, baseVersion: initial.current.serverVersion });
++}
+diff --git a/src/types.ts b/src/types.ts
+index 7940fb9..c3e29c6 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -152,6 +152,7 @@ export interface Settings {
+   syncLastAt: string | null;
+   /** Where the last pull stopped, so the next one continues instead of re-reading everything. */
+   syncCursor: string | null;
++  syncLastError: string | null;
+   /** Last day whose activity snapshot was frozen, so startup only does the new days. */
+   snapshotThrough: string | null;
+   /** UTC offset in minutes when reminders were last planned, so a change of zone is noticed. */
+diff --git a/supabase/002_ordering.sql b/supabase/002_ordering.sql
+new file mode 100644
+index 0000000..7cd147e
+--- /dev/null
++++ b/supabase/002_ordering.sql
+@@ -0,0 +1,85 @@
++-- Apply after schema.sql. The RPC is the only normal authenticated write path.
++-- A per-table transaction lock is taken BEFORE allocating an order number so
++-- a later commit cannot overtake an earlier uncommitted number in that table.
++begin;
++create sequence if not exists public.werd_change_order as bigint;
++revoke all on sequence public.werd_change_order from public, anon, authenticated;
++
++create or replace function public.werd_sync_tables() returns text[]
++language sql immutable set search_path = '' as $$
++  select array['settings','activities','activity_snapshots','habit_categories',
++    'habit_schedule_history','routines','routine_steps','routine_records','daily_records',
++    'prayer_records','quran_records','dhikr_sessions','custom_dhikr','fasting_records',
++    'reminders','bookmark_collections','bookmarks','memorization','memorization_reviews',
++    'reading_sessions','hadith_reads','tafsir_reads','islamic_events','user_occasions']::text[];
++$$;
++
++do $$
++declare t text;
++begin
++  foreach t in array public.werd_sync_tables() loop
++    execute format('alter table public.%I add column if not exists version bigint not null default 1', t);
++    execute format('alter table public.%I add column if not exists change_order bigint', t);
++    execute format('update public.%I set change_order = nextval(''public.werd_change_order'') where change_order is null', t);
++    execute format('alter table public.%I alter column change_order set not null', t);
++    execute format('create index if not exists %I on public.%I (user_id, change_order)', t || '_user_change_order_idx', t);
++    execute format('revoke insert, update on public.%I from public, anon, authenticated', t);
++  end loop;
++end $$;
++
++create or replace function public.werd_sync_write(target text, base_version text, data jsonb)
++returns jsonb language plpgsql security definer set search_path = '' as $$
++declare
++  owner uuid := auth.uid();
++  keys text[];
++  cond text;
++  current_row jsonb;
++  current_version bigint;
++  cols text;
++  vals text;
++  assignments text;
++  written jsonb;
++begin
++  if owner is null or target is null or not (target = any(public.werd_sync_tables())) then
++    raise exception 'Sync table or session invalid' using errcode = '42501';
++  end if;
++  if base_version is null or base_version !~ '^[0-9]+$' or jsonb_typeof(data) is distinct from 'object' then
++    raise exception 'Invalid sync request' using errcode = '22023';
++  end if;
++  keys := case target when 'settings' then array['key'] when 'activity_snapshots' then array['date','activity_id'] else array['id'] end;
++  if exists (select 1 from unnest(keys) k where nullif(data->>k, '') is null) then
++    raise exception 'Sync key missing' using errcode = '22023';
++  end if;
++  select string_agg(format('%1$I = $2 ->> %1$L', k), ' and ') into cond from unnest(keys) k;
++  perform pg_advisory_xact_lock(17891, array_position(public.werd_sync_tables(), target));
++  execute format('select to_jsonb(t) || jsonb_build_object(''version'', t.version::text, ''change_order'', t.change_order::text), t.version from public.%I t where user_id = $1 and %s for update', target, cond)
++    into current_row, current_version using owner, data;
++  if coalesce(current_version, 0) <> base_version::bigint then
++    return jsonb_build_object('accepted', false, 'row', current_row);
++  end if;
++  if current_version is null and data->>'deleted_at' is not null then
++    return jsonb_build_object('accepted', true, 'row', data || jsonb_build_object('version', '0'));
++  end if;
++  -- Input names are intersected with the schema. Ownership and server counters
++  -- are supplied below, never accepted from the caller.
++  data := (data - array['user_id','version','change_order','device_id']) || jsonb_build_object(
++    'user_id', owner, 'version', coalesce(current_version, 0) + 1,
++    'change_order', nextval('public.werd_change_order'));
++  select string_agg(format('%I', a.attname), ', '),
++         string_agg(format('v.%I', a.attname), ', '),
++         string_agg(format('%1$I = v.%1$I', a.attname), ', ') filter (where a.attname <> 'user_id' and not (a.attname = any(keys)))
++    into cols, vals, assignments
++    from pg_attribute a where a.attrelid = to_regclass(format('public.%I', target)) and a.attnum > 0 and not a.attisdropped and data ? a.attname;
++  if current_version is null then
++    execute format('insert into public.%1$I as t (%2$s) select %3$s from jsonb_populate_record(null::public.%1$I, $2) v returning to_jsonb(t) || jsonb_build_object(''version'', t.version::text, ''change_order'', t.change_order::text)', target, cols, vals)
++      into written using owner, data;
++  else
++    execute format('update public.%1$I t set %2$s from jsonb_populate_record(null::public.%1$I, $2) v where t.user_id = $1 and %3$s returning to_jsonb(t) || jsonb_build_object(''version'', t.version::text, ''change_order'', t.change_order::text)', target, assignments,
++      (select string_agg(format('t.%1$I = $2 ->> %1$L', k), ' and ') from unnest(keys) k)) into written using owner, data;
++  end if;
++  return jsonb_build_object('accepted', true, 'row', written);
++end;
++$$;
++revoke all on function public.werd_sync_write(text,text,jsonb) from public, anon;
++grant execute on function public.werd_sync_write(text,text,jsonb) to authenticated;
++commit;
+diff --git a/supabase/README.md b/supabase/README.md
+index efffdfb..eb898da 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -9,13 +9,14 @@
+ 
+ - `schema.sql` — ٢٥ جدولًا: مرآة لجداول المستخدم في SQLite + `user_id` + أعمدة المزامنة
+   (`updated_at`, `deleted_at`, `rev`, `device_id`) + فهارس على `(user_id, updated_at)`.
++- `002_ordering.sql` — ترتيب السحب (`change_order`) لكل جدول، وإصدار الصف (`version`) ودالة الكتابة المشروطة `werd_sync_write`.
+ - `policies.sql` — RLS مفعّلة على كل جدول، وسياسة قراءة/إضافة/تعديل/حذف لكل جدول
+   مربوطة بـ`auth.uid() = user_id`.
+ 
+ ## خطوات الإعداد (على حساب حقيقي)
+ 
+ 1. اعمل مشروع Supabase جديد.
+-2. نفّذ `schema.sql` بعدين `policies.sql` من SQL editor.
++2. نفّذ `schema.sql` ثم `002_ordering.sql` ثم `policies.sql` من SQL editor. للترقية من إعداد موجود، نفّذ `002_ordering.sql` قبل نشر التطبيق الجديد. الإصدارات القديمة اللي بتكتب مباشرة مش متوافقة مع مسار الكتابة الجديد.
+ 3. شغّل «Email» في Authentication، وفعّل تأكيد البريد.
+ 4. حط الإعدادات في ملف بيئة محلي (مش في الريبو):
+    ```
+diff --git a/tests/backup.test.ts b/tests/backup.test.ts
+index 813ce99..39e68e5 100644
+--- a/tests/backup.test.ts
++++ b/tests/backup.test.ts
+@@ -107,9 +107,9 @@ test('B2: a backup round trip restores every row of every table', () => {
+   target.prepare("INSERT INTO daily_records (id, activity_id, date, value, target, completed) VALUES ('old','a','2020-01-01',1,1,1)").run();
+ 
+   const statements = restoreStatements(file, allowedColumnsOf(target));
+-  target.exec('BEGIN');
++  target.exec('BEGIN; INSERT INTO sync_capture_guard VALUES (1);');
+   for (const s of statements) target.prepare(s.sql).run(...(s.params as never[]));
+-  target.exec('COMMIT');
++  target.exec('DELETE FROM sync_capture_guard; COMMIT;');
+ 
+   for (const table of USER_TABLES) {
+     assert.deepEqual(rowsOf(target, table), rowsOf(source, table), `${table} survived the round trip`);
+diff --git a/tests/cloud.test.ts b/tests/cloud.test.ts
+index 2f6b9da..3391a28 100644
+--- a/tests/cloud.test.ts
++++ b/tests/cloud.test.ts
+@@ -131,23 +131,22 @@ test('P2: a wrong password is a clear refusal, not a generic failure', async ()
+   await assert.rejects(() => provider.auth.signIn('a@b.c', 'wrong'), (e: unknown) => e instanceof CloudError && e.code === 'INVALID_CREDENTIALS');
+ });
+ 
+-test('P3: pushing sends an upsert scoped to the user, and never touches a table that is not the user\'s', async () => {
+-  const { fetchImpl, calls } = stubFetch((call) => (call.url.includes('/auth/v1/token') ? { status: 200, body: TOKEN } : { status: 201 }));
++test('P3: writes use the versioned RPC, and the payload cannot pick its table or owner', async () => {
++  const row = { id: 'r1', version: '1', updated_at: '2026-12-12T10:00:00Z', rev: 1 };
++  const { fetchImpl, calls } = stubFetch((call) => call.url.includes('/auth/v1/token')
++    ? { status: 200, body: TOKEN } : { status: 200, body: { accepted: true, row } });
+   const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
+   await provider.auth.signIn('a@b.c', 'pw');
+   const ops: SyncOp[] = [
+-    { id: 'o1', entityType: 'daily_records', entityId: 'r1', op: 'upsert', payload: JSON.stringify({ id: 'r1', date: '2026-12-01', value: 1 }), createdAt: 'x', retryCount: 0, status: 'pending', lastError: null },
+-    { id: 'o2', entityType: 'sync_ops', entityId: 'r1', op: 'upsert', payload: '{}', createdAt: 'x', retryCount: 0, status: 'pending', lastError: null },
++    { id: 'o1', entityType: 'daily_records', entityId: 'r1', op: 'upsert', payload: JSON.stringify({ id: 'wrong', value: 1, user_id: 'wrong', invented: 'field' }), createdAt: row.updated_at, retryCount: 0, status: 'pending', lastError: null },
++    { id: 'o2', entityType: 'sync_ops', entityId: 'r1', op: 'upsert', payload: '{}', createdAt: row.updated_at, retryCount: 0, status: 'pending', lastError: null },
+   ];
+   const result = await provider.store.push(ops);
+   assert.deepEqual(result.accepted, ['o1']);
+   assert.equal(result.rejected[0].id, 'o2');
+-  const post = calls.find((c) => c.url.includes('/rest/v1/daily_records'));
+-  assert.ok(post);
+-  assert.match(post!.url, /on_conflict=user_id,id/);
+-  assert.equal(post!.headers.Authorization, 'Bearer at');
+-  assert.equal(post!.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
+-  assert.deepEqual((post!.body as Record<string, unknown>[])[0].user_id, 'user-1');
++  assert.equal(calls[1].headers.Authorization, 'Bearer at');
++  assert.match(calls[1].url, /werd_sync_write$/);
++  assert.deepEqual(calls[1].body, { target: 'daily_records', base_version: '0', data: { id: 'r1', value: 1, updated_at: row.updated_at, deleted_at: null } });
+ });
+ 
+ test('P4: a dead network is reported as a network failure, not as a crash', async () => {
+@@ -184,3 +183,88 @@ test('P7: deleting the account removes the user\'s rows and signs this device ou
+   assert.ok(deletes.every((c) => c.url.includes('user_id=eq.user-1')), 'only this user\'s rows');
+   assert.equal(await provider.auth.currentSession(), null, 'signed out afterwards');
+ });
++
++const cloudTime = '2026-12-12T10:00:00Z';
++const settingsRow = (key: string, order: string) => ({ key, value: '"ar"', updated_at: cloudTime, version: '1', rev: 1, change_order: order });
++
++test('B2: independent bigint cursors drain pages even when timestamps are identical or older', async () => {
++  const orders = ['9007199254740992', '9007199254740993', '9007199254740994'];
++  const { fetchImpl, calls } = stubFetch((call) => {
++    if (call.url.includes('/auth/v1/token')) return { status: 200, body: TOKEN };
++    const url = new URL(call.url);
++    const cursor = url.searchParams.get('change_order')?.slice(3);
++    if (url.pathname.endsWith('/settings')) {
++      assert.equal(url.searchParams.get('order'), 'change_order.asc');
++      assert.equal(url.searchParams.has('updated_at'), false);
++      const i = cursor ? orders.indexOf(cursor) + 1 : 0;
++      return { status: 200, body: i === 3 ? [] : [settingsRow(['lang', 'theme', 'city'][i], orders[i])] };
++    }
++    if (url.pathname.endsWith('/activities') && !cursor) return { status: 200, body: [{ id: 'a', updated_at: cloudTime, version: '1', rev: 1, change_order: '8' }] };
++    return { status: 200, body: [] };
++  });
++  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
++  await provider.auth.signIn('a@b.c', 'pw');
++  let page = await provider.store.pull(null, 1);
++  const ids = page.changes.map((row) => row.entityId);
++  while (page.hasMore) {
++    page = await provider.store.pull(page.cursors, 1);
++    ids.push(...page.changes.map((row) => row.entityId));
++  }
++  assert.deepEqual(ids, ['lang', 'theme', 'city', 'a']);
++  assert.deepEqual(page.cursors, { settings: orders[2], activities: '8' });
++  assert.ok(calls.length > 25);
++});
++
++test('Should-fix: a table failure rejects the pull instead of checkpointing a partial page', async () => {
++  const { fetchImpl } = stubFetch((call) => call.url.includes('/auth/v1/token') ? { status: 200, body: TOKEN }
++    : call.url.includes('/activities?') ? { status: 503 } : { status: 200, body: [settingsRow('theme', '1')] });
++  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
++  await provider.auth.signIn('a@b.c', 'pw');
++  await assert.rejects(provider.store.pull(null), /Pull failed: activities/);
++});
++
++test('B3/B6: settings and snapshots use their keys, and ordinary deletes send tombstones', async () => {
++  const { fetchImpl, calls } = stubFetch((call) => {
++    if (call.url.includes('/auth/v1/token')) return { status: 200, body: TOKEN };
++    const request = call.body as { data: Record<string, unknown> };
++    return { status: 200, body: { accepted: true, row: { ...request.data, version: '9' } } };
++  });
++  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
++  await provider.auth.signIn('a@b.c', 'pw');
++  const base = { createdAt: cloudTime, retryCount: 0, status: 'pending' as const, lastError: null, baseVersion: '8' };
++  const result = await provider.store.push([
++    { ...base, id: 's', entityType: 'settings', entityId: 'theme', op: 'upsert', payload: '{"id":"incorrect","value":"dark"}' },
++    { ...base, id: 'a', entityType: 'activity_snapshots', entityId: '["2026-12-12","activity"]', op: 'delete', payload: '{}' },
++  ]);
++  assert.deepEqual(result.accepted, ['s', 'a']);
++  assert.deepEqual(calls[1].body, { target: 'settings', base_version: '8', data: { key: 'theme', value: 'dark', updated_at: cloudTime, deleted_at: null } });
++  assert.equal(calls[2].method, 'POST');
++  assert.deepEqual(calls[2].body, { target: 'activity_snapshots', base_version: '8', data: { date: '2026-12-12', activity_id: 'activity', updated_at: cloudTime, deleted_at: cloudTime } });
++});
++
++test('B5: cold start restores a stored session without visiting Account; offline leaves credentials intact', async () => {
++  const { createSessionRestorer } = await import('../src/auth/restore-session');
++  const saved: StoredSession = { accessToken: 'at', refreshToken: 'rt', userId: 'user-1', email: null, expiresAt: null };
++  let stored: StoredSession | null = saved;
++  const restore = createSessionRestorer({ load: async () => stored, save: async (value) => { stored = value; }, clear: async () => { stored = null; } });
++  const { fetchImpl, calls } = stubFetch(() => ({ status: 200, body: TOKEN.user }));
++  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
++  assert.equal(await provider.auth.currentSession(), null);
++  assert.equal((await restore(provider))?.userId, 'user-1');
++  assert.equal((await provider.auth.currentSession())?.userId, 'user-1');
++  assert.equal(calls[0].headers.Authorization, 'Bearer at');
++  const offline = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl: async () => { throw new Error('Offline'); } });
++  await assert.rejects(restore(offline), { code: 'NETWORK' });
++  assert.equal(stored?.accessToken, 'at');
++});
++
++test('B5: a stored expired access token is refreshed and persisted', async () => {
++  const { createSessionRestorer } = await import('../src/auth/restore-session');
++  let stored: StoredSession | null = { accessToken: 'old', refreshToken: 'old-refresh', userId: 'user-1', email: null, expiresAt: 1 };
++  const restore = createSessionRestorer({ load: async () => stored, save: async (value) => { stored = value; }, clear: async () => { stored = null; } });
++  const { fetchImpl, calls } = stubFetch(() => ({ status: 200, body: TOKEN }));
++  const provider = createSupabaseProvider({ url: 'https://x.supabase.co', anonKey: 'anon', fetchImpl });
++  await restore(provider);
++  assert.match(calls[0].url, /grant_type=refresh_token$/);
++  assert.equal(stored?.accessToken, 'at');
++});
+diff --git a/tests/journeys.test.ts b/tests/journeys.test.ts
+index 9f00175..e510dcc 100644
+--- a/tests/journeys.test.ts
++++ b/tests/journeys.test.ts
+@@ -180,7 +180,9 @@ test('J4: أوفلاين ← طابور ← مزامنة وهمية ← الطا
+     const stmt = queueStatement(op);
+     d.prepare(stmt.sql).run(...(stmt.params as never[]));
+   }
++  d.exec('INSERT INTO sync_capture_guard VALUES (1)');
+   insertPrayer(d, prayer('2026-12-12', 'fajr', 'ontime'));
++  d.exec('DELETE FROM sync_capture_guard');
+ 
+   const queued = d.prepare("SELECT * FROM sync_ops WHERE status = 'pending'").all() as unknown as Record<string, unknown>[];
+   const mapped: SyncOp[] = queued.map((r) => ({
+diff --git a/tests/sync-hardening.test.ts b/tests/sync-hardening.test.ts
+new file mode 100644
+index 0000000..cde9882
+--- /dev/null
++++ b/tests/sync-hardening.test.ts
+@@ -0,0 +1,179 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { DatabaseSync } from 'node:sqlite';
++import { MIGRATIONS } from '../src/db/schema';
++import { USER_TABLES } from '../src/db/tables';
++import { naturalId } from '../src/db/natural-keys';
++import { entityPredicate, remoteWrite } from '../src/db/sync-sql';
++import { resumeCapture, restoreSyncCleanup, suspendCapture } from '../src/db/sync-write';
++import { pushWithVersion } from '../src/sync/write-cycle';
++import { migrationOps } from '../src/sync/migrate';
++import { syncColumns } from '../src/sync/entities';
++import type { CloudStore, RemoteChange, SyncOp } from '../src/sync/types';
++
++const old = '2026-12-12T08:00:00.000Z';
++const recent = '2026-12-12T09:00:00.000Z';
++function applyMigrations(db: DatabaseSync, from = 0, through = 10) {
++  for (const migration of MIGRATIONS.filter((m) => m.version > from && m.version <= through)) {
++    for (const sql of migration.statements) db.exec(sql);
++  }
++}
++function db() {
++  const d = new DatabaseSync(':memory:');
++  d.exec('PRAGMA foreign_keys=ON');
++  return d;
++}
++function cloud(entityType: string, entityId: string, data: Record<string, unknown>, version = '2'): RemoteChange {
++  return { entityType, entityId, op: data.deleted_at ? 'delete' : 'upsert', payload: JSON.stringify(data),
++    updatedAt: String(data.updated_at ?? old), rev: Number(data.rev ?? 1), serverVersion: version };
++}
++function op(entityType: string, entityId: string, data: Record<string, unknown>, baseVersion = '0'): SyncOp {
++  return { id: 'op', entityType, entityId, op: 'upsert', payload: JSON.stringify(data), baseVersion,
++    createdAt: recent, status: 'pending', retryCount: 0, lastError: null };
++}
++
++test('B1: updating memorization from cloud preserves its existing review under SQLite foreign keys', () => {
++  const d = db();
++  applyMigrations(d);
++  d.exec("INSERT INTO memorization (id,surah,ayah_start,ayah_end,created_at) VALUES ('m',1,1,2,'now'); INSERT INTO memorization_reviews (id,memorization_id,scheduled_at) VALUES ('r','m','later');");
++  const change = cloud('memorization','m',{ id: 'm', surah: 1, ayah_start: 2, ayah_end: 2, created_at: 'now', rev: 7 });
++  d.exec(suspendCapture);
++  const replacement = remoteWrite('memorization', change);
++  d.prepare(replacement.sql).run(...replacement.params as never[]);
++  d.exec(resumeCapture);
++  assert.equal(d.prepare("SELECT ayah_start FROM memorization WHERE id='m'").get()?.ayah_start, 2);
++  assert.equal(d.prepare("SELECT memorization_id FROM memorization_reviews WHERE id='r'").get()?.memorization_id, 'm');
++});
++
++test('B3: settings and snapshots are queried and updated by their real keys, with trusted columns only', () => {
++  const d = db();
++  applyMigrations(d);
++  d.exec(suspendCapture);
++  for (const [table, id, data] of [
++    ['settings', 'theme', { key: 'wrong', value: 'dark', injected_column: 4 }],
++    ['activity_snapshots','["2026-12-12","a"]',{ category: 'fard', title_ar: 'عنوان', title_en: 'Title', target: 2 }],
++  ] as const) {
++    const statement = remoteWrite(table, cloud(table, id, data));
++    d.prepare(statement.sql).run(...statement.params as never[]);
++    const filter = entityPredicate(table, id);
++    assert.ok(d.prepare(`SELECT * FROM ${table} WHERE ${filter.sql}`).get(...filter.params));
++  }
++  d.exec(resumeCapture);
++  assert.deepEqual(migrationOps({ tables: { activity_snapshots: [{ date: '2026-12-12', activity_id: 'a' }] }, now: recent }).map((item) => item.entityId), ['["2026-12-12","a"]']);
++  assert.equal(d.prepare('SELECT COUNT(*) n FROM sync_ops').get()?.n, 0);
++});
++
++test('B4: real migrated SQLite writes stamp revisions and queue canonical SQL payloads atomically', () => {
++  const d = db();
++  applyMigrations(d);
++  for (const table of USER_TABLES) {
++    const available = new Set(d.prepare(`PRAGMA table_info(${table})`).all().map((col) => col.name));
++    assert.ok(syncColumns(table).every((column) => available.has(column)), table);
++  }
++  d.exec(`INSERT INTO daily_records(id,activity_id,date) VALUES ('d','a','2026-12-12');
++    INSERT INTO prayer_records(id,prayer,date) VALUES ('p','fajr','2026-12-12');
++    INSERT INTO quran_records(id,date,surah,ayah_start,ayah_end) VALUES ('q','2026-12-12',1,1,2);
++    UPDATE daily_records SET value=8 WHERE id='d';
++    UPDATE prayer_records SET status='ontime' WHERE id='p';
++    INSERT INTO settings(key,value) VALUES ('theme','"dark"'),('syncLastAt','local');`);
++  const rows = d.prepare('SELECT entity_type,payload FROM sync_ops ORDER BY rowid').all();
++  assert.equal(rows.length, 6);
++  const latest = Object.fromEntries(rows.map((row) => [String(row.entity_type), JSON.parse(String(row.payload))]));
++  assert.equal(latest.daily_records.activity_id, 'a');
++  assert.equal(latest.daily_records.value, 8);
++  assert.equal(latest.daily_records.rev, 2);
++  assert.match(latest.daily_records.updated_at, /^\d{4}-\d\d-\d\dT/);
++  assert.equal(latest.prayer_records.rev, 2);
++  assert.equal(latest.quran_records.ayah_start, 1);
++  assert.equal(latest.settings.key, 'theme');
++  d.exec("BEGIN; UPDATE prayer_records SET status='late'; ROLLBACK;");
++  assert.equal(d.prepare('SELECT COUNT(*) n FROM sync_ops').get()?.n, 6);
++});
++
++test('Should-fix: deleting a reading session, reviewing, and changing routines/habits all queue changes', () => {
++  const d = db();
++  applyMigrations(d);
++  d.exec(`INSERT INTO reading_sessions(id,content_type,content_ref,start_ref,end_ref,started_at) VALUES('s','quran','1','1','1','now');
++    DELETE FROM reading_sessions WHERE id='s';
++    INSERT INTO memorization(id,surah,ayah_start,ayah_end,created_at) VALUES('m',1,1,2,'now');
++    INSERT INTO memorization_reviews(id,memorization_id,scheduled_at) VALUES('r','m','soon');
++    UPDATE memorization_reviews SET quality=4 WHERE id='r';
++    INSERT INTO routines(id,name_ar,name_en,created_at) VALUES('r','عنوان','Name','now');
++    INSERT INTO habit_categories(id,name_ar,name_en,created_at) VALUES('c','عنوان','Name','now');`);
++  const rows = d.prepare('SELECT entity_type,op,payload FROM sync_ops ORDER BY rowid').all();
++  assert.equal(rows.find((row) => row.entity_type === 'reading_sessions' && row.op === 'delete')?.op, 'delete');
++  assert.ok(JSON.parse(String(rows[1].payload)).deleted_at);
++  assert.equal(rows.filter((row) => row.entity_type === 'memorization_reviews').length, 2);
++  assert.ok(rows.some((row) => row.entity_type === 'routines'));
++  assert.ok(rows.some((row) => row.entity_type === 'habit_categories'));
++});
++
++test('CAS: stale revision gets the current row and retries with its version exactly once', async () => {
++  const local = op('settings','theme',{ key: 'theme', value: 'local', updated_at: recent, rev: 3 }, '1');
++  const current = cloud('settings','theme',{ key: 'theme', value: 'remote', updated_at: old, rev: 2 });
++  for (const secondRace of [false, true]) {
++    const attempts: string[] = [];
++    const push: CloudStore['push'] = async ([candidate]) => {
++      attempts.push(candidate.baseVersion!);
++      if (candidate.baseVersion === '1' || secondRace) return { accepted: [], rejected: [{ id: candidate.id, reason: 'version-conflict', current }] };
++      return { accepted: [candidate.id], rejected: [], versions: { [candidate.id]: '3' } };
++    };
++    assert.equal((await pushWithVersion({ push }, local)).kind, secondRace ? 'conflict' : 'accepted');
++    assert.deepEqual(attempts, ['1', '2']);
++  }
++});
++
++test('Natural IDs: two upgraded offline prayer records converge into one row with complementary fields preserved', async () => {
++  const devices = [db(),db()];
++  for (const [i, d] of devices.entries()) {
++    applyMigrations(d, 0, 9);
++    d.prepare('INSERT INTO prayer_records(id,prayer,date,status,actual,notes,updated_at,rev) VALUES(?,?,?,?,?,?,?,1)')
++      .run(`legacy-${i}`, 'fajr', '2026-12-12', 'ontime', i === 0 ? '05:12' : null, i === 1 ? 'note' : null, i === 0 ? old : recent);
++    d.prepare("INSERT INTO sync_ops(id,entity_type,entity_id,op,created_at) VALUES('legacy-op','prayer_records',?,'upsert',?)").run(`legacy-${i}`, old);
++    applyMigrations(d, 9);
++  }
++  const ids = devices.map((d) => d.prepare('SELECT id FROM prayer_records').get()?.id);
++  const expected = naturalId('prayer_records','fajr','2026-12-12');
++  assert.deepEqual(ids, [expected, expected]);
++  assert.equal(devices[0].prepare("SELECT entity_id FROM sync_ops WHERE id='legacy-op'").get()?.entity_id, expected);
++  const first = devices[0].prepare('SELECT * FROM prayer_records').get()!;
++  const second = devices[1].prepare('SELECT * FROM prayer_records').get()!;
++  const result = await pushWithVersion({ push: async ([candidate]) => {
++    if (candidate.baseVersion === '0') return { accepted: [], rejected: [{ id: candidate.id, reason: 'version-conflict', current: cloud('prayer_records', expected, first) }] };
++    const change = cloud('prayer_records', expected, JSON.parse(candidate.payload!), '3');
++    return { accepted: [candidate.id], rejected: [], versions: { [candidate.id]: '3' }, written: { [candidate.id]: change } };
++  } }, op('prayer_records',expected,second));
++  assert.equal(result.kind, 'accepted');
++  if (result.kind !== 'accepted' || !result.written) throw new Error('Missing merge');
++  const statement = remoteWrite('prayer_records', result.written);
++  for (const d of devices) {
++    d.exec(suspendCapture);
++    d.prepare(statement.sql).run(...statement.params as never[]);
++    d.exec(resumeCapture);
++    assert.deepEqual({ ...d.prepare('SELECT count(*) n,actual,notes FROM prayer_records').get() }, { n: 1, actual: '05:12', notes: 'note' });
++  }
++});
++
++
++test('Restore clears stale queue, conflicts and cursors atomically without generating new events', () => {
++  const d = db();
++  applyMigrations(d);
++  d.exec(`INSERT INTO settings VALUES('theme','"dark"',NULL,NULL,0);
++    INSERT INTO sync_pull_state VALUES('owner','{}');
++    INSERT INTO sync_row_version VALUES('settings','theme','1');
++    INSERT INTO sync_conflicts(id,entity_type,entity_id,created_at) VALUES('c','settings','theme','now');`);
++  const restore = () => {
++    d.exec(suspendCapture);
++    d.exec(`DELETE FROM settings; INSERT INTO settings(key,value) VALUES('theme','"light"');`);
++    for (const sql of restoreSyncCleanup) d.exec(sql);
++    d.exec(resumeCapture);
++  };
++  d.exec('BEGIN'); restore(); d.exec('ROLLBACK');
++  assert.equal(d.prepare('SELECT COUNT(*) AS n FROM sync_ops').get()?.n, 1);
++  assert.equal(d.prepare('SELECT value FROM settings').get()?.value, '"dark"');
++  d.exec('BEGIN'); restore(); d.exec('COMMIT');
++  assert.equal(d.prepare('SELECT value FROM settings').get()?.value, '"light"');
++  for (const table of ['sync_ops','sync_conflicts','sync_row_version','sync_pull_state']) {
++    assert.equal(d.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n, 0);
++  }
++});

@@ -7,6 +7,7 @@
  * migration twice cannot duplicate anything.
  */
 import { USER_TABLES } from '../db/tables';
+import { entityIdOf, isDeviceSetting } from './entities';
 import type { SyncOp } from './types';
 
 export type Row = Record<string, unknown>;
@@ -17,13 +18,13 @@ export function migrationOps(args: { tables: Record<string, Row[]>; now: string;
   for (const table of USER_TABLES) {
     const rows = args.tables[table] ?? [];
     for (const row of rows) {
-      const id = String(row.id ?? row.key ?? '');
-      if (!id) continue;
+      const id = entityIdOf(table, row);
+      if (!id || (table === 'settings' && isDeviceSetting(id))) continue;
       ops.push({
         id: `${prefix}:${table}:${id}`,
         entityType: table,
         entityId: id,
-        op: 'upsert',
+        op: row.deleted_at ? 'delete' : 'upsert',
         payload: JSON.stringify(row),
         createdAt: args.now,
         retryCount: 0,

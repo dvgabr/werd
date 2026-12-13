@@ -152,6 +152,7 @@ export interface Settings {
   syncLastAt: string | null;
   /** Where the last pull stopped, so the next one continues instead of re-reading everything. */
   syncCursor: string | null;
+  syncLastError: string | null;
   /** Last day whose activity snapshot was frozen, so startup only does the new days. */
   snapshotThrough: string | null;
   /** UTC offset in minutes when reminders were last planned, so a change of zone is noticed. */

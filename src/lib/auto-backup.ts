@@ -1,7 +1,7 @@
 import { cloudProvider } from '../cloud';
 import { createBackupStore } from '../cloud/backup-store';
 import { resolveCloudConfig } from '../cloud/config';
-import { secureSessionStore } from '../auth/session';
+import { restoreCloudSession } from '../auth/session';
 import { exportBackup } from '../db/backup';
 import { saveSettingsPatch } from '../db/repositories';
 import { backupObjectPath, isBackupDue } from './backup-schedule';
@@ -22,12 +22,10 @@ export async function maybeAutoBackup(settings: Settings): Promise<{ uploaded: b
   }
   const config = resolveCloudConfig(process.env);
   if (!config) return { uploaded: false, error: null };
-  const session = await secureSessionStore.load();
-  if (!session?.accessToken) return { uploaded: false, error: null };
-
   try {
     const provider = cloudProvider();
-    if (provider.id === 'none') return { uploaded: false, error: null };
+    const session = await restoreCloudSession(provider);
+    if (!session?.accessToken) return { uploaded: false, error: null };
     const backup = await exportBackup(settings as unknown as Record<string, unknown>);
     const store = createBackupStore(config, session.accessToken);
     const at = new Date();

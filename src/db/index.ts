@@ -1,3 +1,5 @@
+import { serializeSync } from '../sync/exclusive';
+import { resumeCapture, serializeLocalWrite, suspendCapture } from './sync-write';
 import * as SQLite from 'expo-sqlite';
 import { MIGRATIONS } from './schema';
 import { resetStatements } from './tables';
@@ -10,19 +12,18 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   const current = row?.user_version ?? 0;
   for (const migration of MIGRATIONS) {
     if (migration.version <= current) continue;
-    // Statements run one by one: a column that already exists (a half-applied
-    // migration, or a database created by a build in between) must not block the
-    // rest of the migration or leave the app unable to write.
-    for (const sql of migration.statements) {
-      try {
-        await db.execAsync(sql);
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        if (/duplicate column name|already exists/i.test(message)) continue;
-        throw e;
+    // Set user_version in the same transaction so failed canonicalization
+    // cannot leave a half-upgraded database or silently drop a row.
+    await db.withTransactionAsync(async () => {
+      for (const sql of migration.statements) {
+        try { await db.execAsync(sql); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/duplicate column name|already exists/i.test(message)) throw error;
+        }
       }
-    }
-    await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+    });
   }
 }
 
@@ -61,12 +62,18 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
  * instead of surviving a "delete everything" the user asked for.
  */
 export async function resetDatabase(): Promise<void> {
+  return serializeSync(() => serializeLocalWrite(resetDatabaseLocal));
+}
+
+async function resetDatabaseLocal(): Promise<void> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_expo%'",
   );
   const statements = resetStatements(rows.map((r) => r.name));
   await db.withTransactionAsync(async () => {
-    for (const sql of statements) await db.execAsync(sql);
+    await db.runAsync(suspendCapture);
+    for (const sql of statements) if (sql !== 'DELETE FROM sync_capture_guard') await db.execAsync(sql);
+    await db.runAsync(resumeCapture);
   });
 }

@@ -9,12 +9,13 @@
 import { CloudError } from '../sync/types';
 import { BackupError } from '../db/backup-format';
 
-export type ErrorKind = 'network' | 'database' | 'storage' | 'auth' | 'validation' | 'unconfigured' | 'unknown';
+export type ErrorKind = 'network' | 'database' | 'storage' | 'auth' | 'validation' | 'unconfigured' | 'account-mismatch' | 'unknown';
 
 export function classifyError(e: unknown): ErrorKind {
   if (e instanceof CloudError) {
     if (e.code === 'NETWORK') return 'network';
     if (e.code === 'NO_SESSION' || e.code === 'INVALID_CREDENTIALS') return 'auth';
+    if (e.code === 'ACCOUNT_MISMATCH') return 'account-mismatch';
     if (e.code === 'UNCONFIGURED') return 'unconfigured';
     return 'unknown';
   }
@@ -40,6 +41,8 @@ export function errorMessageKey(kind: ErrorKind): string {
       return 'err.auth';
     case 'validation':
       return 'err.validation';
+    case 'account-mismatch':
+      return 'sync.accountMismatch';
     case 'unconfigured':
       return 'account.notConfigured';
     default:

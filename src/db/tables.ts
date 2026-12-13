@@ -42,7 +42,7 @@ export type UserTable = (typeof USER_TABLES)[number];
  * They are never part of a backup (a queue of pending uploads is not something to
  * restore onto another device) but they are still emptied by "delete everything".
  */
-export const NOT_BACKED_UP = ['sync_ops', 'sync_conflicts'] as const;
+export const NOT_BACKED_UP = ['sync_ops', 'sync_conflicts', 'sync_capture_guard', 'sync_pull_state', 'sync_row_version', 'sync_owner'] as const;
 
 /** Tables in the order rows must be deleted (children first). */
 export const USER_TABLES_DELETE_ORDER = [...USER_TABLES].reverse();

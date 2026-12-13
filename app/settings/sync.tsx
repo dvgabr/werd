@@ -9,10 +9,11 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { Button } from '../../src/components/controls';
 import { space } from '../../src/theme';
 import { cloudProvider } from '../../src/cloud';
-import { errorKeyFor } from '../../src/lib/errors';
-import { secureSessionStore } from '../../src/auth/session';
+import { errorKeyFor, errorMessageKey, type ErrorKind } from '../../src/lib/errors';
+import { restoreCloudSession, secureSessionStore } from '../../src/auth/session';
 import { pendingCount } from '../../src/db/sync-ops';
 import { dismissConflict, listConflicts, takeRemoteConflict, type StoredConflict } from '../../src/db/sync-apply';
+import { loadSettingsRow } from '../../src/db/repositories';
 import { syncOnce } from '../../src/sync/engine';
 import { tableLabel } from '../../src/lib/data-export';
 
@@ -26,8 +27,9 @@ export default function SyncScreen() {
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const router = useRouter();
-  const settings = useStore((s) => s.settings);
   const provider = cloudProvider();
+  const [lastAt, setLastAt] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<ErrorKind | null>(null);
   const [pending, setPending] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,18 +40,22 @@ export default function SyncScreen() {
     setPending(await pendingCount());
     setSignedIn(Boolean(await secureSessionStore.load()));
     setConflicts(await listConflicts());
+    const sync = await loadSettingsRow();
+    setLastAt(sync.syncLastAt ?? null);
+    setLastError(sync.syncLastError as ErrorKind | null ?? null);
   }, []);
 
   useEffect(() => {
     queueMicrotask(() => {
-      void refresh();
+      void refresh().catch((e) => setMessage(t(errorKeyFor(e))));
     });
-  }, [refresh]);
+  }, [refresh, t]);
 
   const syncNow = async () => {
     setBusy(true);
     setMessage(null);
     try {
+      await restoreCloudSession(provider);
       const outcome = await syncOnce(provider);
       // syncOnce already stored the timestamp and the cursor; reflect them in the store
       // without writing settings again (a second write would fight the cursor).
@@ -76,10 +82,12 @@ export default function SyncScreen() {
     setBusy(true);
     try {
       if (takeCloud) await takeRemoteConflict(conflict);
-      else await dismissConflict(conflict.id);
+      else await dismissConflict(conflict.id, conflict.remote.serverVersion);
       const state = useStore.getState();
       await state.loadDay(state.date);
       await refresh();
+    } catch (e) {
+      setMessage(t(errorKeyFor(e)));
     } finally {
       setBusy(false);
     }
@@ -100,7 +108,7 @@ export default function SyncScreen() {
             {t('sync.pendingLine', { n: pending })}
           </T>
           <T variant="small" color={colors.textMuted}>
-            {settings.syncLastAt ? t('sync.lastAt', { at: settings.syncLastAt.slice(0, 16).replace('T', ' ') }) : t('sync.never')}
+            {lastAt ? t('sync.lastAt', { at: lastAt.slice(0, 16).replace('T', ' ') }) : t('sync.never')}
           </T>
         </Card>
 
@@ -120,6 +128,7 @@ export default function SyncScreen() {
           </Card>
         </View>
 
+        {lastError ? <T variant="small" color={colors.textMuted}>{t(errorMessageKey(lastError))}</T> : null}
         {message ? (
           <T variant="small" color={colors.primary}>
             {message}

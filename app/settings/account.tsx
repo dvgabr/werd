@@ -9,10 +9,11 @@ import { Button } from '../../src/components/controls';
 import { space } from '../../src/theme';
 import { cloudProvider } from '../../src/cloud';
 import { errorKeyFor } from '../../src/lib/errors';
-import { secureSessionStore, type StoredSession } from '../../src/auth/session';
+import { restoreCloudSession, secureSessionStore, type StoredSession } from '../../src/auth/session';
 import { exportBackup } from '../../src/db/backup';
 import { enqueueMany, pendingCount } from '../../src/db/sync-ops';
-import { migrationOps, verifyCounts } from '../../src/sync/migrate';
+import { migrationOps } from '../../src/sync/migrate';
+import { syncOnce } from '../../src/sync/engine';
 
 /**
  * Account (Stage 6 Phase B). Optional by design: the app is fully usable as a
@@ -33,25 +34,15 @@ export default function AccountScreen() {
   const [pending, setPending] = useState(0);
 
   const refresh = useCallback(async () => {
-    const stored = await secureSessionStore.load();
-    if (stored && provider.id !== 'none') {
-      // Re-attach the session kept in secure storage after an app restart.
-      const restored = await provider.auth
-        .restore({ access: stored.accessToken, refresh: stored.refreshToken, expiresAt: stored.expiresAt })
-        .catch(() => null);
-      if (!restored) await secureSessionStore.clear();
-      setSession(restored ? stored : null);
-    } else {
-      setSession(stored);
-    }
+    setSession(await restoreCloudSession(provider));
     setPending(await pendingCount());
   }, [provider]);
 
   useEffect(() => {
     queueMicrotask(() => {
-      void refresh();
+      void refresh().catch((e) => { setSession(null); setMessage(t(errorKeyFor(e))); });
     });
-  }, [refresh]);
+  }, [refresh, t]);
 
   const fail = (e: unknown) => t(errorKeyFor(e));
 
@@ -119,16 +110,10 @@ export default function AccountScreen() {
       const backup = await exportBackup();
       const ops = migrationOps({ tables: backup.tables as Record<string, Record<string, unknown>[]>, now: new Date().toISOString() });
       await enqueueMany(ops);
-      const expected: Record<string, number> = {};
-      for (const op of ops) expected[op.entityType] = (expected[op.entityType] ?? 0) + 1;
-      const result = await provider.store.push(ops);
-      const accepted: Record<string, number> = {};
-      for (const op of ops) {
-        if (result.accepted.includes(op.id)) accepted[op.entityType] = (accepted[op.entityType] ?? 0) + 1;
-      }
-      const check = verifyCounts(expected, accepted);
+      const result = await syncOnce(provider);
       await refresh();
-      setMessage(check.ok ? t('account.migrated', { n: ops.length }) : t('account.migratePartial'));
+      setMessage(result.rejected || result.conflicts || await pendingCount()
+        ? t('account.migratePartial') : t('account.migrated', { n: result.pushed }));
     });
 
   if (provider.id === 'none') {

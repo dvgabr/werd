@@ -16,6 +16,7 @@ export type SyncOp = {
   op: SyncOpKind;
   /** JSON of the row as it was written locally. Never the bundled content. */
   payload: string | null;
+  baseVersion?: string;
   createdAt: string;
   retryCount: number;
   status: 'pending' | 'sent' | 'failed';
@@ -26,7 +27,9 @@ export type PushResult = {
   /** Operation ids the server accepted. */
   accepted: string[];
   /** Operation ids it refused, with a reason code the UI can explain. */
-  rejected: { id: string; reason: string }[];
+  rejected: { id: string; reason: string; current?: RemoteChange }[];
+  versions?: Record<string, string>;
+  written?: Record<string, RemoteChange>;
 };
 
 export type RemoteChange = {
@@ -37,9 +40,11 @@ export type RemoteChange = {
   /** Server time of the change, used to order what comes back. */
   updatedAt: string;
   rev: number;
+  serverVersion?: string;
 };
 
-export type PullResult = { changes: RemoteChange[]; cursor: string | null };
+export type PullCursors = Partial<Record<import('../db/tables').UserTable, string>>;
+export type PullResult = { changes: RemoteChange[]; cursors: PullCursors; hasMore: boolean };
 
 export type Session = {
   userId: string;
@@ -64,7 +69,7 @@ export interface CloudAuth {
 
 export interface CloudStore {
   push(ops: SyncOp[]): Promise<PushResult>;
-  pull(since: string | null, limit?: number): Promise<PullResult>;
+  pull(since: PullCursors | null, limit?: number): Promise<PullResult>;
   /** Removes the user's cloud rows. Only ever called by an explicit user action. */
   deleteAll(): Promise<void>;
 }
@@ -81,7 +86,7 @@ export interface CloudProvider {
 
 /** A refusal the UI can turn into a sentence, instead of a raw provider error. */
 export class CloudError extends Error {
-  code: 'UNCONFIGURED' | 'NO_SESSION' | 'NETWORK' | 'REJECTED' | 'INVALID_CREDENTIALS' | 'UNKNOWN';
+  code: 'UNCONFIGURED' | 'NO_SESSION' | 'NETWORK' | 'REJECTED' | 'INVALID_CREDENTIALS' | 'ACCOUNT_MISMATCH' | 'UNKNOWN';
   constructor(code: CloudError['code'], detail?: string) {
     super(detail ?? code);
     this.name = 'CloudError';

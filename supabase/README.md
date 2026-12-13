@@ -9,13 +9,14 @@
 
 - `schema.sql` — ٢٥ جدولًا: مرآة لجداول المستخدم في SQLite + `user_id` + أعمدة المزامنة
   (`updated_at`, `deleted_at`, `rev`, `device_id`) + فهارس على `(user_id, updated_at)`.
+- `002_ordering.sql` — ترتيب السحب (`change_order`) لكل جدول، وإصدار الصف (`version`) ودالة الكتابة المشروطة `werd_sync_write`.
 - `policies.sql` — RLS مفعّلة على كل جدول، وسياسة قراءة/إضافة/تعديل/حذف لكل جدول
   مربوطة بـ`auth.uid() = user_id`.
 
 ## خطوات الإعداد (على حساب حقيقي)
 
 1. اعمل مشروع Supabase جديد.
-2. نفّذ `schema.sql` بعدين `policies.sql` من SQL editor.
+2. نفّذ `schema.sql` ثم `002_ordering.sql` ثم `policies.sql` من SQL editor. للترقية من إعداد موجود، نفّذ `002_ordering.sql` قبل نشر التطبيق الجديد. الإصدارات القديمة اللي بتكتب مباشرة مش متوافقة مع مسار الكتابة الجديد.
 3. شغّل «Email» في Authentication، وفعّل تأكيد البريد.
 4. حط الإعدادات في ملف بيئة محلي (مش في الريبو):
    ```

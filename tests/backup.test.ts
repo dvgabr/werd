@@ -107,9 +107,9 @@ test('B2: a backup round trip restores every row of every table', () => {
   target.prepare("INSERT INTO daily_records (id, activity_id, date, value, target, completed) VALUES ('old','a','2020-01-01',1,1,1)").run();
 
   const statements = restoreStatements(file, allowedColumnsOf(target));
-  target.exec('BEGIN');
+  target.exec('BEGIN; INSERT INTO sync_capture_guard VALUES (1);');
   for (const s of statements) target.prepare(s.sql).run(...(s.params as never[]));
-  target.exec('COMMIT');
+  target.exec('DELETE FROM sync_capture_guard; COMMIT;');
 
   for (const table of USER_TABLES) {
     assert.deepEqual(rowsOf(target, table), rowsOf(source, table), `${table} survived the round trip`);

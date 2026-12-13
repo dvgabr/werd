@@ -16,8 +16,10 @@ import { watchConnectivity } from '../sync/network';
  */
 export function useDayRollover(): void {
   const syncDay = useStore((s) => s.syncDay);
+  const ready = useStore((s) => s.ready);
 
   useEffect(() => {
+    if (!ready) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const armMidnight = () => {
@@ -32,17 +34,28 @@ export function useDayRollover(): void {
       }, wait);
     };
 
+    const autoSync = async (force = false) => {
+      if (await maybeAutoSync(useStore.getState().settings.syncLastAt, Date.now(), { force })) {
+        const state = useStore.getState();
+        await state.loadDay(state.date);
+      }
+    };
+    const runAutoSync = (force = false) => {
+      void autoSync(force).catch(() => console.warn('Automatic sync: could not reload local records'));
+    };
     armMidnight();
+    // Restore the secure session at startup before attempting cloud writes.
+    runAutoSync();
     // The queue moves the moment the network comes back, not only on foreground.
     const stopWatching = watchConnectivity(() => {
-      void maybeAutoSync(useStore.getState().settings.syncLastAt, Date.now(), { force: true });
+      runAutoSync(true);
     });
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       void syncDay();
       const current = useStore.getState().settings;
       void maybeAutoBackup(current);
-      void maybeAutoSync(current.syncLastAt);
+      runAutoSync();
       armMidnight();
     });
 
@@ -51,5 +64,5 @@ export function useDayRollover(): void {
       sub.remove();
       stopWatching();
     };
-  }, [syncDay]);
+  }, [ready, syncDay]);
 }

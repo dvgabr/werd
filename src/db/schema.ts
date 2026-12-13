@@ -1,3 +1,6 @@
+import { canonicalizeNaturalIds } from './natural-keys';
+import { captureMigrations } from './sync-write';
+
 export type Migration = { version: number; statements: string[] };
 
 /**
@@ -429,6 +432,22 @@ export const MIGRATIONS: Migration[] = [
         created_at TEXT NOT NULL
       );`,
       `CREATE INDEX IF NOT EXISTS idx_conflicts_entity ON sync_conflicts(entity_type, entity_id);`,
+    ],
+  },
+  {
+    version: 10,
+    statements: [
+      'ALTER TABLE settings ADD COLUMN updated_at TEXT',
+      'ALTER TABLE settings ADD COLUMN deleted_at TEXT',
+      'ALTER TABLE settings ADD COLUMN rev INTEGER NOT NULL DEFAULT 0',
+      'CREATE TABLE IF NOT EXISTS sync_capture_guard (id INTEGER PRIMARY KEY CHECK (id = 1))',
+      'CREATE TABLE IF NOT EXISTS sync_pull_state (user_id TEXT PRIMARY KEY NOT NULL, cursors TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS sync_owner (id INTEGER PRIMARY KEY CHECK (id = 1), user_id TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS sync_row_version (entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY (entity_type, entity_id))',
+      'ALTER TABLE sync_ops ADD COLUMN payload_format INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE sync_conflicts ADD COLUMN remote_version TEXT',
+      ...canonicalizeNaturalIds,
+      ...captureMigrations,
     ],
   },
 ];

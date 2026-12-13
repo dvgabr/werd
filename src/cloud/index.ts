@@ -11,7 +11,10 @@ import type { CloudProvider } from '../sync/types';
  * plainly in the UI. Keys come from the environment at build time
  * (EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY), never from source.
  */
-export function resolveCloudConfig(env: Record<string, string | undefined> = process.env) {
+export function resolveCloudConfig(env: Record<string, string | undefined> = {
+  EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+}) {
   return resolve(env, (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>);
 }
 

@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifLastRun: null,
   syncLastAt: null,
   syncCursor: null,
+  syncLastError: null,
   snapshotThrough: null,
   tzOffsetMinutes: null,
   backupFrequency: 'off' as const,

@@ -1,3 +1,6 @@
+import { serializeSync } from '../sync/exclusive';
+import { resumeCapture, restoreSyncCleanup, serializeLocalWrite, suspendCapture } from './sync-write';
+import { canonicalizeNaturalIds } from './natural-keys';
 import { getDb } from './index';
 import { MIGRATIONS } from './schema';
 import { USER_TABLES, type UserTable } from './tables';
@@ -65,6 +68,10 @@ export async function readBackup(text: string): Promise<{ file: BackupFile; summ
  * left behind: it either lands completely or the database is untouched.
  */
 export async function restoreBackup(data: BackupFile): Promise<Record<string, number>> {
+  return serializeSync(() => serializeLocalWrite(() => restoreBackupLocal(data)));
+}
+
+async function restoreBackupLocal(data: BackupFile): Promise<Record<string, number>> {
   const db = await getDb();
   const allowed = await allowedColumns();
   const statements = restoreStatements(data, allowed);
@@ -72,6 +79,7 @@ export async function restoreBackup(data: BackupFile): Promise<Record<string, nu
   for (const table of USER_TABLES) restored[table] = data.tables[table]?.length ?? 0;
 
   await db.withTransactionAsync(async () => {
+    await db.runAsync(suspendCapture);
     for (const { sql, params } of statements) {
       await db.runAsync(sql, ...(params as never[]));
     }
@@ -80,6 +88,9 @@ export async function restoreBackup(data: BackupFile): Promise<Record<string, nu
       const got = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
       if ((got?.n ?? 0) !== expected) throw new BackupError('COUNT_MISMATCH', table);
     }
+    for (const sql of restoreSyncCleanup) await db.runAsync(sql);
+    for (const sql of canonicalizeNaturalIds) await db.execAsync(sql);
+    await db.runAsync(resumeCapture);
   });
 
   return restored;

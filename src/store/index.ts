@@ -106,7 +106,6 @@ import { writeFailureKind } from '../lib/write-errors';
 import { rolloverDecision } from '../lib/day-rollover';
 import { daysToBackfill } from '../lib/snapshot-backfill';
 import { currentOffsetMinutes, timezoneChanged } from '../lib/timezone-watch';
-import { withQueue } from '../sync/outbox';
 
 type State = {
   ready: boolean;
@@ -267,28 +266,28 @@ function guardWrite<T extends (...args: never[]) => Promise<unknown>>(fn: T): T 
 
 
 /** Repository write functions, guarded: a failed write is reported and kept for a retry. */
-const upsertDaily = guardWrite(withQueue(upsertDailyRaw, (rec: DailyRecord) => ({ table: 'daily_records', id: rec.id, payload: rec })));
-const upsertPrayer = guardWrite(withQueue(upsertPrayerRaw, (rec: PrayerRecord) => ({ table: 'prayer_records', id: rec.id, payload: rec })));
-const upsertDhikr = guardWrite(withQueue(upsertDhikrRaw, (rec: DhikrSession) => ({ table: 'dhikr_sessions', id: rec.id, payload: rec })));
-const upsertFasting = guardWrite(withQueue(upsertFastingRaw, (rec: FastingRecord) => ({ table: 'fasting_records', id: rec.id, payload: rec })));
-const insertQuran = guardWrite(withQueue(insertQuranRaw, (rec: QuranRecord) => ({ table: 'quran_records', id: rec.id, payload: rec })));
-const insertBookmark = guardWrite(withQueue(insertBookmarkRaw, (b: Bookmark) => ({ table: 'bookmarks', id: b.id, payload: b })));
-const deleteBookmark = guardWrite(withQueue(deleteBookmarkRaw, (id: string) => ({ table: 'bookmarks', id, op: 'delete' as const })));
+const upsertDaily = guardWrite(upsertDailyRaw);
+const upsertPrayer = guardWrite(upsertPrayerRaw);
+const upsertDhikr = guardWrite(upsertDhikrRaw);
+const upsertFasting = guardWrite(upsertFastingRaw);
+const insertQuran = guardWrite(insertQuranRaw);
+const insertBookmark = guardWrite(insertBookmarkRaw);
+const deleteBookmark = guardWrite(deleteBookmarkRaw);
 const updateBookmarkNotes = guardWrite(updateBookmarkNotesRaw);
-const insertReadingSession = guardWrite(withQueue(insertReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
-const updateReadingSession = guardWrite(withQueue(updateReadingSessionRaw, (session: ReadingSession) => ({ table: 'reading_sessions', id: session.id, payload: session })));
+const insertReadingSession = guardWrite(insertReadingSessionRaw);
+const updateReadingSession = guardWrite(updateReadingSessionRaw);
 const deleteReadingSession = guardWrite(deleteReadingSessionRaw);
-const insertMemorization = guardWrite(withQueue(insertMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
-const updateMemorization = guardWrite(withQueue(updateMemorizationRaw, (rec: Memorization) => ({ table: 'memorization', id: rec.id, payload: rec })));
-const deleteMemorization = guardWrite(withQueue(deleteMemorizationRaw, (id: string) => ({ table: 'memorization', id, op: 'delete' as const })));
-const insertMemorizationReview = guardWrite(withQueue(insertMemorizationReviewRaw, (review: MemorizationReview) => ({ table: 'memorization_reviews', id: review.id, payload: review })));
+const insertMemorization = guardWrite(insertMemorizationRaw);
+const updateMemorization = guardWrite(updateMemorizationRaw);
+const deleteMemorization = guardWrite(deleteMemorizationRaw);
+const insertMemorizationReview = guardWrite(insertMemorizationReviewRaw);
 const completeMemorizationReview = guardWrite(completeMemorizationReviewRaw);
 const deleteMemorizationReview = guardWrite(deleteMemorizationReviewRaw);
 const rescheduleMemorizationReview = guardWrite(rescheduleMemorizationReviewRaw);
-const insertHadithRead = guardWrite(withQueue(insertHadithReadRaw, (rec: HadithRead) => ({ table: 'hadith_reads', id: rec.id, payload: rec })));
-const insertTafsirRead = guardWrite(withQueue(insertTafsirReadRaw, (rec: TafsirRead) => ({ table: 'tafsir_reads', id: rec.id, payload: rec })));
-const upsertReminder = guardWrite(withQueue(upsertReminderRaw, (rec: Reminder) => ({ table: 'reminders', id: rec.id, payload: rec })));
-const deleteReminder = guardWrite(withQueue(deleteReminderRaw, (id: string) => ({ table: 'reminders', id, op: 'delete' as const })));
+const insertHadithRead = guardWrite(insertHadithReadRaw);
+const insertTafsirRead = guardWrite(insertTafsirReadRaw);
+const upsertReminder = guardWrite(upsertReminderRaw);
+const deleteReminder = guardWrite(deleteReminderRaw);
 const insertHabitCategory = guardWrite(insertHabitCategoryRaw);
 const updateHabitCategory = guardWrite(updateHabitCategoryRaw);
 const deleteHabitCategory = guardWrite(deleteHabitCategoryRaw);

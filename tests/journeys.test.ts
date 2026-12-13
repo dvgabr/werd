@@ -180,7 +180,9 @@ test('J4: أوفلاين ← طابور ← مزامنة وهمية ← الطا
     const stmt = queueStatement(op);
     d.prepare(stmt.sql).run(...(stmt.params as never[]));
   }
+  d.exec('INSERT INTO sync_capture_guard VALUES (1)');
   insertPrayer(d, prayer('2026-12-12', 'fajr', 'ontime'));
+  d.exec('DELETE FROM sync_capture_guard');
 
   const queued = d.prepare("SELECT * FROM sync_ops WHERE status = 'pending'").all() as unknown as Record<string, unknown>[];
   const mapped: SyncOp[] = queued.map((r) => ({

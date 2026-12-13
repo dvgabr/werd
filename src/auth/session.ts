@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { createSessionRestorer } from './restore-session';
 import { Platform } from 'react-native';
 
 /**
@@ -22,12 +23,8 @@ let memory: StoredSession | null = null;
 export const secureSessionStore: SessionStore = {
   async load() {
     if (Platform.OS === 'web') return memory;
-    try {
-      const raw = await SecureStore.getItemAsync(KEY);
-      return raw ? (JSON.parse(raw) as StoredSession) : null;
-    } catch {
-      return null;
-    }
+    const raw = await SecureStore.getItemAsync(KEY);
+    return raw ? JSON.parse(raw) as StoredSession : null;
   },
   async save(session) {
     if (Platform.OS === 'web') {
@@ -46,3 +43,5 @@ export const secureSessionStore: SessionStore = {
     }
   },
 };
+
+export const restoreCloudSession = createSessionRestorer(secureSessionStore);
