@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
-import { Card, PageHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader } from '../../src/components/layout';
 import { Meter } from '../../src/components/Bars';
 import { radius, space } from '../../src/theme';
 import { dhikrBetween } from '../../src/db/repositories';
@@ -53,9 +53,9 @@ export default function AdhkarLogScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader title={t('adhkar.logTitle')} subtitle={t('adhkar.logSubtitle')} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(3) }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(3) }}>
         {rows === null ? (
           <T variant="small" color={colors.textFaint}>
             {t('common.loading')}
@@ -103,7 +103,7 @@ export default function AdhkarLogScreen() {
           })
         )}
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 

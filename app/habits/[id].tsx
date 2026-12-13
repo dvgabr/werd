@@ -6,7 +6,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader, SectionHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader, SectionHeader } from '../../src/components/layout';
 import { CategoryBar, Meter } from '../../src/components/Bars';
 import { Button } from '../../src/components/controls';
 import { DetailRow, Stat } from '../../src/components/Stat';
@@ -103,14 +103,14 @@ export default function HabitDetailScreen() {
 
   if (!habit) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen scroll={false}>
         <PageHeader title={t('habits.title')} />
         <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
           <T variant="body" color={colors.textMuted} align="center">
             {t('habits.missing')}
           </T>
         </View>
-      </View>
+      </Screen>
     );
   }
 
@@ -142,12 +142,12 @@ export default function HabitDetailScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader
         title={habit.titleAr}
         subtitle={`${scheduleText} · ${t('habit.target')} ${latinDigits(String(habit.target))}`}
       />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
         <Card style={{ gap: space(3) }}>
           <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <View style={[styles.badge, { backgroundColor: colors.primarySoft }]}>
@@ -269,7 +269,7 @@ export default function HabitDetailScreen() {
           <Button label={t('habit.duplicate')} variant="ghost" onPress={duplicate} />
         </View>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 

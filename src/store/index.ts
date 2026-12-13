@@ -97,7 +97,7 @@ import { scheduleFor } from '../lib/prayer';
 import { activityDue } from '../lib/report';
 import { QURAN_UNIT_LABEL, normaliseQuranUnit, wirdGoal, wirdValue } from '../lib/quran-wird';
 import { resolveTafsirSource } from '../data/tafsir-sources';
-import { clampTafsirFontSize } from '../lib/tafsir';
+import { clampTafsirFontSize, resolveTafsirAlign, resolveTafsirSpacing } from '../lib/tafsir';
 import { clampAdhkarFontSize, resolveAdhkarCompletion } from '../lib/adhkar';
 import { resolveReaderAlign } from '../lib/reader';
 import { adhkar } from '../data/content';
@@ -357,7 +357,8 @@ export const useStore = create<State>()((set, get) => ({
         adhkarCompletion: resolveAdhkarCompletion(clean.adhkarCompletion ?? DEFAULT_SETTINGS.adhkarCompletion),
         adhkarAlign: resolveReaderAlign(clean.adhkarAlign ?? DEFAULT_SETTINGS.adhkarAlign),
         tafsirFontSize: clampTafsirFontSize(clean.tafsirFontSize ?? DEFAULT_SETTINGS.tafsirFontSize),
-        tafsirAlign: resolveReaderAlign(clean.tafsirAlign ?? DEFAULT_SETTINGS.tafsirAlign),
+        tafsirAlign: resolveTafsirAlign(clean.tafsirAlign),
+        tafsirSpacing: resolveTafsirSpacing(clean.tafsirSpacing),
       };
       await seedMissingDefaults(settings);
       const activities = (await listActivities()).filter((a) => !a.archived);

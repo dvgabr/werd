@@ -1,3 +1,4 @@
+import { TafsirReadingSettings, useTafsirReadingStyle } from '../../src/features/reading/TafsirReadingSettings';
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -6,12 +7,14 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { tafsirProvider } from '../../src/content';
 import { latinDigits } from '../../src/lib/format';
+import { tafsirAyahLineHeight, tafsirAyahSize } from '../../src/lib/tafsir';
 
 export default function TafsirReaderScreen() {
+  const readingStyle = useTafsirReadingStyle();
   const params = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors } = useTheme();
@@ -29,14 +32,14 @@ export default function TafsirReaderScreen() {
 
   if (!item) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen scroll={false}>
         <PageHeader title={t('tafsir.title')} subtitle={t('tafsir.subtitle')} />
         <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
           <T variant="body" color={colors.textMuted} align="center">
             {lang === 'ar' ? 'هذا التفسير غير متاح.' : 'This tafsir is not available.'}
           </T>
         </View>
-      </View>
+      </Screen>
     );
   }
 
@@ -44,16 +47,27 @@ export default function TafsirReaderScreen() {
   const next = index < all.length - 1 ? all[index + 1] : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <PageHeader title={item.ref} subtitle={item.surah} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
+    <Screen scroll={false}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <PageHeader title={item.ref} subtitle={item.surah} actions={<TafsirReadingSettings preview={item.text} />} />
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
         <Card tone="primarySoft" style={{ borderColor: 'transparent' }}>
-          <T variant="quran" color={colors.primary} style={{ lineHeight: 40 }}>
+          <T
+            variant="quran"
+            color={colors.primary}
+            style={{
+              textAlign: 'right',
+              writingDirection: 'rtl',
+              fontSize: tafsirAyahSize(readingStyle.fontSize),
+              lineHeight: tafsirAyahLineHeight(readingStyle.fontSize),
+            }}
+          >
             {`${item.ayah} ﴿${latinDigits(String(item.numberInSurah))}﴾`}
           </T>
         </Card>
         <Card>
-          <T variant="body" style={{ lineHeight: 30 }}>
+          <T variant="body" style={readingStyle}>
             {item.text}
           </T>
           <View style={{ marginTop: space(4) }}>
@@ -104,11 +118,12 @@ export default function TafsirReaderScreen() {
           </Pressable>
         </View>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
   action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space(2), paddingVertical: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
   navBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space(2), paddingVertical: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
 });

@@ -266,8 +266,8 @@ export function HisnReader({
                         styles.card,
                         {
                           backgroundColor: complete ? colors.primarySoft : colors.surface,
-                          borderColor: focused === key ? colors.primary : complete ? 'transparent' : colors.border,
-                          borderWidth: focused === key ? 1.5 : StyleSheet.hairlineWidth,
+                          borderColor: focused === key ? colors.primary : complete ? colors.surfaceAlt : colors.border,
+                          borderWidth: 1.5,
                           opacity: pressed ? 0.92 : 1,
                         },
                       ]}
@@ -341,7 +341,6 @@ export function HisnReader({
                         )}
                         {complete ? <Icon name="check" size={15} color={colors.primary} strokeWidth={2.6} /> : null}
                       </View>
-                      {!complete ? <T variant="small" weight="semibold" color={colors.primary} style={{ marginTop: space(2) }}>{t('counterReset.tap')}</T> : null}
                     </Pressable>
                   );
                 })}

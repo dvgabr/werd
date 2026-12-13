@@ -201,7 +201,8 @@ export interface Settings {
   adhkarAlign: ReaderAlign;
   /** Tafsir reader: commentary size in points and text alignment. */
   tafsirFontSize: number;
-  tafsirAlign: ReaderAlign;
+  tafsirAlign: ReaderAlign | 'justify';
+  tafsirSpacing: 'normal' | 'wide';
   /** Show the running total and round under the counter. */
   tasbeehShowTotal: boolean;
   /** Hadith module: how many hadith a day, and where the user stopped (Stage 3 §3.2/3.4). */

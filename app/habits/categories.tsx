@@ -5,7 +5,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader, SectionHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader, SectionHeader } from '../../src/components/layout';
 import { Button } from '../../src/components/controls';
 import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
@@ -60,9 +60,9 @@ export default function HabitCategoriesScreen() {
   const countOf = (id: string) => activities.filter((a) => a.categoryId === id && !a.archived).length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader title={t('habitCats.title')} subtitle={t('habitCats.subtitle')} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
         <View>
           <SectionHeader title={t('habitCats.mine')} action={t('habitCats.new')} onAction={startNew} />
           <Card padded={false}>
@@ -160,7 +160,7 @@ export default function HabitCategoriesScreen() {
           </T>
         </View>
       </Sheet>
-    </View>
+    </Screen>
   );
 }
 

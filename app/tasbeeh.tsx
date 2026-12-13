@@ -274,9 +274,6 @@ export default function Tasbeeh() {
         <T variant="body" color={colors.textMuted} align="center" numberOfLines={2} style={{ marginTop: space(4), paddingHorizontal: space(6) }}>
           {phrase ? (phrase.custom ? phrase.text : phrase.title) : ''}
         </T>
-        <T variant="tiny" color={reached ? colors.success : colors.textFaint} style={{ marginTop: space(2) }}>
-          {reached ? t('tasbeeh.reached') : t('counterReset.tap')}
-        </T>
         {settings.tasbeehShowTotal ? (
           <View style={[styles.metaRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <T variant="small" muted style={styles.ltrNumbers}>

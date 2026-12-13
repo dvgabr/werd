@@ -8,27 +8,20 @@ import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Meter } from '../../../src/components/Bars';
-import { Card, PageHeader, SectionHeader } from '../../../src/components/layout';
-import { Button, Segmented } from '../../../src/components/controls';
-import { Sheet } from '../../../src/components/Sheet';
-import { radius, space } from '../../../src/theme';
+import { Card, Screen, PageHeader } from '../../../src/components/layout';
+import { minTouch, radius, space } from '../../../src/theme';
 import { quranProvider, surahDisplayName } from '../../../src/content';
 import { latinDigits } from '../../../src/lib/format';
 import { loadTafsirSurah, type TafsirSurahData } from '../../../src/lib/tafsir-data';
 import {
-  TAFSIR_FONT_MAX,
-  TAFSIR_FONT_MIN,
-  stepTafsirFontSize,
   tafsirAyahLineHeight,
   tafsirAyahSize,
-  tafsirLineHeight,
   tafsirRefId,
   tafsirResumeAyah,
   tafsirSurahProgress,
 } from '../../../src/lib/tafsir';
-import { resolveReaderAlign } from '../../../src/lib/reader';
+import { TafsirReadingSettings, useTafsirReadingStyle } from '../../../src/features/reading/TafsirReadingSettings';
 import { resolveTafsirSource } from '../../../src/data/tafsir-sources';
-import type { ReaderAlign } from '../../../src/types';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -45,8 +38,7 @@ export default function TafsirSurahScreen() {
   const tafsirReads = useStore((s) => s.tafsirReads);
   const settings = useStore((s) => s.settings);
   const markTafsirRead = useStore((s) => s.markTafsirRead);
-  const updateSettings = useStore((s) => s.updateSettings);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const readingStyle = useTafsirReadingStyle();
   const [copied, setCopied] = useState<number | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -85,14 +77,14 @@ export default function TafsirSurahScreen() {
 
   if (!surah) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen scroll={false}>
         <PageHeader title={t('tafsir.title')} subtitle={t('tafsir.subtitle')} />
         <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
           <T variant="body" color={colors.textMuted} align="center">
             {lang === 'ar' ? 'هذه السورة غير متاحة.' : 'This surah is not available.'}
           </T>
         </View>
-      </View>
+      </Screen>
     );
   }
 
@@ -101,13 +93,7 @@ export default function TafsirSurahScreen() {
   const resume = tafsirResumeAyah(tafsirReads, source.id, number, total);
   const complete = progress.total > 0 && progress.read >= progress.total;
 
-  const fontSize = settings.tafsirFontSize;
-  const align = resolveReaderAlign(settings.tafsirAlign);
-  const canShrink = fontSize > TAFSIR_FONT_MIN;
-  const canGrow = fontSize < TAFSIR_FONT_MAX;
-  const adjustFont = (delta: number) => {
-    updateSettings({ tafsirFontSize: stepTafsirFontSize(fontSize, delta) }).catch(() => {});
-  };
+  const { fontSize } = readingStyle;
 
   const mark = (ayah: number) => {
     if (progress.readAyahs.has(ayah)) return;
@@ -152,47 +138,16 @@ export default function TafsirSurahScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <PageHeader
-        title={surahDisplayName(surah.name)}
-        subtitle={`${t('tafsir.ayahTotal').replace('{count}', latinDigits(String(total)))} · ${lang === 'ar' ? source.nameAr : source.nameEn}`}
-        actions={
-          <>
-            <Pressable
-              onPress={() => adjustFont(-1)}
-              disabled={!canShrink}
-              hitSlop={6}
-              style={[styles.headerBtn, { borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('tafsir.smallerText')}
-              accessibilityState={{ disabled: !canShrink }}
-            >
-              <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
-            </Pressable>
-            <Pressable
-              onPress={() => adjustFont(1)}
-              disabled={!canGrow}
-              hitSlop={6}
-              style={[styles.headerBtn, { borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('tafsir.largerText')}
-              accessibilityState={{ disabled: !canGrow }}
-            >
-              <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
-            </Pressable>
-            <Pressable
-              onPress={() => setSettingsOpen(true)}
-              hitSlop={6}
-              style={[styles.headerBtn, { borderColor: colors.border }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('tafsir.readingSettings')}
-            >
-              <Icon name="sliders" size={15} color={colors.text} />
-            </Pressable>
-          </>
-        }
-      />
-      <ScrollView
+    <Screen scroll={false}>
+      {/* Title and reading controls stay put; only the ayat scroll. */}
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <PageHeader
+          title={surahDisplayName(surah.name)}
+          subtitle={`${t('tafsir.ayahTotal').replace('{count}', latinDigits(String(total)))} · ${lang === 'ar' ? source.nameAr : source.nameEn}`}
+          actions={<TafsirReadingSettings preview={data?.ayahs[String(resume ?? 1)] ?? undefined} />}
+        />
+      </View>
+      <ScrollView style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}
         showsVerticalScrollIndicator={false}
       >
@@ -302,7 +257,8 @@ export default function TafsirSurahScreen() {
                 <T
                   variant="quran"
                   style={{
-                    textAlign: align,
+                    textAlign: 'right',
+                    writingDirection: 'rtl',
                     marginTop: space(3),
                     fontSize: tafsirAyahSize(fontSize),
                     lineHeight: tafsirAyahLineHeight(fontSize),
@@ -314,7 +270,7 @@ export default function TafsirSurahScreen() {
                   <T
                     variant="body"
                     color={colors.textMuted}
-                    style={{ textAlign: align, marginTop: space(3), fontSize, lineHeight: tafsirLineHeight(fontSize) }}
+                    style={[{ marginTop: space(3) }, readingStyle]}
                   >
                     {text}
                   </T>
@@ -357,100 +313,12 @@ export default function TafsirSurahScreen() {
         )}
       </ScrollView>
 
-      <Sheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        title={t('tafsir.readingSettings')}
-      >
-        <View style={{ gap: space(3) }}>
-          <SectionHeader title={t('tafsir.readingSection')} />
-          <Card>
-            <View style={[styles.sizeRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-              <View style={{ flex: 1 }}>
-                <T variant="body" weight="medium">
-                  {t('tafsir.textSize')}
-                </T>
-                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {t('tafsir.textSizeSub')}
-                </T>
-              </View>
-              <Pressable
-                onPress={() => adjustFont(-1)}
-                disabled={!canShrink}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('tafsir.smallerText')}
-              >
-                <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
-              </Pressable>
-              <View style={[styles.sizeChip, { backgroundColor: colors.surfaceAlt }]}>
-                <T variant="tiny" weight="semibold" color={colors.textMuted} style={{ writingDirection: 'ltr' }}>
-                  {String(fontSize)}
-                </T>
-              </View>
-              <Pressable
-                onPress={() => adjustFont(1)}
-                disabled={!canGrow}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('tafsir.largerText')}
-              >
-                <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
-              </Pressable>
-            </View>
-          </Card>
-
-          <Card>
-            <View style={{ gap: space(2) }}>
-              <T variant="body" weight="medium">
-                {t('tafsir.align')}
-              </T>
-              <T variant="tiny" color={colors.textFaint}>
-                {t('tafsir.alignSub')}
-              </T>
-              <Segmented<ReaderAlign>
-                options={[
-                  { key: 'right', label: t('tafsir.alignRight') },
-                  { key: 'center', label: t('tafsir.alignCenter') },
-                  { key: 'left', label: t('tafsir.alignLeft') },
-                ]}
-                value={align}
-                onChange={(v) => updateSettings({ tafsirAlign: v }).catch(() => {})}
-              />
-            </View>
-          </Card>
-
-          <Button
-            label={t('common.done')}
-            variant="secondary"
-            onPress={() => setSettingsOpen(false)}
-          />
-        </View>
-      </Sheet>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  headerBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  sizeRow: { alignItems: 'center', gap: space(2) },
-  sizeChip: {
-    minWidth: 34,
-    height: 26,
-    paddingHorizontal: space(2),
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
   progressRow: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
   resumeRow: { alignItems: 'center', gap: space(1.5) },
   center: { alignItems: 'center', paddingVertical: space(6) },
@@ -464,7 +332,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 5,
     paddingHorizontal: space(2.5),
-    height: 28,
+    minHeight: minTouch,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -479,8 +347,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   action: {
-    width: 30,
-    height: 30,
+    width: minTouch,
+    height: minTouch,
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',

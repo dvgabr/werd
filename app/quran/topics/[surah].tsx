@@ -7,7 +7,7 @@ import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Segmented } from '../../../src/components/controls';
 import { Sheet } from '../../../src/components/Sheet';
-import { Card, PageHeader, SectionHeader } from '../../../src/components/layout';
+import { Card, Screen, PageHeader, SectionHeader } from '../../../src/components/layout';
 import { radius, space } from '../../../src/theme';
 import { quranProvider, surahDisplayName } from '../../../src/content';
 import { latinDigits } from '../../../src/lib/format';
@@ -56,7 +56,7 @@ export default function SurahTopicsScreen() {
     : t('topics.title');
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader title={title} subtitle={subtitle} />
       <FlatList
         data={surah?.topics ?? []}
@@ -207,7 +207,7 @@ export default function SurahTopicsScreen() {
           </View>
         ) : null}
       </Sheet>
-    </View>
+    </Screen>
   );
 }
 

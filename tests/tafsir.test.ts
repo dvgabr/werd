@@ -14,12 +14,15 @@ import {
 import type { TafsirRead } from '../src/types';
 import {
   QURAN_AYAH_COUNT,
+  TAFSIR_ALIGN_OPTIONS,
   TAFSIR_FONT_MAX,
   TAFSIR_FONT_MIN,
   DEFAULT_TAFSIR_FONT_SIZE,
   clampTafsirFontSize,
   groupTafsirBySurah,
   parseTafsirRefId,
+  resolveTafsirAlign,
+  resolveTafsirSpacing,
   stepTafsirFontSize,
   tafsirAyahLineHeight,
   tafsirAyahSize,
@@ -232,11 +235,31 @@ test('tafsir reading preferences stay on their scale', () => {
   assert.equal(stepTafsirFontSize(26, 1), 27, 'an off-scale value snaps before stepping');
 
   assert.equal(tafsirLineHeight(15), 29, 'matches the previous commentary line height');
+  assert.equal(tafsirLineHeight(15, 'normal'), 29);
+  assert.equal(tafsirLineHeight(15, 'wide'), 33, 'wide spacing keeps the larger ratio');
+  assert.equal(tafsirLineHeight(15, 'nope'), 29, 'an unknown spacing falls back to normal');
+  assert.equal(tafsirLineHeight(19, 'wide'), 42);
   assert.equal(tafsirAyahSize(15), 22, 'matches the previous ayah size');
   assert.equal(tafsirAyahLineHeight(15), 40, 'matches the previous ayah line height');
 
   assert.equal(DEFAULT_SETTINGS.tafsirFontSize, 15);
   assert.equal(DEFAULT_SETTINGS.tafsirAlign, 'right');
+  assert.equal(DEFAULT_SETTINGS.tafsirSpacing, 'normal');
+});
+
+test('tafsir alignment accepts the three reader alignments and justification', () => {
+  assert.deepEqual(TAFSIR_ALIGN_OPTIONS, ['right', 'center', 'left', 'justify']);
+  for (const value of TAFSIR_ALIGN_OPTIONS) assert.equal(resolveTafsirAlign(value), value);
+  assert.equal(resolveTafsirAlign('justify'), 'justify');
+  assert.equal(resolveTafsirAlign('center'), 'center', 'the older centre setting still applies');
+  assert.equal(resolveTafsirAlign('nope'), 'right');
+  assert.equal(resolveTafsirAlign(undefined), 'right');
+  assert.equal(resolveTafsirAlign(null), 'right');
+
+  assert.equal(resolveTafsirSpacing('wide'), 'wide');
+  assert.equal(resolveTafsirSpacing('normal'), 'normal');
+  assert.equal(resolveTafsirSpacing('nope'), 'normal');
+  assert.equal(resolveTafsirSpacing(undefined), 'normal');
 });
 
 test('text alignment is shared by the adhkar and tafsir readers', () => {

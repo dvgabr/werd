@@ -7,7 +7,7 @@ import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Button } from '../../../src/components/controls';
 import { Sheet } from '../../../src/components/Sheet';
-import { Card, PageHeader, SectionHeader } from '../../../src/components/layout';
+import { Card, Screen, PageHeader, SectionHeader } from '../../../src/components/layout';
 import { radius, space } from '../../../src/theme';
 import { latinDigits } from '../../../src/lib/format';
 import {
@@ -154,7 +154,7 @@ export default function TopicsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader title={t('topics.title')} subtitle={subtitle} />
 
       <View style={{ paddingHorizontal: space(4), paddingBottom: space(3), gap: space(2) }}>
@@ -398,7 +398,7 @@ export default function TopicsScreen() {
           })}
         </View>
       </Sheet>
-    </View>
+    </Screen>
   );
 }
 

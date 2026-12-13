@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   adhkarAlign: 'right',
   tafsirFontSize: 15,
   tafsirAlign: 'right',
+  tafsirSpacing: 'normal',
   quranLineHeight: 1.9,
   quranReadingTheme: 'paper',
   lastTasbeehId: 'm17',

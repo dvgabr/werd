@@ -6,7 +6,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { hadithProvider } from '../../src/content';
 import { latinDigits } from '../../src/lib/format';
@@ -29,14 +29,14 @@ export default function HadithDetailScreen() {
 
   if (!item) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen scroll={false}>
         <PageHeader title={t('hadith.title')} subtitle={t('hadith.subtitle')} />
         <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
           <T variant="body" color={colors.textMuted} align="center">
             {lang === 'ar' ? 'هذا الحديث غير متاح.' : 'This hadith is not available.'}
           </T>
         </View>
-      </View>
+      </Screen>
     );
   }
 
@@ -44,9 +44,9 @@ export default function HadithDetailScreen() {
   const next = index < all.length - 1 ? all[index + 1] : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader title={t('hadith.title')} subtitle={item.source} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
         <Card>
           <T variant="quran" style={{ lineHeight: 42 }}>
             {item.text}
@@ -101,7 +101,7 @@ export default function HadithDetailScreen() {
           </Pressable>
         </View>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 

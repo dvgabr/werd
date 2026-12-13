@@ -6,7 +6,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, PageHeader, SectionHeader } from '../../src/components/layout';
+import { Card, Screen, PageHeader, SectionHeader } from '../../src/components/layout';
 import { Button } from '../../src/components/controls';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
@@ -46,14 +46,14 @@ export default function RoutineDetailScreen() {
 
   if (!routine) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen scroll={false}>
         <PageHeader title={t('routines.title')} />
         <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
           <T variant="body" color={colors.textMuted} align="center">
             {t('routines.missing')}
           </T>
         </View>
-      </View>
+      </Screen>
     );
   }
 
@@ -76,12 +76,12 @@ export default function RoutineDetailScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen scroll={false}>
       <PageHeader
         title={lang === 'ar' ? routine.nameAr : routine.nameEn || routine.nameAr}
         subtitle={routine.preferredTime ? `${t('routines.preferredTime')} ${routine.preferredTime}` : t('routines.subtitle')}
       />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}>
         <Card style={{ gap: space(3) }}>
           <View style={[styles.line, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <T variant="small" weight="medium" style={{ flex: 1 }}>
@@ -210,7 +210,7 @@ export default function RoutineDetailScreen() {
             })}
         </ScrollView>
       </Sheet>
-    </View>
+    </Screen>
   );
 }
 

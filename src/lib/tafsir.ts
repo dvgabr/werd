@@ -1,6 +1,6 @@
 import type { TafsirEntry } from '../content/tafsir';
 import { quranProvider } from '../content';
-import type { TafsirRead } from '../types';
+import type { ReaderAlign, TafsirRead } from '../types';
 
 export type TafsirSurah = {
   number: number;
@@ -155,8 +155,22 @@ export function stepTafsirFontSize(current: unknown, delta: number): number {
 }
 
 /** Commentary lines need room for Arabic diacritics; keep the ratio in one place. */
-export function tafsirLineHeight(fontSize: unknown): number {
-  return Math.round(clampTafsirFontSize(fontSize) * 1.9);
+/** The commentary can be right, centre, left aligned or justified to both edges. */
+export type TafsirAlign = ReaderAlign | 'justify';
+export const TAFSIR_ALIGN_OPTIONS: TafsirAlign[] = ['right', 'center', 'left', 'justify'];
+
+export function resolveTafsirAlign(value: unknown): TafsirAlign {
+  return TAFSIR_ALIGN_OPTIONS.includes(value as TafsirAlign) ? (value as TafsirAlign) : 'right';
+}
+
+export type TafsirSpacing = 'normal' | 'wide';
+
+export function resolveTafsirSpacing(value: unknown): TafsirSpacing {
+  return value === 'wide' ? 'wide' : 'normal';
+}
+
+export function tafsirLineHeight(fontSize: unknown, spacing?: unknown): number {
+  return Math.round(clampTafsirFontSize(fontSize) * (resolveTafsirSpacing(spacing) === 'wide' ? 2.2 : 1.9));
 }
 
 /** The ayah shown above the commentary scales with it, keeping the same ratio. */
