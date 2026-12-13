@@ -1,18 +1,22 @@
+import { dayKey } from '../src/lib/format';
+import { CounterReset } from '../src/components/CounterReset';
+import { counterResetPlan, resetDisplayedCounters } from '../src/lib/counter-reset';
+import { dhikrForDate } from '../src/db/repositories';
 import { weekdayShort } from '../src/lib/hijri';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useStore } from '../src/store';
 import { useTheme } from '../src/theme/useTheme';
 import { useI18n } from '../src/i18n';
 import { T } from '../src/components/Text';
 import { Icon } from '../src/components/Icon';
-import { Button, Segmented, SwitchRow } from '../src/components/controls';
+import { Button, Field, Segmented, SwitchRow } from '../src/components/controls';
 import { Card, PageHeader, Screen, SectionHeader } from '../src/components/layout';
 import { Sheet } from '../src/components/Sheet';
 import { ProgressRing } from '../src/components/ProgressRing';
 import { WeekBars } from '../src/components/Bars';
 import { Stat } from '../src/components/Stat';
-import { radius, space } from '../src/theme';
+import { minTouch, radius, space } from '../src/theme';
 import { useAudioPlayer } from 'expo-audio';
 import { roundState, tapCue, tasbeehPhrases, type TasbeehPhrase } from '../src/lib/tasbeeh';
 import { buzz } from '../src/lib/feedback';
@@ -65,7 +69,6 @@ export default function Tasbeeh() {
   const [newText, setNewText] = useState('');
   const [newTarget, setNewTarget] = useState('33');
   const [addError, setAddError] = useState('');
-  const [resetOpen, setResetOpen] = useState(false);
   const [week, setWeek] = useState<{ date: string; total: number }[]>([]);
 
   // Target follows the chosen phrase and its saved session until the user picks
@@ -131,10 +134,15 @@ export default function Tasbeeh() {
     setTasbeehCount(phrase.id, count, value);
   };
 
+  const resetDate = useStore((s) => s.date);
+  const resetPlan = counterResetPlan(resetDate, [`tasbeeh_${phrase.id}`], session ? { [session.dhikrId]: session } : {});
   const reset = async () => {
-    await setTasbeehCount(phrase.id, 0, target);
-    setResetOpen(false);
-    refreshWeek();
+    const ok = await resetDisplayedCounters(resetDate, resetPlan, () => {
+      const active = useStore.getState().date;
+      return active === dayKey() ? active : '';
+    }, () => setTasbeehCount(phrase.id, 0, target), dhikrForDate);
+    if (ok) refreshWeek();
+    return ok;
   };
 
   const saveCustom = async () => {
@@ -191,15 +199,6 @@ export default function Tasbeeh() {
         actions={
           <>
             <Pressable
-              onPress={() => setResetOpen(true)}
-              hitSlop={8}
-              style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('adhkar.reset')}
-            >
-              <Icon name="refresh" size={18} color={colors.text} />
-            </Pressable>
-            <Pressable
               onPress={() => setAnalyticsOpen(true)}
               hitSlop={8}
               style={[styles.iconBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
@@ -232,11 +231,11 @@ export default function Tasbeeh() {
             <T variant="tiny" color={colors.textFaint}>
               {t('tasbeeh.pick')}
             </T>
-            <T variant="body" weight="medium" numberOfLines={1} style={{ marginTop: 2 }}>
+            <T variant="body" weight="medium" numberOfLines={1} style={{ marginTop: space(1) }}>
               {phrase?.title ?? ''}
             </T>
           </View>
-          <Icon name="chevron" size={16} color={colors.textFaint} />
+          <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
         </Pressable>
       </View>
 
@@ -276,7 +275,7 @@ export default function Tasbeeh() {
           {phrase ? (phrase.custom ? phrase.text : phrase.title) : ''}
         </T>
         <T variant="tiny" color={reached ? colors.success : colors.textFaint} style={{ marginTop: space(2) }}>
-          {reached ? t('tasbeeh.reached') : t('tasbeeh.tapHint')}
+          {reached ? t('tasbeeh.reached') : t('counterReset.tap')}
         </T>
         {settings.tasbeehShowTotal ? (
           <View style={[styles.metaRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -326,7 +325,7 @@ export default function Tasbeeh() {
 
         {showCustomTarget ? (
           <View style={[styles.row, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            <TextInput
+            <Field
               value={customTarget}
               onChangeText={setCustomTarget}
               placeholder="50"
@@ -340,23 +339,8 @@ export default function Tasbeeh() {
         ) : null}
       </View>
 
-      <Sheet open={resetOpen} onClose={() => setResetOpen(false)} title={t('adhkar.reset')}>
-        <View style={{ gap: space(4) }}>
-          <T variant="body" color={colors.textMuted}>
-            {t('tasbeeh.confirmReset')}
-          </T>
-          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
-            <Button
-              label={t('adhkar.reset')}
-              onPress={() => {
-                reset().catch(() => {});
-              }}
-              style={{ flex: 1 }}
-            />
-            <Button label={t('common.cancel')} variant="ghost" onPress={() => setResetOpen(false)} style={{ flex: 1 }} />
-          </View>
-        </View>
-      </Sheet>
+      <CounterReset scope="phrase" disabled={!resetPlan.length || resetDate !== dayKey()} onConfirm={reset}
+        style={{ paddingHorizontal: space(4), marginTop: space(4) }} />
 
       {/* Settings: everything that changes how the counter behaves lives here, so
           the counting screen stays a single large target. */}
@@ -520,7 +504,7 @@ export default function Tasbeeh() {
             <T variant="tiny" color={colors.textFaint}>
               {t('tasbeeh.text')}
             </T>
-            <TextInput
+            <Field
               value={newText}
               onChangeText={(v) => {
                 setNewText(v);
@@ -537,7 +521,7 @@ export default function Tasbeeh() {
             <T variant="tiny" color={colors.textFaint}>
               {t('tasbeeh.target')}
             </T>
-            <TextInput
+            <Field
               value={newTarget}
               onChangeText={(v) => {
                 setNewTarget(v);
@@ -561,7 +545,7 @@ export default function Tasbeeh() {
 }
 
 const styles = StyleSheet.create({
-  iconBtn: { width: 36, height: 36, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: minTouch, height: minTouch, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   ringWrap: { alignItems: 'center', justifyContent: 'center' },
   tipBadge: {
     minWidth: 26,
@@ -576,8 +560,8 @@ const styles = StyleSheet.create({
   ltrNumbers: { writingDirection: 'ltr' },
   picker: { alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: space(5) },
-  row: { alignItems: 'center', gap: space(2) },
-  targetPill: { minWidth: 52, height: 38, paddingHorizontal: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  row: { alignItems: 'center', gap: space(2), flexWrap: 'wrap' },
+  targetPill: { minWidth: minTouch, minHeight: minTouch, paddingHorizontal: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   input: { height: 44, minWidth: 80, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3), fontFamily: 'PlexMedium', fontSize: 16, textAlign: 'center', writingDirection: 'ltr' },
   statsHead: { alignItems: 'center', gap: space(3) },
   statRow: { alignItems: 'center', gap: space(3) },

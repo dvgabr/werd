@@ -6,9 +6,8 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
-import { Card, Screen } from '../../src/components/layout';
+import { Card, Screen, SectionHeader } from '../../src/components/layout';
 import { Meter } from '../../src/components/Bars';
-import { ProgressRing } from '../../src/components/ProgressRing';
 import { radius, space } from '../../src/theme';
 import type { DhikrGroup } from '../../src/data/content';
 import { HISN_CHAPTERS, hisnChaptersProgress, hisnGroupChapters } from '../../src/data/hisn';
@@ -41,7 +40,43 @@ export default function AdhkarScreen() {
       </View>
 
       <View style={{ paddingHorizontal: space(4), gap: space(3) }}>
-       
+        <SectionHeader title={t('ux.adhkarGroups')} />
+        {GROUPS.map((g) => {
+          const progress = hisnChaptersProgress(hisnGroupChapters(g.key), dhikr);
+          const percent = progress.percent;
+          return (
+            <Pressable key={g.key} accessibilityRole="button" accessibilityLabel={t(g.labelKey)} onPress={() => router.push(`/adhkar/${g.key}`)}>
+              <Card>
+                <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                  <View style={[styles.icon, { backgroundColor: colors.primarySoft }]}>
+                    <Icon name={g.icon} size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, gap: space(1.5) }}>
+                    <View style={[styles.titleRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                      <T variant="title" weight="semibold" style={{ flex: 1 }}>
+                        {t(g.labelKey)}
+                      </T>
+                      {percent === 100 ? (
+                        <View style={[styles.doneChip, { backgroundColor: colors.primarySoft }]}>
+                          <Icon name="check" size={12} color={colors.primary} strokeWidth={3} />
+                          <T variant="tiny" color={colors.primary} weight="medium">
+                            {t('common.done')}
+                          </T>
+                        </View>
+                      ) : null}
+                    </View>
+                    <T variant="tiny" color={colors.textFaint}>
+                      {`${progress.done} ${t('common.of')} ${progress.total} · ${percent}%`}
+                    </T>
+                    <Meter percent={percent} height={5} />
+                  </View>
+                  <Icon name="chevron" size={16} color={colors.textMuted} flip={rtl} />
+                </View>
+              </Card>
+            </Pressable>
+          );
+        })}
+        <SectionHeader title={t('ux.moreAdhkar')} />
         <Pressable onPress={() => router.push('/adhkar/log')}>
           <Card>
             <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -78,45 +113,6 @@ export default function AdhkarScreen() {
             </View>
           </Card>
         </Pressable>
-        {GROUPS.map((g) => {
-          const progress = hisnChaptersProgress(hisnGroupChapters(g.key), dhikr);
-          const percent = progress.percent;
-          return (
-            <Pressable key={g.key} onPress={() => router.push(`/adhkar/${g.key}`)}>
-              <Card>
-                <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                  <View style={[styles.icon, { backgroundColor: colors.primarySoft }]}>
-                    <Icon name={g.icon} size={20} color={colors.primary} />
-                  </View>
-                  <View style={{ flex: 1, gap: space(1.5) }}>
-                    <View style={[styles.titleRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                      <T variant="title" weight="semibold" style={{ flex: 1 }}>
-                        {t(g.labelKey)}
-                      </T>
-                      {percent === 100 ? (
-                        <View style={[styles.doneChip, { backgroundColor: colors.primarySoft }]}>
-                          <Icon name="check" size={12} color={colors.primary} strokeWidth={3} />
-                          <T variant="tiny" color={colors.primary} weight="medium">
-                            {t('common.done')}
-                          </T>
-                        </View>
-                      ) : null}
-                    </View>
-                    <T variant="tiny" color={colors.textFaint}>
-                      {`${progress.done} ${t('common.of')} ${progress.total} · ${percent}%`}
-                    </T>
-                    <Meter percent={percent} height={5} />
-                  </View>
-                  <ProgressRing percent={percent} size={54} stroke={5}>
-                    <T variant="tiny" weight="medium" color={colors.primary}>
-                      {`${percent}%`}
-                    </T>
-                  </ProgressRing>
-                </View>
-              </Card>
-            </Pressable>
-          );
-        })}
          <Pressable onPress={() => router.push('/adhkar/all')}>
           <Card>
             <View style={[styles.cardRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>

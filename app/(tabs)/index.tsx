@@ -12,10 +12,10 @@ import { Card, Screen, SectionHeader } from '../../src/components/layout';
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
-import { Stepper } from '../../src/components/controls';
+import { Button, Stepper } from '../../src/components/controls';
 import { PrayerRow, statusColor } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
-import { radius, space } from '../../src/theme';
+import { minTouch, radius, space } from '../../src/theme';
 import { clock, countdownClock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
 import { gregorianLabel, hijriLabel, weekdayName } from '../../src/lib/hijri';
 import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../src/lib/prayer';
@@ -89,6 +89,7 @@ export default function TodayScreen() {
   const optional = optionalPercent(items);
   const counts = completedCount(items);
   const due = prayersDue(todayKey, times, now, todayKey);
+  const prayerToLog = [...due].reverse().find((key) => !prayers[key] || prayers[key]?.status === 'none');
   const nextActivity = items.find((i) => i.kind === 'activity' && i.percent < 100 && i.target > 0);
   // Minutes and seconds together, with hours only when they exist.
   const remainingClock = countdownClock(next.at.getTime() - tick.getTime());
@@ -178,13 +179,6 @@ export default function TodayScreen() {
     });
   };
 
-  const resetDhikr = () => {
-    if (!dhikrItem) return;
-    bump(() => {
-      setTasbeehCount(dhikrItem.id, 0, dhikrTarget).catch(() => {});
-    });
-  };
-
   // Progress comes from the same Hisn sessions the adhkar screens count.
   const morningProgress = hisnChaptersProgress(hisnGroupChapters('morning'), dhikrSessions);
   const eveningProgress = hisnChaptersProgress(hisnGroupChapters('evening'), dhikrSessions);
@@ -258,6 +252,34 @@ export default function TodayScreen() {
           </View>
         </Card>
 
+        <View style={{ gap: space(2) }}>
+          <Button label={prayerToLog ? t('ux.logPrayer', { prayer: t(`prayer.${prayerToLog}`) }) : t('ux.openPrayers')} icon="mosque"
+            onPress={() => prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers')} />
+          <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
+            <Button label={t('today.adhkar')} icon="sun" variant="secondary" onPress={() => router.navigate('/adhkar')} style={styles.quickLink} />
+            <Button label={t('ux.quran')} icon="book" variant="secondary" onPress={() => router.push('/quran')} style={styles.quickLink} />
+            <Button label={t('tasbeeh.title')} icon="beads" variant="secondary" onPress={() => router.push('/tasbeeh')} style={styles.quickLink} />
+          </View>
+        </View>
+
+        <View>
+          <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />
+          <Card padded={false} style={{ paddingHorizontal: space(4), paddingVertical: space(1) }}>
+            {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as PrayerKey[]).map((key, idx) => (
+              <View key={key} style={idx < 4 ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border } : undefined}>
+                <PrayerRow
+                  name={t(`prayer.${key}`)}
+                  time={clock(times[key], lang)}
+                  status={prayers[key]?.status ?? 'none'}
+                  due={due.includes(key)}
+                  next={key === next.key}
+                  onPress={due.includes(key) ? () => setPrayerSheet(key) : undefined}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
+
         <Card>
           <View style={[styles.progressRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <ProgressRing percent={percent} size={112} stroke={10}>
@@ -288,24 +310,6 @@ export default function TodayScreen() {
           </View>
         </Card>
 
-        <View>
-          <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />
-          <Card padded={false} style={{ paddingHorizontal: space(4), paddingVertical: space(1) }}>
-            {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as PrayerKey[]).map((key, idx) => (
-              <View key={key} style={idx < 4 ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border } : undefined}>
-                <PrayerRow
-                  name={t(`prayer.${key}`)}
-                  time={clock(times[key], lang)}
-                  status={prayers[key]?.status ?? 'none'}
-                  due={due.includes(key)}
-                  next={key === next.key}
-                  onPress={due.includes(key) ? () => setPrayerSheet(key) : undefined}
-                />
-              </View>
-            ))}
-          </Card>
-        </View>
-
         {nextActivity ? (
           <View>
             <SectionHeader title={t('today.nextActivity')} />
@@ -326,6 +330,7 @@ export default function TodayScreen() {
                   </T>
                 </View>
                 <Pressable
+                  accessibilityRole="button" accessibilityLabel={t('common.done')}
                   onPress={() => bump(() => (nextActivity.activityId ? toggleActivity(nextActivity.activityId) : undefined))}
                   style={[styles.quickBtn, { backgroundColor: colors.primary }]}
                 >
@@ -505,7 +510,6 @@ export default function TodayScreen() {
             <View>
               <Pressable
                 onPress={countDhikr}
-                onLongPress={resetDhikr}
                 style={[styles.dhikrCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 accessibilityRole="button"
                 accessibilityLabel={t('today.dhikr')}
@@ -663,9 +667,10 @@ export default function TodayScreen() {
 }
 
 const styles = StyleSheet.create({
+  quickLink: { flex: 1, paddingHorizontal: space(1), gap: space(1) },
   header: { paddingHorizontal: space(5), paddingBottom: space(5) },
   headerTop: { alignItems: 'center', justifyContent: 'space-between' },
-  city: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space(2.5), paddingVertical: 5, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  city: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space(2.5), minHeight: minTouch, paddingVertical: space(1), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
   nextRow: { alignItems: 'flex-start', justifyContent: 'space-between', gap: space(3) },
   nextNameRow: { alignItems: 'flex-end', gap: space(2) },
   countdownRow: { alignItems: 'center', gap: 6, marginTop: space(2) },
@@ -675,11 +680,11 @@ const styles = StyleSheet.create({
   flame: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   nextAct: { alignItems: 'center', gap: space(3), padding: space(4) },
   nextActIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  quickBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  quickBtn: { width: minTouch, height: minTouch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   adhkarRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   wirdRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   dhikrCard: { alignItems: 'center', paddingVertical: space(8), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
-  shuffleBtn: { position: 'absolute', width: 32, height: 32, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  shuffleBtn: { position: 'absolute', width: minTouch, height: minTouch, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dhikrMeter: { marginTop: space(4) },
   contentActions: { gap: space(3) },
   contentAction: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', gap: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },

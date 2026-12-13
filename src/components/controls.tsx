@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Switch, TextInput, View, type TextInputProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { radius, space } from '../theme';
+import { minTouch, radius, spacing, space, typeScale } from '../theme';
 import { useTheme } from '../theme/useTheme';
 import { useI18n } from '../i18n';
 import { Icon, type IconName } from './Icon';
@@ -17,7 +17,7 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   icon?: IconName;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -25,16 +25,17 @@ export function Button({
   const { colors } = useTheme();
   const { rtl } = useI18n();
   const bg = variant === 'primary' ? colors.primary : variant === 'secondary' ? colors.primarySoft : 'transparent';
-  const fg = variant === 'primary' ? colors.onPrimary : colors.primary;
+  const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.error : colors.primary;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, flexDirection: rtl ? 'row-reverse' : 'row' },
-        variant === 'ghost' && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+        (variant === 'ghost' || variant === 'danger') && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
         style,
       ]}
     >
@@ -44,6 +45,13 @@ export function Button({
       </T>
     </Pressable>
   );
+}
+
+export function Field({ style, ...props }: TextInputProps) {
+  const { colors } = useTheme();
+  const { rtl } = useI18n();
+  return <TextInput placeholderTextColor={colors.textFaint} {...props} style={[styles.field,
+    { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text, textAlign: rtl ? 'right' : 'left' }, style]} />;
 }
 
 export function CheckCircle({ checked, onPress, size = 28 }: { checked: boolean; onPress?: () => void; size?: number }) {
@@ -176,6 +184,8 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityState={{ selected: active }}
       style={[
         styles.pill,
         { backgroundColor: active ? colors.primary : colors.surface, borderColor: active ? colors.primary : colors.border },
@@ -189,15 +199,16 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
 }
 
 const styles = StyleSheet.create({
-  button: { height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: space(2), paddingHorizontal: space(5) },
+  field: { minHeight: minTouch, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontSize: typeScale.body.size },
+  button: { minHeight: minTouch + spacing.sm, paddingVertical: spacing.sm, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: space(2), paddingHorizontal: space(5) },
   check: { borderWidth: 1.6, alignItems: 'center', justifyContent: 'center' },
   stepper: { alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill, overflow: 'hidden' },
-  stepBtn: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
-  stepValue: { minWidth: 44, height: 34, alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
+  stepBtn: { width: minTouch, height: minTouch, alignItems: 'center', justifyContent: 'center' },
+  stepValue: { minWidth: minTouch, height: minTouch, alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
   segmented: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
-  segment: { flex: 1, paddingVertical: space(2), borderRadius: radius.pill, alignItems: 'center' },
+  segment: { flex: 1, minHeight: minTouch, justifyContent: 'center', paddingVertical: spacing.sm, borderRadius: radius.pill, alignItems: 'center' },
   switchRow: { alignItems: 'center', gap: space(3), paddingVertical: space(3) },
   toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center' },
   toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
-  pill: { paddingHorizontal: space(3.5), paddingVertical: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  pill: { minHeight: minTouch, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
 });

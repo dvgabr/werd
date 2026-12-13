@@ -26,17 +26,17 @@ export const light: Palette = {
   surface: '#FFFFFF',
   surfaceAlt: '#E5EFED',
   text: '#1C302F',
-  textMuted: '#607674',
-  textFaint: '#96AAA7',
+  textMuted: '#4D6662',
+  textFaint: '#526C68',
   border: '#D9E6E3',
   borderStrong: '#BFCFCB',
   primary: '#176F70',
   primarySoft: '#DCEFED',
   onPrimary: '#FFFFFF',
   sage: '#8EAAA0',
-  success: '#26836A',
-  warning: '#B88A42',
-  error: '#C45D5D',
+  success: '#17654F',
+  warning: '#765018',
+  error: '#9F3F42',
   track: '#D9E6E3',
   overlay: 'rgba(19,39,38,0.42)',
 };
@@ -47,7 +47,7 @@ export const dark: Palette = {
   surfaceAlt: '#1B2029',
   text: '#EEF0F5',
   textMuted: '#A9B0C0',
-  textFaint: '#78808F',
+  textFaint: '#A2ABBB',
   border: '#222836',
   borderStrong: '#333B4D',
   primary: '#12c3ab',
@@ -62,6 +62,9 @@ export const dark: Palette = {
 };
 
 export const palettes = { light, dark } as const;
+
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+export const minTouch = 44;
 
 export const space = (n: number) => n * 4;
 
@@ -91,16 +94,19 @@ export const shadows = {
   },
 } as const;
 
-export const radius = { sm: 10, md: 16, lg: 20, xl: 26, pill: 999 };
+export const radius = { sm: 8, md: 12, lg: 16, xl: 24, pill: 999 };
 
+const levels = {
+  display: { size: 30, line: 42 },
+  heading: { size: 24, line: 34 },
+  title: { size: 20, line: 29 },
+  body: { size: 16, line: 24 },
+  label: { size: 13, line: 20 },
+} as const;
+// Legacy variant names map to five UI type sizes. Readers retain their own size settings.
 export const typeScale = {
-  display: { size: 32, line: 44 },
-  h1: { size: 25, line: 34 },
-  h2: { size: 20, line: 29 },
-  title: { size: 17, line: 25 },
-  body: { size: 15, line: 24 },
-  small: { size: 13, line: 20 },
-  tiny: { size: 11.5, line: 17 },
+  display: levels.display, h1: levels.heading, h2: levels.title, title: levels.title,
+  body: levels.body, small: levels.label, tiny: levels.label,
 } as const;
 
 export function resolveScheme(mode: ThemeMode): 'light' | 'dark' {

@@ -4,7 +4,7 @@ import { useTheme } from '../../theme/useTheme';
 import { useI18n } from '../../i18n';
 import { T } from '../../components/Text';
 import { Icon } from '../../components/Icon';
-import { space } from '../../theme';
+import { minTouch, radius, space } from '../../theme';
 import type { PrayerStatus } from '../../types';
 
 export function statusColor(status: PrayerStatus, colors: ReturnType<typeof useTheme>['colors']) {
@@ -46,8 +46,9 @@ export function PrayerRow({
         styles.row,
         { flexDirection: rtl ? 'row-reverse' : 'row', opacity: pressed ? 0.65 : 1 },
       ]}
-      accessibilityRole="button"
-      accessibilityLabel={name}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={`${name}، ${time}، ${t(`prayer.${status}`)}`}
+      accessibilityState={{ disabled: !onPress }}
     >
       <View
         style={[
@@ -76,7 +77,7 @@ export function PrayerRow({
 }
 
 const styles = StyleSheet.create({
-  row: { alignItems: 'center', gap: space(3), paddingVertical: space(3) },
+  row: { minHeight: minTouch, alignItems: 'center', gap: space(2), paddingVertical: space(2) },
   dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.4, alignItems: 'center', justifyContent: 'center' },
-  chip: { paddingHorizontal: space(2.5), paddingVertical: 3, borderRadius: 999, minWidth: 62, alignItems: 'center' },
+  chip: { paddingHorizontal: space(2.5), paddingVertical: 3, borderRadius: radius.pill, minWidth: 62, alignItems: 'center' },
 });

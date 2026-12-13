@@ -1,12 +1,13 @@
+import { Field } from '../../../src/components/controls';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../../src/theme/useTheme';
 import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
-import { radius, space } from '../../../src/theme';
+import { minTouch, radius, space } from '../../../src/theme';
 import { HISN_CHAPTERS, searchHisnChapters } from '../../../src/data/hisn';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
@@ -31,7 +32,7 @@ export default function AllAdhkarScreen() {
           ]}
         >
           <Icon name="search" size={16} color={colors.textFaint} />
-          <TextInput
+          <Field
             value={query}
             onChangeText={setQuery}
             placeholder={t('adhkar.hisnSearch')}
@@ -40,7 +41,7 @@ export default function AllAdhkarScreen() {
             accessibilityLabel={t('adhkar.hisnSearch')}
           />
           {query ? (
-            <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('adhkar.hisnClear')}>
+            <Pressable onPress={() => setQuery('')} style={styles.clear} accessibilityRole="button" accessibilityLabel={t('adhkar.hisnClear')}>
               <Icon name="close" size={14} color={colors.textFaint} />
             </Pressable>
           ) : null}
@@ -91,7 +92,8 @@ export default function AllAdhkarScreen() {
 
 const styles = StyleSheet.create({
   search: { alignItems: 'center', gap: space(2), paddingHorizontal: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, height: 44, fontSize: 15 },
+  input: { flex: 1, minWidth: 0, borderWidth: 0 },
+  clear: { width: minTouch, height: minTouch, alignItems: 'center', justifyContent: 'center' },
   row: { alignItems: 'center', gap: space(3) },
   num: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

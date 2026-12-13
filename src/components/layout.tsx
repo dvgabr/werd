@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGoBack } from '../hooks/useGoBack';
-import { radius, shadows, space } from '../theme';
+import { minTouch, radius, shadows, spacing, space } from '../theme';
 import { useTheme } from '../theme/useTheme';
 import { useI18n } from '../i18n';
 import { Icon, type IconName } from './Icon';
@@ -75,7 +75,7 @@ export function SectionHeader({ title, action, onAction }: { title: string; acti
         {title.toUpperCase()}
       </T>
       {action && onAction ? (
-        <Pressable onPress={onAction} hitSlop={8}>
+        <Pressable onPress={onAction} accessibilityRole="button" style={styles.sectionAction}>
           <T variant="small" weight="medium" color={colors.primary}>
             {action}
           </T>
@@ -184,6 +184,7 @@ const styles = StyleSheet.create({
     paddingBottom: space(2),
     paddingTop: space(2),
   },
+  sectionAction: { minHeight: minTouch, justifyContent: 'center', paddingHorizontal: spacing.xs },
   sectionTitle: { letterSpacing: 0.8 },
   row: { alignItems: 'center', gap: space(3), paddingVertical: space(3.5), paddingHorizontal: space(4) },
   rowIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
@@ -191,7 +192,7 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: space(10), paddingHorizontal: space(6) },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   pageHeader: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingBottom: space(4) },
-  backBtn: { width: 36, height: 36, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: minTouch, height: minTouch, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   headerActions: { alignItems: 'center', gap: space(2) },
 });
 

@@ -1,5 +1,9 @@
+import { CounterReset } from '../../components/CounterReset';
+import { counterResetPlan, resetDisplayedCounters } from '../../lib/counter-reset';
+import { dayKey } from '../../lib/format';
+import { dhikrForDate } from '../../db/repositories';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../../store';
@@ -11,7 +15,7 @@ import { Meter } from '../../components/Bars';
 import { Card, PageHeader, SectionHeader } from '../../components/layout';
 import { Button, Segmented, SwitchRow } from '../../components/controls';
 import { Sheet } from '../../components/Sheet';
-import { radius, space } from '../../theme';
+import { minTouch, radius, space } from '../../theme';
 import {
   hisnChaptersProgress,
   hisnEntryKey,
@@ -53,6 +57,7 @@ export function HisnReader({
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const insets = useSafeAreaInsets();
+  const date = useStore((s) => s.date);
   const dhikr = useStore((s) => s.dhikr);
   const setDhikrItem = useStore((s) => s.setDhikrItem);
   const settings = useStore((s) => s.settings);
@@ -156,18 +161,12 @@ export function HisnReader({
     }
   };
 
-  const resetEntry = (chapter: HisnChapter, index: number, entry: HisnEntry) => {
-    const key = hisnEntryKey(chapter, index);
-    const doReset = () => setDhikrItem(key, 0, entry.count);
-    if (Platform.OS === 'web') {
-      doReset();
-      return;
-    }
-    Alert.alert(t('adhkar.reset'), t('adhkar.resetConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.confirm'), onPress: doReset, style: 'destructive' },
-    ]);
-  };
+  const keys = chapters.flatMap((chapter) => chapter.entries.map((_, index) => hisnEntryKey(chapter, index)));
+  const resetPlan = counterResetPlan(date, keys, dhikr);
+  const resetGroup = () => resetDisplayedCounters(date, resetPlan, () => {
+    const active = useStore.getState().date;
+    return active === dayKey() ? active : '';
+  }, (row) => setDhikrItem(row.dhikrId, 0, row.target), dhikrForDate);
 
   const previewFeedback = () => {
     if (completion === 'both' || completion === 'vibrate') buzz('done');
@@ -193,28 +192,6 @@ export function HisnReader({
           actions={
             <>
               <Pressable
-                onPress={() => adjustFont(-1)}
-                disabled={!canShrink}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('adhkar.smallerText')}
-                accessibilityState={{ disabled: !canShrink }}
-              >
-                <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
-              </Pressable>
-              <Pressable
-                onPress={() => adjustFont(1)}
-                disabled={!canGrow}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('adhkar.largerText')}
-                accessibilityState={{ disabled: !canGrow }}
-              >
-                <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
-              </Pressable>
-              <Pressable
                 onPress={() => setSettingsOpen(true)}
                 hitSlop={6}
                 style={[styles.headerBtn, { borderColor: colors.border }]}
@@ -237,6 +214,7 @@ export function HisnReader({
               </T>
             </View>
             <Meter percent={progress.percent} height={5} />
+            <CounterReset scope="group" disabled={!resetPlan.length || date !== dayKey()} onConfirm={resetGroup} />
           </View>
         ) : null}
       </View>
@@ -281,7 +259,6 @@ export function HisnReader({
                     <Pressable
                       key={key}
                       onPress={() => countEntry(chapter, index, entry)}
-                      onLongPress={() => resetEntry(chapter, index, entry)}
                       onLayout={(event) => {
                         cardOffset.current[key] = event.nativeEvent.layout.y;
                       }}
@@ -295,7 +272,7 @@ export function HisnReader({
                         },
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`${t('adhkar.count')} ${count} / ${entry.count}`}
+                      accessibilityLabel={`${t('counterReset.count')} ${count} / ${entry.count}`}
                     >
                       <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                         <View style={[styles.num, { backgroundColor: complete ? colors.primary : colors.surfaceAlt }]}>
@@ -364,6 +341,7 @@ export function HisnReader({
                         )}
                         {complete ? <Icon name="check" size={15} color={colors.primary} strokeWidth={2.6} /> : null}
                       </View>
+                      {!complete ? <T variant="small" weight="semibold" color={colors.primary} style={{ marginTop: space(2) }}>{t('counterReset.tap')}</T> : null}
                     </Pressable>
                   );
                 })}
@@ -478,9 +456,9 @@ export function HisnReader({
 const styles = StyleSheet.create({
   header: { borderBottomWidth: StyleSheet.hairlineWidth },
   headerBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: minTouch,
+    height: minTouch,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
@@ -491,9 +469,9 @@ const styles = StyleSheet.create({
   num: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   countChip: { paddingHorizontal: space(2.5), height: 24, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   action: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: minTouch,
+    height: minTouch,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
