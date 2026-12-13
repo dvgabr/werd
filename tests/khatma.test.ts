@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 
 import {
   KHATMA_PAGES,
+  khatmaMarkDay,
   khatmaPagesPerDay,
   khatmaPortionRecords,
   khatmaPortionVerses,
+  khatmaProgress,
   khatmaSchedule,
+  khatmaSetPage,
   khatmaStats,
+  khatmaUndoPage,
+  khatmaUnmarkDay,
   type KhatmaDay,
 } from '../src/lib/khatma';
 
@@ -128,4 +133,61 @@ test('a portion counts its ayat once, across surah boundaries too', () => {
       assert.ok(khatmaPortionVerses(portion) > 0, `days=${days}, day=${portion.day}`);
     }
   }
+});
+
+test('K7: the page reached drives progress, so reading ahead counts', () => {
+  const base = plan(30);
+  const before = khatmaProgress(base, '2026-12-12');
+  assert.equal(before.position, 0);
+  assert.equal(before.remaining, KHATMA_PAGES);
+  assert.equal(before.fromPage, 1);
+
+  // Page 60 is past the end of the first juz, so it is surplus for day one.
+  const ahead = khatmaProgress({ ...base, page: 60 }, '2026-12-12');
+  assert.equal(ahead.position, 60);
+  assert.equal(ahead.remaining, KHATMA_PAGES - 60);
+  assert.equal(ahead.fromPage, 61);
+  assert.ok(ahead.surplus > 0, 'reading past the day is recorded as surplus');
+  assert.ok(ahead.targetPerDay <= before.targetPerDay, 'the daily target shrinks');
+
+  const marks = khatmaProgress({ ...base, completed: [1, 2] }, '2026-12-12');
+  assert.equal(marks.position, khatmaSchedule(base)[1].toPage);
+  assert.equal(marks.daysDone, 2);
+});
+
+test('K8: a marked day can be undone and the target follows', () => {
+  const base = plan(30);
+  const marked = khatmaMarkDay(khatmaMarkDay(base, 1), 2);
+  assert.deepEqual(marked.completed, [1, 2]);
+  const undone = khatmaUnmarkDay(marked, 2);
+  assert.deepEqual(undone.completed, [1]);
+  assert.equal(khatmaProgress(undone, '2026-12-12').position, khatmaSchedule(base)[0].toPage);
+
+  // A page he entered is not thrown away by unmarking a day.
+  const withPage = { ...marked, page: 200 };
+  const afterUndo = khatmaUnmarkDay(withPage, 2);
+  assert.equal(khatmaProgress(afterUndo, '2026-12-12').position, 200);
+
+  // Undo is idempotent and never resurrects a day.
+  assert.deepEqual(khatmaUnmarkDay(undone, 2).completed, [1]);
+});
+
+test('K9: an entered page can be undone, and never goes backwards on its own', () => {
+  const base = plan(30);
+  const entered = khatmaSetPage(base, 120);
+  assert.equal(entered.page, 120);
+  assert.equal(khatmaSetPage(entered, 90).page, 120, 'a smaller page is not a regression');
+  const undone = khatmaUndoPage(entered);
+  assert.equal(undone.page, undefined);
+  assert.equal(khatmaProgress(undone, '2026-12-12').position, 0);
+  assert.equal(khatmaSetPage(base, 9999).page, KHATMA_PAGES, 'clamped to the book');
+});
+
+test('K10: older plans without a page keep working from their marks', () => {
+  const legacy = plan(30);
+  assert.equal(legacy.page, undefined);
+  const progress = khatmaProgress(legacy, '2026-12-12');
+  assert.equal(progress.position, 0);
+  assert.equal(progress.schedule.length, 30);
+  assert.equal(progress.state, 'active');
 });

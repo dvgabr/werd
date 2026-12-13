@@ -22,7 +22,7 @@ import type { HabitCategory, Routine, RoutineRecord, RoutineStep, ScheduleHistor
   UndoAction,
 } from '../types';
 import type { KhatmaDay } from '../lib/khatma';
-import { khatmaPortionRecords, normaliseKhatmaDays } from '../lib/khatma';
+import { khatmaPortionRecords, khatmaSetPage, khatmaUndoPage, khatmaUnmarkDay, normaliseKhatmaDays } from '../lib/khatma';
 import type { UserOccasion } from '../db/repositories';
 import { DEFAULT_SETTINGS } from './defaults';
 import { getDb, resetDatabase } from '../db';
@@ -163,8 +163,11 @@ type State = {
   setDhikrItem: (dhikrId: string, count: number, target: number) => Promise<void>;
   setFasting: (completed: boolean, type?: string) => Promise<void>;
   addQuran: (rec: Omit<QuranRecord, 'id'>) => Promise<void>;
-  createKhatma: (days: number, startDate?: string) => Promise<void>;
+  createKhatma: (days: number, startDate?: string, startPage?: number) => Promise<void>;
   completeKhatmaDay: (day: KhatmaDay) => Promise<void>;
+  unmarkKhatmaDay: (day: number) => Promise<void>;
+  setKhatmaPage: (page: number) => Promise<void>;
+  undoKhatmaPage: () => Promise<void>;
   clearKhatma: () => Promise<void>;
   startSession: (contentType: ReadingSession['contentType'], contentRef: string, startRef: string) => Promise<void>;
   advanceSession: (endRef: string, achievedValue: number) => Promise<void>;
@@ -704,14 +707,17 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
-  createKhatma: async (days, startDate) => {
+  createKhatma: async (days, startDate, startPage) => {
     const start = startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : dayKey(new Date());
+    const from = Number.isFinite(startPage) ? Math.round(startPage as number) : 0;
     const plan: KhatmaPlan = {
       id: uid('khatma'),
       startDate: start,
       days: normaliseKhatmaDays(days),
       createdAt: new Date().toISOString(),
       completed: [],
+      // Starting from a page he has already reached keeps the first portions real.
+      ...(from > 1 ? { page: Math.min(604, from) } : {}),
     };
     await get().updateSettings({ khatma: plan });
   },
@@ -738,6 +744,28 @@ export const useStore = create<State>()((set, get) => ({
     await get().updateSettings({
       khatma: { ...latest, completed: [...latest.completed, day.day].sort((a, b) => a - b) },
     });
+  },
+
+  unmarkKhatmaDay: async (day) => {
+    const plan = get().settings.khatma;
+    if (!plan || !plan.completed.includes(day)) return;
+    await get().updateSettings({ khatma: khatmaUnmarkDay(plan, day) });
+  },
+
+  setKhatmaPage: async (page) => {
+    const plan = get().settings.khatma;
+    if (!plan) return;
+    const next = khatmaSetPage(plan, page);
+    if (next === plan) return;
+    await get().updateSettings({ khatma: next });
+  },
+
+  undoKhatmaPage: async () => {
+    const plan = get().settings.khatma;
+    if (!plan) return;
+    const next = khatmaUndoPage(plan);
+    if (next === plan) return;
+    await get().updateSettings({ khatma: next });
   },
 
   clearKhatma: async () => {

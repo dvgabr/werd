@@ -145,11 +145,114 @@ export function khatmaPagesPerDay(days: number): { min: number; max: number } {
   return { min: Math.floor(KHATMA_PAGES / total), max: Math.ceil(KHATMA_PAGES / total) };
 }
 
+/** The furthest page the completed marks reach, 0 when nothing is marked. */
+export function khatmaMarksMax(plan: KhatmaPlan, schedule = khatmaSchedule(plan)): number {
+  let max = 0;
+  for (const day of plan.completed) {
+    const row = schedule.find((d) => d.day === day);
+    if (row && row.toPage > max) max = row.toPage;
+  }
+  return max;
+}
+
+/**
+ * The page the reader has actually reached: the page he entered, or the last
+ * page of the furthest day he marked, whichever is further. Older plans carry
+ * no page, so their marks are the only source and nothing is lost.
+ */
+export function khatmaPosition(plan: KhatmaPlan, schedule = khatmaSchedule(plan)): number {
+  const entered = Number.isFinite(plan.page) ? Math.round(plan.page as number) : 0;
+  return Math.max(0, Math.min(KHATMA_PAGES, Math.max(entered, khatmaMarksMax(plan, schedule))));
+}
+
+export type KhatmaProgress = KhatmaStats & {
+  /** Page reached, 0 before the first page. */
+  position: number;
+  /** Pages still to read, never negative. */
+  remaining: number;
+  /** Days from today to the last day of the plan, inclusive; 0 once it ended. */
+  daysLeft: number;
+  /** Pages the reader needs per day to finish on time, from the real position. */
+  targetPerDay: number;
+  /** The portion that follows the page reached: what to read next. */
+  fromPage: number;
+  toPage: number;
+  /** Pages read past today's own portion, carried into the days after it. */
+  surplus: number;
+};
+
+/**
+ * Progress measured from the page reached rather than from the marks alone, so
+ * reading ahead counts and the daily target shrinks as pages land.
+ */
+export function khatmaProgress(plan: KhatmaPlan, today = dayKey()): KhatmaProgress {
+  const schedule = khatmaSchedule(plan);
+  const position = khatmaPosition(plan, schedule);
+  const remaining = Math.max(0, KHATMA_PAGES - position);
+  const lastDate = schedule[schedule.length - 1]?.date ?? plan.startDate;
+  const daysLeft = schedule.filter((d) => d.date >= today && d.date <= lastDate).length;
+  const targetPerDay = remaining === 0 ? 0 : daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
+  const todayRow = schedule.find((d) => d.date === today) ?? null;
+  const marks = new Set(plan.completed);
+  const daysDone = schedule.filter((d) => marks.has(d.day) || d.toPage <= position).length;
+  const fromPage = Math.min(KHATMA_PAGES, position + 1);
+  const toPage = Math.min(KHATMA_PAGES, position + Math.max(1, targetPerDay));
+  const surplus = todayRow ? Math.max(0, position - todayRow.toPage) : 0;
+  return {
+    schedule,
+    today: todayRow,
+    todayDone: todayRow ? marks.has(todayRow.day) || position >= todayRow.toPage : false,
+    position,
+    remaining,
+    daysLeft,
+    targetPerDay,
+    fromPage,
+    toPage,
+    surplus,
+    pagesDone: position,
+    daysDone,
+    percent: Math.round((position / KHATMA_PAGES) * 100),
+    state: today < plan.startDate ? 'upcoming' : today > lastDate ? 'ended' : 'active',
+    complete: position >= KHATMA_PAGES,
+    lastDate,
+  };
+}
+
+/** Mark one day read. The page position keeps whatever is further along. */
+export function khatmaMarkDay(plan: KhatmaPlan, day: number): KhatmaPlan {
+  if (plan.completed.includes(day)) return plan;
+  return { ...plan, completed: [...plan.completed, day].sort((a, b) => a - b) };
+}
+
+/**
+ * Undo a marked day. The position drops back only to what the remaining marks
+ * and an entered page still support, so progress he reported by page survives.
+ */
+export function khatmaUnmarkDay(plan: KhatmaPlan, day: number): KhatmaPlan {
+  // The entered page is independent of the marks and the position is the further
+  // of the two, so dropping a mark simply re-derives it.
+  return { ...plan, completed: plan.completed.filter((d) => d !== day) };
+}
+
+/** Record the page actually reached. Reading ahead is progress, not an error. */
+export function khatmaSetPage(plan: KhatmaPlan, page: number): KhatmaPlan {
+  const target = Math.max(1, Math.min(KHATMA_PAGES, Math.round(page)));
+  if (target <= khatmaPosition(plan)) return plan;
+  return { ...plan, previousPage: plan.page ?? plan.previousPage, page: target };
+}
+
+/** Put the entered page back to the one before it. */
+export function khatmaUndoPage(plan: KhatmaPlan): KhatmaPlan {
+  if (plan.page === undefined) return plan;
+  return { ...plan, page: plan.previousPage, previousPage: undefined };
+}
+
 export function khatmaStats(plan: KhatmaPlan, today = dayKey()): KhatmaStats {
   const schedule = khatmaSchedule(plan);
   const valid = new Set(schedule.map((d) => d.day));
   const done = new Set(plan.completed.filter((d) => valid.has(d)));
-  const pagesDone = schedule.reduce((sum, d) => (done.has(d.day) ? sum + d.pages : sum), 0);
+  // The page reached wins over the marks: reading ahead counts as progress.
+  const pagesDone = khatmaPosition(plan, schedule);
   const todayDay = schedule.find((d) => d.date === today) ?? null;
   const lastDate = schedule[schedule.length - 1]?.date ?? plan.startDate;
   const state: KhatmaState = today < plan.startDate ? 'upcoming' : today > lastDate ? 'ended' : 'active';

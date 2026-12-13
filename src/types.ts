@@ -293,6 +293,10 @@ export interface KhatmaPlan {
   createdAt: string;
   /** 1-based day numbers already completed. */
   completed: number[];
+  /** Highest page the reader entered as reached. Older plans have none. */
+  page?: number;
+  /** The entered page before the last entry, so that entry can be undone. */
+  previousPage?: number;
 }
 
 export interface Memorization {
