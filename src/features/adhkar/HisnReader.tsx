@@ -330,19 +330,29 @@ export function HisnReader({
                           <Icon name="share" size={14} color={colors.textMuted} />
                         </Pressable>
                       </View>
+                      {card.title ? (
+                        <T
+                          variant="small"
+                          weight="semibold"
+                          color={colors.primary}
+                          style={[ARABIC, { textAlign: align, marginTop: space(3) }]}
+                        >
+                          {card.title}
+                        </T>
+                      ) : null}
                       <T
                         variant="dhikr"
                         style={[
                           ARABIC,
                           {
                             textAlign: align,
-                            marginTop: space(3),
+                            marginTop: card.title ? space(1) : space(3),
                             fontSize,
                             lineHeight: adhkarLineHeight(fontSize),
                           },
                         ]}
                       >
-                        {card.text}
+                        {card.displayText ?? card.text}
                       </T>
                       <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                         {card.reference ? (

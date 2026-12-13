@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { HISN_SPLITS } from '../src/data/adhkar-cards';
 import { hisnChapter, type HisnChapter } from '../src/data/hisn';
-import { adhkarCardKey, adhkarCards, adhkarCardsProgress, splitHisnEntry } from '../src/lib/adhkar-cards';
+import { adhkarCardKey, adhkarCards, adhkarCardsProgress, splitHisnEntry, tasbihCardText } from '../src/lib/adhkar-cards';
 import type { PrayerKey } from '../src/types';
 
 const chapter = (id: string): HisnChapter => {
@@ -134,4 +134,43 @@ test('progress counts cards, not source paragraphs', () => {
   for (const card of cards) sessions[card.key] = { count: card.count };
   assert.deepEqual(adhkarCardsProgress(cards, sessions), { done: cards.length, total: cards.length, percent: 100 });
   assert.deepEqual(adhkarCardsProgress(cards, {}), { done: 0, total: cards.length, percent: 0 });
+});
+
+test('the after-prayer tasbih cards carry their plain names', () => {
+  const after = chapter('hisn-25');
+  const cards = adhkarCards(after).filter((card) => card.entry === 3);
+  assert.deepEqual(
+    cards.map((card) => card.title),
+    ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله وحده لا شريك له'],
+  );
+  // The name is a heading only: every card text is still the book's own words.
+  const source = after.entries[3].text;
+  for (const card of cards) assert.ok(source.includes(card.text), 'text stays a slice of the source');
+  // The count chip keeps its own number now that the name carries no count.
+  assert.deepEqual(cards.map((card) => card.count), [33, 33, 33, 1]);
+  // A whole invocation has no heading, so nothing else changes.
+  const plain = adhkarCards(after).filter((card) => card.entry === 0);
+  assert.equal(plain[0].title, undefined);
+});
+
+test('the split tasbih cards drop the waw and the repeat note from the line only', () => {
+  const after = chapter('hisn-25');
+  const cards = adhkarCards(after).filter((card) => card.entry === 3);
+  assert.deepEqual(
+    cards.map((card) => card.displayText),
+    ['سُبْحَانَ اللَّهُ', 'الحَمْدُ لِلَّهِ', 'اللَّهُ أَكْبَرُ', 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ المُلْكُ وَلَهُ الحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ'],
+  );
+  // The stored text is untouched, so rejoining the parts still gives the book back.
+  const source = after.entries[3].text;
+  for (const card of cards) {
+    assert.ok(source.includes(card.text), 'text stays a slice of the source');
+    assert.ok(!card.displayText?.includes('('), 'no parenthetical in the display line');
+  }
+  assert.deepEqual(cards.map((card) => card.count), [33, 33, 33, 1]);
+  // Only the split cards are trimmed: a whole invocation renders as stored.
+  for (const card of adhkarCards(after).filter((row) => row.entry !== 3)) {
+    assert.equal(card.displayText, undefined, `${card.key} keeps its stored text`);
+  }
+  // The transform itself leaves a plain line alone.
+  assert.equal(tasbihCardText('سُبْحَانَ اللَّهِ'), 'سُبْحَانَ اللَّهِ');
 });

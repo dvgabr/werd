@@ -18,7 +18,28 @@ export type AdhkarCard = {
   entry: number;
   /** 0 for the whole invocation, 1.. for the later parts of a split one. */
   part: number;
+  /** Plain name of the dhikr, for a card that is one part of a split invocation. */
+  title?: string;
+  /**
+   * How the card reads on screen when the split leaves the book's connective
+   * waw or its parenthetical repeat note on the part. `text` still holds the
+   * book's exact wording; only the display is trimmed.
+   */
+  displayText?: string;
 };
+
+/**
+ * The line a split tasbih card shows: the part's own words without the waw the
+ * book uses to join it to the part before, and without the parenthetical repeat
+ * note the card's counter already carries. Nothing is reworded, and the stored
+ * text keeps the book's exact wording.
+ */
+export function tasbihCardText(text: string): string {
+  return text
+    .replace(/^و[\u064B-\u0652]?(?=[اأإآٱ])/, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim();
+}
 
 type SessionCounts = Record<string, { count: number } | undefined>;
 
@@ -76,6 +97,7 @@ export function adhkarCards(chapter: HisnChapter, prayer?: PrayerKey | null): Ad
     const override = prayerCounts.find((row) => row.entry === index);
     parts.forEach((part, partIndex) => {
       const count = (prayer && override?.counts[prayer]) ?? part.count;
+      const title = split?.titles?.[partIndex];
       cards.push({
         key: adhkarCardKey(chapter, index, partIndex, prayer ?? undefined),
         text: part.text,
@@ -83,6 +105,7 @@ export function adhkarCards(chapter: HisnChapter, prayer?: PrayerKey | null): Ad
         reference: entry.reference,
         entry: index,
         part: partIndex,
+        ...(title ? { title, displayText: tasbihCardText(part.text) } : {}),
       });
     });
   });

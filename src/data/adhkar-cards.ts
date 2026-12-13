@@ -14,6 +14,12 @@ export type HisnSplit = {
   boundaries: string[];
   /** Repeat count for each part, taken from the book's own wording. */
   counts: number[];
+  /**
+   * The plain name of each part, shown as the card's heading. The part text
+   * itself stays an exact slice of the book, so the recited wording is never
+   * rewritten; this only names the card.
+   */
+  titles?: string[];
 };
 
 /**
@@ -26,7 +32,12 @@ export type HisnSplit = {
  */
 export const HISN_SPLITS: Record<string, HisnSplit[]> = {
   'hisn-25': [
-    { entry: 3, boundaries: ['، ', '، ', '\n'], counts: [33, 33, 33, 1] },
+    {
+      entry: 3,
+      boundaries: ['، ', '، ', '\n'],
+      counts: [33, 33, 33, 1],
+      titles: ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله وحده لا شريك له'],
+    },
     { entry: 4, boundaries: ['\n\n', '\n\n'], counts: [1, 1, 1] },
   ],
   'hisn-28': [{ entry: 2, boundaries: ['\n\n', '\n\n'], counts: [3, 3, 3] }],
