@@ -108,7 +108,8 @@ export default function TafsirSurahScreen() {
   // and a reference back to the surah/source. Sharing adds the app name so a
   // forwarded message says where it came from.
   const ayahMessage = (ayah: number, arabic: string, commentary: string | null, withApp: boolean) => {
-    const parts = [`${arabic} ﴿${latinDigits(String(ayah))}﴾`];
+    // The QPC text already ends with its own ayah number, so nothing is added here.
+    const parts = [arabic];
     if (commentary) parts.push(commentary);
     parts.push(`— ${surahDisplayName(surah.name)} · ${number}:${ayah} · ${sourceName}`);
     if (withApp) parts.push(t('app.name'));
@@ -264,7 +265,7 @@ export default function TafsirSurahScreen() {
                     lineHeight: tafsirAyahLineHeight(fontSize),
                   }}
                 >
-                  {`${row[0]} ﴿${latinDigits(String(ayah))}﴾`}
+                  {row[0]}
                 </T>
                 {text ? (
                   <T

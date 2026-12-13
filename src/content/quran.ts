@@ -26,8 +26,9 @@ export const quranProvider: Provider<Surah> & QuranContent = {
     id: 'quran-uthmani',
     nameAr: 'المصحف العثماني',
     nameEn: 'Uthmani Quran',
-    attribution: 'نص عثماني مضمّن في التطبيق (src/data/quran.json)، بدون أي تعديل',
-    version: '1',
+    attribution:
+      'نص مصحف المدينة (خط حفص العثماني) من ملف qpc-hafs المضمّن في src/data/quran.json، كما ورد دون تعديل، وأرقام الآيات من الملف نفسه',
+    version: '2',
   },
   availability: AVAILABLE,
   all: () => SURAHS,

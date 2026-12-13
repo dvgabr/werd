@@ -48,7 +48,7 @@ export default function HadithDetailScreen() {
       <PageHeader title={t('hadith.title')} subtitle={item.source} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
         <Card>
-          <T variant="quran" style={{ lineHeight: 42 }}>
+          <T variant="dhikr" style={{ lineHeight: 42 }}>
             {item.text}
           </T>
           <View style={{ marginTop: space(4), gap: space(2) }}>

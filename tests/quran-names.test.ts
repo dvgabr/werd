@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { quranProvider, surahDisplayName, surahLabel } from '../src/content/quran';
+import { normalizeArabic } from '../src/lib/arabic';
 
 /**
  * Display names for the surah list (Stage 6 §10). The Uthmani spelling with case
@@ -35,6 +36,30 @@ test('V3: searching by the everyday name still finds the surah', () => {
 test('V4: the verse text itself is untouched by the name change', () => {
   const fatiha = quranProvider.surah(1)!;
   assert.ok(!fatiha.ayahs[0][0].includes('\uFEFF'), 'no BOM at the start of the first ayah');
-  assert.ok(fatiha.ayahs[0][0].startsWith('بِسْمِ'), 'the first ayah still starts with the basmala');
+  assert.ok(
+    normalizeArabic(fatiha.ayahs[0][0]).startsWith('بسم'),
+    'the first ayah still starts with the basmala',
+  );
   assert.equal(fatiha.ayahs.length, 7);
+});
+
+test('V5: the bundled text is the QPC Hafs text, each ayah ending with its own number', () => {
+  const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  const toArabic = (value: number) =>
+    String(value)
+      .split('')
+      .map((digit) => arabicDigits[Number(digit)])
+      .join('');
+  let ayahs = 0;
+  for (const surah of quranProvider.surahs) {
+    surah.ayahs.forEach((row, index) => {
+      ayahs += 1;
+      assert.ok(
+        row[0].trimEnd().endsWith(toArabic(index + 1)),
+        `surah ${surah.n} ayah ${index + 1} ends with its number`,
+      );
+    });
+  }
+  assert.equal(ayahs, 6236);
+  assert.equal(quranProvider.surahs.length, 114);
 });
