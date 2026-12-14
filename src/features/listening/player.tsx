@@ -88,6 +88,17 @@ export const useListening = create<ListeningState>()((set, get) => ({
       if (track.kind === 'surah') instance.setPlaybackRate(get().rate, 'high');
       else instance.setPlaybackRate(1, 'high');
       instance.play();
+      // Lock-screen controls, where the platform has them: what is playing, by
+      // whom, from which app, with play/pause and next/previous.
+      try {
+        instance.setActiveForLockScreen(true, {
+          title: track.title,
+          artist: track.subtitle,
+          albumTitle: 'ورد',
+        });
+      } catch {
+        // A platform without lock-screen controls still plays.
+      }
     } catch {
       set({ failure: true, playing: false, buffering: false });
       return;
@@ -163,6 +174,11 @@ export const useListening = create<ListeningState>()((set, get) => ({
       // A platform that will not clear the source still gets the pause above.
     }
     instance?.setPlaybackRate(1, 'high');
+    try {
+      instance?.clearLockScreenControls();
+    } catch {
+      // Nothing to clear on a platform without them.
+    }
     set({ track: null, playing: false, loaded: false, buffering: false, position: 0, duration: 0, failure: false, rate: 1 });
   },
 
@@ -187,7 +203,13 @@ export const useListening = create<ListeningState>()((set, get) => ({
  */
 export function ListeningHost() {
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
+    // The sound keeps going when he leaves the app or locks the phone, and the
+    // stream keeps its own audio session instead of being paused by other apps.
+    setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'doNotMix',
+    }).catch(() => {});
   }, []);
 
   // Created once, on the first render that has a platform to create it on.

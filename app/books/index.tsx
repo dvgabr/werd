@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
@@ -72,73 +72,79 @@ export default function BooksScreen() {
     }
   };
 
-  return (
-    <Screen>
-      <PageHeader title={t('books.title')} subtitle={t('books.subtitle')} />
-      <View style={{ paddingHorizontal: space(4), gap: space(3) }}>
-        {books.map((item) => {
-          const edition = item.install.type === 'hadith' ? item.install.edition : '';
-          const isInstalled = installed.includes(edition);
-          const book = loaded[item.id] ?? null;
-          const position = reading[item.id];
-          const percent = readingPercent(book, position);
-          const chapters = book ? chaptersOf(book) : [];
-          const at = clampPosition(position, chapters);
-          const chapterName = chapters[at.section]?.name ?? '';
-          const running = download?.running && download.edition === edition;
-          return (
-            <Card key={item.id}>
-              <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <View style={{ flex: 1 }}>
-                  <T variant="body" weight="semibold">{item.title}</T>
-                  <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>{item.subtitle}</T>
-                </View>
-                {isInstalled ? (
-                  <Pressable
-                    onPress={() => router.push(`/hadith/book/${item.id}`)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('books.open')} ${item.title}`}
-                    style={[styles.action, { backgroundColor: colors.primary }]}
-                  >
-                    <Icon name="book" size={18} color={colors.onPrimary} />
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    onPress={() => start(item)}
-                    disabled={busy === item.id || Boolean(running)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('books.download')} ${item.title}`}
-                    style={[styles.action, { borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, opacity: busy === item.id || running ? 0.5 : 1 }]}
-                  >
-                    <Icon name="download" size={18} color={colors.primary} />
-                  </Pressable>
-                )}
-              </View>
+  // One row per book, in a list that scrolls: a long shelf used to run past the
+  // bottom of the screen with nothing to scroll it.
+  const renderBook = (item: LibraryItem) => {
+    const edition = item.install.type === 'hadith' ? item.install.edition : '';
+    const isInstalled = installed.includes(edition);
+    const book = loaded[item.id] ?? null;
+    const position = reading[item.id];
+    const percent = readingPercent(book, position);
+    const chapters = book ? chaptersOf(book) : [];
+    const at = clampPosition(position, chapters);
+    const chapterName = chapters[at.section]?.name ?? '';
+    const running = download?.running && download.edition === edition;
+    return (
+      <Card>
+        <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+          <View style={{ flex: 1 }}>
+            <T variant="body" weight="semibold">{item.title}</T>
+            <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>{item.subtitle}</T>
+          </View>
+          {isInstalled ? (
+            <Pressable
+              onPress={() => router.push(`/hadith/book/${item.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('books.open')} ${item.title}`}
+              style={[styles.action, { backgroundColor: colors.primary }]}
+            >
+              <Icon name="book" size={18} color={colors.onPrimary} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => start(item)}
+              disabled={busy === item.id || Boolean(running)}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('books.download')} ${item.title}`}
+              style={[styles.action, { borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, opacity: busy === item.id || running ? 0.5 : 1 }]}
+            >
+              <Icon name="download" size={18} color={colors.primary} />
+            </Pressable>
+          )}
+        </View>
 
-              {running ? (
-                <View style={{ marginTop: space(3) }}>
-                  <Meter percent={Math.round(((download?.received ?? 0) / Math.max(1, download?.total ?? 1)) * 100)} color={colors.primary} />
-                  <T variant="tiny" color={colors.textMuted} style={{ marginTop: space(2) }}>{t('books.downloading')}</T>
-                </View>
-              ) : isInstalled ? (
-                <View style={{ marginTop: space(3) }}>
-                  <Meter percent={percent} color={colors.primary} />
-                  <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                    <T variant="tiny" color={colors.textMuted}>
-                      {`${t('books.progress')} ${num(percent, lang)}%`}
-                    </T>
-                    <T variant="tiny" color={colors.textFaint} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'left' : 'right' }}>
-                      {chapterName ? `${t('books.lastAt')}: ${chapterName} · ${num(at.index + 1, lang)}` : ''}
-                    </T>
-                  </View>
-                </View>
-              ) : (
-                <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>{t('books.notInstalled')}</T>
-              )}
-            </Card>
-          );
-        })}
-      </View>
+        {running ? (
+          <View style={{ marginTop: space(3) }}>
+            <Meter percent={Math.round(((download?.received ?? 0) / Math.max(1, download?.total ?? 1)) * 100)} color={colors.primary} />
+            <T variant="tiny" color={colors.textMuted} style={{ marginTop: space(2) }}>{t('books.downloading')}</T>
+          </View>
+        ) : isInstalled ? (
+          <View style={{ marginTop: space(3) }}>
+            <Meter percent={percent} color={colors.primary} />
+            <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <T variant="tiny" color={colors.textMuted}>{`${t('books.progress')} ${num(percent, lang)}%`}</T>
+              <T variant="tiny" color={colors.textFaint} numberOfLines={1} style={{ flex: 1, textAlign: rtl ? 'left' : 'right' }}>
+                {chapterName ? `${t('books.lastAt')}: ${chapterName} · ${num(at.index + 1, lang)}` : ''}
+              </T>
+            </View>
+          </View>
+        ) : (
+          <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>{t('books.notInstalled')}</T>
+        )}
+      </Card>
+    );
+  };
+
+  return (
+    <Screen scroll={false}>
+      <FlatList
+        data={books}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={<PageHeader title={t('books.title')} subtitle={t('books.subtitle')} />}
+        contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(24), gap: space(3) }}
+        showsVerticalScrollIndicator
+        renderItem={({ item }) => renderBook(item)}
+      />
     </Screen>
   );
 }

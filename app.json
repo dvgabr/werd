@@ -16,7 +16,8 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "نستخدم موقعك لحساب مواقيت الصلاة بدقة. Use your location to calculate accurate prayer times.",
         "UIBackgroundModes": [
-          "remote-notification"
+          "remote-notification",
+          "audio"
         ]
       },
       "buildNumber": "1"
@@ -67,6 +68,13 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#F7F6F1"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "recordAudioAndroid": false
         }
       ]
     ]

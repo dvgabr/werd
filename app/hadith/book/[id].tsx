@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, PanResponder, Pressable, ScrollView, Share, StyleSheet, TextInput, View, type PanResponderInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../../src/theme/useTheme';
@@ -72,15 +72,15 @@ export default function HadithBookScreen() {
     [id, update],
   );
 
-  const openAt = (nextSection: number, nextIndex: number) => {
+  const openAt = useCallback((nextSection: number, nextIndex: number) => {
     const row = chapters[nextSection]?.rows[nextIndex];
     setSection(nextSection);
     setIndex(nextIndex);
     setOpen(true);
     save(nextSection, nextIndex, row?.number);
-  };
+  }, [chapters, save]);
 
-  const move = (delta: -1 | 1) => {
+  const move = useCallback((delta: -1 | 1) => {
     let nextSection = section;
     let nextIndex = index + delta;
     if (nextIndex < 0) {
@@ -93,7 +93,7 @@ export default function HadithBookScreen() {
       nextIndex = 0;
     }
     openAt(nextSection, nextIndex);
-  };
+  }, [chapters, index, openAt, rows.length, section]);
 
   const results = useMemo(() => {
     const needle = query.trim();
@@ -133,8 +133,31 @@ export default function HadithBookScreen() {
   const canPrev = section > 0 || index > 0;
   const canNext = section < chapters.length - 1 || index < rows.length - 1;
 
+  // Swiping moves through the book the same way the buttons do: a swipe to the
+  // left brings the next hadith (the direction Arabic reads), a swipe to the
+  // right goes back. Vertical drags are left alone so a long hadith still scrolls.
+  const moveRef = useRef<(delta: -1 | 1) => void>(() => {});
+  useEffect(() => {
+    moveRef.current = move;
+  }, [move]);
+  const swipe: PanResponderInstance = useMemo(
+    () =>
+      // The ref is only read inside the gesture callbacks, never during render;
+      // the rule cannot tell a responder handler from a render pass.
+      // eslint-disable-next-line react-hooks/refs
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dx <= -50) moveRef.current(1);
+          else if (gesture.dx >= 50) moveRef.current(-1);
+        },
+      }),
+    [],
+  );
+
   return (
-    <Screen scroll={!open}>
+    <Screen scroll={false}>
       <PageHeader
         title={title}
         subtitle={subtitle}
@@ -167,7 +190,7 @@ export default function HadithBookScreen() {
                   {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
                 </T>
               </View>
-              <ScrollView contentContainerStyle={{ paddingBottom: space(4) }}>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space(4) }} {...swipe.panHandlers}>
                 <Card>
                   <T
                     variant="dhikr"
@@ -209,12 +232,19 @@ export default function HadithBookScreen() {
               style={[styles.search, { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text, textAlign: rtl ? 'right' : 'left' }]}
             />
             {query.trim() ? (
-              results.length === 0 ? (
-                <T variant="small" color={colors.textMuted} align="center" style={{ marginTop: space(6) }}>{t('hadithReader.noResults')}</T>
-              ) : (
-                results.map((row) => (
+              <FlatList
+                data={results}
+                keyExtractor={(row) => `${row.section}-${row.index}`}
+                style={{ flex: 1 }}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: space(6) }}
+                ListEmptyComponent={
+                  <T variant="small" color={colors.textMuted} align="center" style={{ marginTop: space(6) }}>
+                    {t('hadithReader.noResults')}
+                  </T>
+                }
+                renderItem={({ item: row }) => (
                   <Pressable
-                    key={`${row.section}-${row.index}`}
                     onPress={() => openAt(row.section, row.index)}
                     accessibilityRole="button"
                     accessibilityLabel={row.text.slice(0, 40)}
@@ -223,27 +253,32 @@ export default function HadithBookScreen() {
                     <T variant="tiny" color={colors.textFaint}>{row.chapter}</T>
                     <T variant="small" numberOfLines={2} style={{ marginTop: 2 }}>{row.text}</T>
                   </Pressable>
-                ))
-              )
+                )}
+              />
             ) : (
               <>
                 <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
                   <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>{t('hadithReader.chapters')}</T>
-                  <T variant="tiny" color={colors.textFaint}>{`${num(chapters.length, lang)}`}</T>
+                  <T variant="tiny" color={colors.textFaint}>{num(chapters.length, lang)}</T>
                 </View>
-                {chapters.map((chapter, chapterIndex) => (
-                  <Pressable
-                    key={chapter.name || chapterIndex}
-                    onPress={() => openAt(chapterIndex, 0)}
-                    accessibilityRole="button"
-                    accessibilityLabel={chapter.name}
-                    style={[styles.chapter, { borderBottomColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
-                  >
-                    <T variant="small" style={{ flex: 1 }} numberOfLines={2}>{chapter.name || t('hadithReader.untitledChapter')}</T>
-                    <T variant="tiny" color={colors.textFaint}>{num(chapter.rows.length, lang)}</T>
-                    <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
-                  </Pressable>
-                ))}
+                <FlatList
+                  data={chapters}
+                  keyExtractor={(chapter, chapterIndex) => chapter.name || String(chapterIndex)}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ paddingBottom: space(6) }}
+                  renderItem={({ item: chapter, index: chapterIndex }) => (
+                    <Pressable
+                      onPress={() => openAt(chapterIndex, 0)}
+                      accessibilityRole="button"
+                      accessibilityLabel={chapter.name}
+                      style={[styles.chapter, { borderBottomColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                    >
+                      <T variant="small" style={{ flex: 1 }} numberOfLines={2}>{chapter.name || t('hadithReader.untitledChapter')}</T>
+                      <T variant="tiny" color={colors.textFaint}>{num(chapter.rows.length, lang)}</T>
+                      <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
+                    </Pressable>
+                  )}
+                />
               </>
             )}
           </View>
