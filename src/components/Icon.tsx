@@ -35,7 +35,9 @@ export type IconName =
   | 'copy'
   | 'arrowUp'
   | 'refresh'
-  | 'download';
+  | 'download'
+  | 'play'
+  | 'pause';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -90,6 +92,15 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
       case 'back':
       case 'chevron':
         return <Path d={name === 'back' ? 'M14.6 5.4 8 12l6.6 6.6' : 'M9.4 5.4 16 12l-6.6 6.6'} {...common} />;
+      case 'play':
+        return <Path d="M8 5.5 18.5 12 8 18.5Z" {...common} />;
+      case 'pause':
+        return (
+          <>
+            <Path d="M9 5.5v13" {...common} />
+            <Path d="M15 5.5v13" {...common} />
+          </>
+        );
       case 'check':
         return <Path d="M5 12.6 9.4 17 19 7.2" {...common} />;
       case 'plus':

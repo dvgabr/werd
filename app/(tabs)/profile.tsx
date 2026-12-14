@@ -94,6 +94,8 @@ export default function ProfileScreen() {
           <Card padded={false}>
             <Row icon="globe" label={t('profile.language')} value={lang === 'ar' ? 'العربية' : 'English'} onPress={() => router.push('/settings/appearance')} />
             <Row icon="moon" label={t('profile.theme')} value={themeLabel} onPress={() => router.push('/settings/appearance')} />
+            <Row icon="download" label={t('library.title')} sub={t('library.subtitle')} onPress={() => router.push('/library')} />
+            <Row icon="beads" label={t('listening.title')} sub={t('listening.subtitle')} onPress={() => router.push('/listening')} />
             <Row icon="edit" label={t('fonts.open')} onPress={() => router.push('/settings/fonts')} />
             <Row icon="location" label={t('profile.location')} sub={`${settings.city} · ${methodLabel}`} onPress={() => router.push('/settings/location')} />
             <Row icon="bell" label={t('profile.notifications')} value={notifLabel} onPress={() => router.push('/settings/notifications')} />

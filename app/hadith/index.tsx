@@ -13,6 +13,8 @@ import { hadithProvider } from '../../src/content/hadith';
 import { recordsBetween } from '../../src/db/repositories';
 import { latinDigits } from '../../src/lib/format';
 import { addDaysKey } from '../../src/lib/habits';
+import { installedHadithEditions } from '../../src/lib/hadith-data';
+import { libraryItem } from '../../src/data/library';
 import type { HadithItem } from '../../src/data/content';
 
 const hadith = hadithProvider.all();
@@ -38,6 +40,21 @@ export default function HadithScreen() {
   const done = activity ? Boolean(records[activity.id]?.completed) : false;
 
   const [filter, setFilter] = useState<'all' | 'fav'>('all');
+  // Books downloaded from the library, listed here so they are readable.
+  const [installedBooks, setInstalledBooks] = useState<{ id: string; title: string }[]>([]);
+
+  // The library writes to the device, so the list is read when the screen opens.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const ids = await installedHadithEditions();
+      if (!alive) return;
+      setInstalledBooks(ids.map((id) => ({ id, title: libraryItem(id)?.title ?? id })));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [collection, setCollection] = useState<string>('all');
   const [noteFor, setNoteFor] = useState<HadithItem | null>(null);
   const [noteText, setNoteText] = useState('');
@@ -110,6 +127,28 @@ export default function HadithScreen() {
     <Screen>
       <PageHeader title={t('hadith.title')} subtitle={t('hadith.subtitle')} />
       <View style={{ paddingHorizontal: space(4), gap: space(5) }}>
+        {installedBooks.length > 0 ? (
+          <Card>
+            <SectionHeader title={t('hadith.installedBooks')} action={t('hadith.library')} onAction={() => router.push('/library')} />
+            <View style={{ gap: space(2) }}>
+              {installedBooks.map((book) => (
+                <Pressable
+                  key={book.id}
+                  onPress={() => router.push(`/hadith/book/${book.id}` as never)}
+                  accessibilityRole="button"
+                  accessibilityLabel={book.title}
+                  style={[styles.bookRow, { borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <T variant="small" weight="semibold">{book.title}</T>
+                    <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>{t('hadith.readOffline')}</T>
+                  </View>
+                  <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+        ) : null}
         <Card tone={done ? 'primarySoft' : 'surface'} style={done ? { borderColor: 'transparent' } : undefined}>
           <View style={[styles.doneRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
             <View style={{ flex: 1 }}>
@@ -359,6 +398,7 @@ export default function HadithScreen() {
 }
 
 const styles = StyleSheet.create({
+  bookRow: { alignItems: 'center', gap: space(2), paddingHorizontal: space(3), paddingVertical: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   doneRow: { alignItems: 'center', gap: space(3) },
   markBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
   sourceRow: { alignItems: 'center', gap: space(2) },
