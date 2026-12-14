@@ -205,6 +205,8 @@ export interface Settings {
   tafsirSpacing: 'normal' | 'wide';
   /** Where he stopped in each hadith book, and which hadith he has opened. */
   hadithReading: Record<string, { opened: number[]; section: number; index: number }>;
+  /** Whether the one-time swipe tip in the hadith reader has been shown yet. */
+  hadithSwipeHint: boolean;
   /** One reading size and alignment for every reader in the app. */
   readerFontSize: number;
   readerAlign: ReaderAlign;

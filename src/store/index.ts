@@ -387,6 +387,8 @@ export const useStore = create<State>()((set, get) => ({
         adhkarCompletion: resolveAdhkarCompletion(clean.adhkarCompletion ?? DEFAULT_SETTINGS.adhkarCompletion),
         adhkarAlign: resolveReaderAlign(clean.adhkarAlign ?? DEFAULT_SETTINGS.adhkarAlign),
         hadithReading: sanitizeHadithReading(clean.hadithReading),
+        // A build before the swipe tip has no such key, so it reads as not shown yet.
+        hadithSwipeHint: clean.hadithSwipeHint !== false,
         readerFontSize: clampReaderFontSize(clean.readerFontSize ?? DEFAULT_SETTINGS.readerFontSize),
         readerAlign: resolveReaderAlign(clean.readerAlign ?? DEFAULT_SETTINGS.readerAlign),
         tafsirFontSize: clampTafsirFontSize(clean.tafsirFontSize ?? DEFAULT_SETTINGS.tafsirFontSize),

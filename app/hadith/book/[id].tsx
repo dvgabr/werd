@@ -9,6 +9,7 @@ import { Icon } from '../../../src/components/Icon';
 import { Button } from '../../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
 import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
+import { Sheet } from '../../../src/components/Sheet';
 import { radius, space } from '../../../src/theme';
 import { num } from '../../../src/lib/format';
 import { libraryItem } from '../../../src/data/library';
@@ -36,6 +37,7 @@ export default function HadithBookScreen() {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState(0);
   const [index, setIndex] = useState(0);
+  const [actionsOpen, setActionsOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -80,7 +82,15 @@ export default function HadithBookScreen() {
     save(nextSection, nextIndex, row?.number);
   }, [chapters, save]);
 
+  // The swipe tip is shown once, until he swipes or taps it away, and then it is
+  // remembered as seen so the reader stays clean.
+  const swipeHint = useStore((s) => s.settings.hadithSwipeHint);
+  const dismissHint = useCallback(() => {
+    if (useStore.getState().settings.hadithSwipeHint) void update({ hadithSwipeHint: false });
+  }, [update]);
+
   const move = useCallback((delta: -1 | 1) => {
+    dismissHint();
     let nextSection = section;
     let nextIndex = index + delta;
     if (nextIndex < 0) {
@@ -93,7 +103,7 @@ export default function HadithBookScreen() {
       nextIndex = 0;
     }
     openAt(nextSection, nextIndex);
-  }, [chapters, index, openAt, rows.length, section]);
+  }, [chapters, dismissHint, index, openAt, rows.length, section]);
 
   const results = useMemo(() => {
     const needle = query.trim();
@@ -156,8 +166,18 @@ export default function HadithBookScreen() {
     const end = point ? point.pageX : (event.nativeEvent?.pageX ?? null);
     if (start === null || end === null || end === undefined) return;
     const dx = end - start;
-    if (dx <= -50) move(1);
-    else if (dx >= 50) move(-1);
+    // Right is the previous hadith and left is the next one, the way Arabic
+    // pages turn. At either end of the book the swipe does nothing rather than
+    // jumping to the other end.
+    if (dx <= -50) {
+      if (!canNext) return;
+      dismissHint();
+      move(1);
+    } else if (dx >= 50) {
+      if (!canPrev) return;
+      dismissHint();
+      move(-1);
+    }
   };
 
   return (
@@ -182,19 +202,20 @@ export default function HadithBookScreen() {
         open && current ? (
           <View style={{ flex: 1 }}>
             <View style={{ flex: 1, paddingHorizontal: space(4) }}>
-              <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <T variant="tiny" color={colors.primary} style={{ flex: 1 }} numberOfLines={1}>
+              <View style={styles.positionRow}>
+                <T variant="small" weight="semibold" color={colors.primary}>
                   {chapters[section]?.name || `${t('hadithReader.untitledChapter')} ${num(section + 1, lang)}`}
                 </T>
-                <Pressable onPress={copyHadith} accessibilityRole="button" accessibilityLabel={t('hadithReader.copy')} hitSlop={8} style={styles.iconBtn}>
-                  <Icon name="copy" size={16} color={colors.textMuted} />
-                </Pressable>
-                <Pressable onPress={shareHadith} accessibilityRole="button" accessibilityLabel={t('hadithReader.share')} hitSlop={8} style={styles.iconBtn}>
-                  <Icon name="share" size={16} color={colors.textMuted} />
-                </Pressable>
-                <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
-                  {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
-                </T>
+                {swipeHint ? (
+                  <Pressable
+                    onPress={dismissHint}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('hadithReader.swipeHint')}
+                    style={{ marginTop: space(1) }}
+                  >
+                    <T variant="tiny" color={colors.textFaint} align="center">{t('hadithReader.swipeHint')}</T>
+                  </Pressable>
+                ) : null}
               </View>
               <View style={{ flex: 1 }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space(4) }}>
@@ -212,6 +233,21 @@ export default function HadithBookScreen() {
               </ScrollView>
               </View>
             </View>
+            <Pressable
+              onPress={() => setActionsOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('hadithReader.actions')}
+              style={[styles.fab, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+            >
+              <Icon name="more" size={20} color={colors.primary} />
+            </Pressable>
+            <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title={`${num(index + 1, lang)} / ${num(rows.length, lang)}`}>
+              <View style={{ gap: space(3) }}>
+                <Button label={t('hadithReader.copy')} variant="secondary" icon="copy" onPress={() => { copyHadith(); setActionsOpen(false); }} />
+                <Button label={t('hadithReader.share')} variant="secondary" icon="share" onPress={() => { shareHadith(); setActionsOpen(false); }} />
+                <Button label={t('common.close')} variant="ghost" onPress={() => setActionsOpen(false)} />
+              </View>
+            </Sheet>
             <View style={[styles.pager, { borderTopColor: colors.border, backgroundColor: colors.bg, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               <Button
                 label={t('hadithReader.prev')}
@@ -302,6 +338,7 @@ export default function HadithBookScreen() {
 const styles = StyleSheet.create({
   search: { height: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3) },
   positionRow: { alignItems: 'center', gap: space(2), paddingVertical: space(3) },
+  fab: { position: 'absolute', bottom: space(24), right: space(4), width: 48, height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   chapter: { alignItems: 'center', gap: space(3), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   result: { paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { padding: space(1) },

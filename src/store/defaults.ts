@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tafsirAlign: 'right',
   tafsirSpacing: 'normal',
   hadithReading: {},
+  hadithSwipeHint: true,
   readerFontSize: 19,
   readerAlign: 'right',
   quranLineHeight: 1.9,
