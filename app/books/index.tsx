@@ -37,7 +37,12 @@ export default function BooksScreen() {
   const [loaded, setLoaded] = useState<Record<string, HadithEdition | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
-  const allBooks: LibraryItem[] = LIBRARY_ITEMS.filter((item) => item.install.type === 'hadith');
+  // The catalog is fixed, so it is read once. Rebuilding it every render gave the
+  // sort a new input each time, which re-ran the refresh effect in a loop.
+  const allBooks = useMemo<LibraryItem[]>(
+    () => LIBRARY_ITEMS.filter((item) => item.install.type === 'hadith'),
+    [],
+  );
   // What he has downloaded comes first, in the order it was installed; the rest
   // stays in the catalog order, so a shelf he already owns is one tap away.
   const books = useMemo(() => {
@@ -51,15 +56,19 @@ export default function BooksScreen() {
 
   const refresh = useCallback(async () => {
     const editions = await installedHadithEditions();
-    setInstalled(editions);
+    // Same list, same array: setting a fresh one every time is what kept the
+    // effect below firing.
+    setInstalled((prev) =>
+      prev.length === editions.length && prev.every((edition, at) => edition === editions[at]) ? prev : editions,
+    );
     const next: Record<string, HadithEdition | null> = {};
-    for (const item of books) {
+    for (const item of allBooks) {
       if (item.install.type !== 'hadith') continue;
       if (!editions.includes(item.install.edition)) continue;
       next[item.id] = await loadHadithEdition(item.install.edition);
     }
     setLoaded(next);
-  }, [books]);
+  }, [allBooks]);
 
   useEffect(() => {
     // The installed list and the books themselves are read asynchronously, so

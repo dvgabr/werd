@@ -181,7 +181,7 @@ export default function HadithBookScreen() {
       {state === 'ready' && book ? (
         open && current ? (
           <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: space(4) }}>
+            <View style={{ flex: 1, paddingHorizontal: space(4) }}>
               <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                 <T variant="tiny" color={colors.primary} style={{ flex: 1 }} numberOfLines={1}>
                   {chapters[section]?.name || `${t('hadithReader.untitledChapter')} ${num(section + 1, lang)}`}
@@ -231,7 +231,7 @@ export default function HadithBookScreen() {
             </View>
           </View>
         ) : (
-          <View style={{ paddingHorizontal: space(4) }}>
+          <View style={{ flex: 1, paddingHorizontal: space(4) }}>
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -269,16 +269,17 @@ export default function HadithBookScreen() {
                   <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>{t('hadithReader.chapters')}</T>
                   <T variant="tiny" color={colors.textFaint}>{num(chapters.length, lang)}</T>
                 </View>
-                <FlatList
-                  data={chapters}
-                  keyExtractor={(chapter, chapterIndex) => chapter.name || String(chapterIndex)}
+                <ScrollView
                   style={{ flex: 1 }}
                   contentContainerStyle={{ paddingBottom: space(6) }}
-                  renderItem={({ item: chapter, index: chapterIndex }) => (
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {chapters.map((chapter, chapterIndex) => (
                     <Pressable
+                      key={`chapter-${chapterIndex}`}
                       onPress={() => openAt(chapterIndex, 0)}
                       accessibilityRole="button"
-                      accessibilityLabel={chapter.name}
+                      accessibilityLabel={chapter.name || `${t('hadithReader.untitledChapter')} ${num(chapterIndex + 1, lang)}`}
                       style={[styles.chapter, { borderBottomColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                     >
                       <T variant="small" style={{ flex: 1 }} numberOfLines={2}>
@@ -287,8 +288,8 @@ export default function HadithBookScreen() {
                       <T variant="tiny" color={colors.textFaint}>{num(chapter.rows.length, lang)}</T>
                       <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
                     </Pressable>
-                  )}
-                />
+                  ))}
+                </ScrollView>
               </>
             )}
           </View>
