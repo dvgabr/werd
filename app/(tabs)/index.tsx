@@ -13,6 +13,7 @@ import { ProgressRing } from '../../src/components/ProgressRing';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
 import { Button, Stepper } from '../../src/components/controls';
+import { AppDrawer } from '../../src/components/AppDrawer';
 import { PrayerRow } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
 import { minTouch, radius, space } from '../../src/theme';
@@ -48,6 +49,7 @@ export default function TodayScreen() {
   const [tick, setTick] = useState(() => new Date());
   const [prayerSheet, setPrayerSheet] = useState<PrayerKey | null>(null);
   const [contentSheet, setContentSheet] = useState<null | 'hadith' | 'tafsir'>(null);
+  const [drawer, setDrawer] = useState(false);
   const [copiedContent, setCopiedContent] = useState<null | 'hadith' | 'tafsir'>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -275,19 +277,12 @@ export default function TodayScreen() {
     icon="mosque"
     onPress={() => (prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers'))}
   />
-  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
-    <Button label={t('today.adhkar')} icon="sun" variant="secondary" onPress={() => router.navigate('/adhkar')} style={styles.quickLink} />
-    <Button label={t('ux.quran')} icon="book" variant="secondary" onPress={() => router.push('/quran')} style={styles.quickLink} />
-    <Button label={t('tasbeeh.title')} icon="beads" variant="secondary" onPress={() => router.push('/tasbeeh')} style={styles.quickLink} />
-  </View>
-  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
-    <Button label={t('listening.shortcut')} icon="headphones" variant="secondary" onPress={() => router.push('/listening')} style={styles.quickLink} />
-    <Button label={t('books.title')} icon="book" variant="secondary" onPress={() => router.push('/books')} style={styles.quickLink} />
-    <Button label={t('library.title')} icon="library" variant="secondary" onPress={() => router.push('/library')} style={styles.quickLink} />
-  </View>
-  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
-    <Button label={t('occasions.title')} icon="calendar" variant="secondary" onPress={() => router.push('/occasions')} style={styles.quickLink} />
-  </View>
+  <Button
+    label={t('drawer.title')}
+    icon="list"
+    variant="secondary"
+    onPress={() => setDrawer(true)}
+  />
 
   {tomorrowFast !== 'none' ? (
     <Pressable
@@ -714,6 +709,7 @@ export default function TodayScreen() {
           </View>
         ) : null}
       </Sheet>
+      <AppDrawer open={drawer} onClose={() => setDrawer(false)} />
     </Screen>
   );
 }

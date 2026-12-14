@@ -42,6 +42,9 @@ const ar: Dict = {
   'common.empty': 'لا يوجد شيء بعد',
   'common.now': 'الآن',
 
+  'drawer.title': 'الأقسام',
+  'drawer.open': 'افتح الأقسام',
+  'drawer.hadith': 'الحديث',
   'nav.today': 'اليوم',
   'nav.worship': 'العبادة',
   'nav.adhkar': 'الأذكار',
@@ -1391,6 +1394,9 @@ const en: Dict = {
   'common.empty': 'Nothing yet',
   'common.now': 'Now',
 
+  'drawer.title': 'Sections',
+  'drawer.open': 'Open sections',
+  'drawer.hadith': 'Hadith',
   'nav.today': 'Today',
   'nav.worship': 'Worship',
   'nav.adhkar': 'Adhkar',
