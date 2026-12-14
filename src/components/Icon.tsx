@@ -37,7 +37,10 @@ export type IconName =
   | 'refresh'
   | 'download'
   | 'play'
-  | 'pause';
+  | 'pause'
+  | 'next'
+  | 'headphones'
+  | 'library';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -99,6 +102,29 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
           <>
             <Path d="M9 5.5v13" {...common} />
             <Path d="M15 5.5v13" {...common} />
+          </>
+        );
+      case 'next':
+        return (
+          <>
+            <Path d="M6.5 6.2 13.8 12l-7.3 5.8Z" {...common} />
+            <Path d="M17.5 5.8v12.4" {...common} />
+          </>
+        );
+      case 'headphones':
+        return (
+          <>
+            <Path d="M4.6 15.5v-2.7a7.4 7.4 0 0 1 14.8 0v2.7" {...common} />
+            <Path d="M4.6 15.2h1.9a1 1 0 0 1 1 1v2.6a1 1 0 0 1-1 1H5.6a1 1 0 0 1-1-1Z" {...common} />
+            <Path d="M19.4 15.2h-1.9a1 1 0 0 0-1 1v2.6a1 1 0 0 0 1 1h.9a1 1 0 0 0 1-1Z" {...common} />
+          </>
+        );
+      case 'library':
+        return (
+          <>
+            <Path d="M4.5 5.2h4.2v13.6H4.5Z" {...common} />
+            <Path d="M10.4 5.2h4.2v13.6h-4.2Z" {...common} />
+            <Path d="M16.6 6.1l3.2-.9 2.4 12.8-3.2.9Z" {...common} />
           </>
         );
       case 'check':

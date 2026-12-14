@@ -278,6 +278,10 @@ export default function TodayScreen() {
     <Button label={t('ux.quran')} icon="book" variant="secondary" onPress={() => router.push('/quran')} style={styles.quickLink} />
     <Button label={t('tasbeeh.title')} icon="beads" variant="secondary" onPress={() => router.push('/tasbeeh')} style={styles.quickLink} />
   </View>
+  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
+    <Button label={t('listening.shortcut')} icon="headphones" variant="secondary" onPress={() => router.push('/listening')} style={styles.quickLink} />
+    <Button label={t('library.title')} icon="library" variant="secondary" onPress={() => router.push('/library')} style={styles.quickLink} />
+  </View>
 </View>
         <View>
           <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />

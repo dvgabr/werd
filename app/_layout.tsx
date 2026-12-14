@@ -12,6 +12,7 @@ import { UndoBar } from '../src/components/UndoBar';
 import { WriteErrorBar } from '../src/components/WriteErrorBar';
 import { useDayRollover } from '../src/hooks/useDayRollover';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { ListeningHost } from '../src/features/listening/player';
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -60,6 +61,7 @@ export default function RootLayout() {
               animation: 'slide_from_right',
             }}
           />
+          <ListeningHost />
           <UndoBar />
           <WriteErrorBar />
           {showSplash ? <Splash ready={loaded && ready && minElapsed} error={error} onDone={() => setShowSplash(false)} /> : null}

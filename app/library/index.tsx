@@ -5,7 +5,7 @@ import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
 import { Meter } from '../../src/components/Bars';
-import { Button, Segmented } from '../../src/components/controls';
+import { Segmented } from '../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
 import { num } from '../../src/lib/format';
@@ -48,7 +48,9 @@ export default function LibraryScreen() {
   const refresh = useCallback(async () => {
     const next: Record<string, { count: number; bytes: number }> = {};
     for (const edition of await installedHadithEditions()) {
-      next[`hadith-${edition.replace('ara-', '')}`] = { count: 1, bytes: await installedHadithBytes(edition) };
+      // The installed edition is named by the item's own id; renaming it here
+      // is what made a finished download look un-installed again.
+      next[edition] = { count: 1, bytes: await installedHadithBytes(edition) };
     }
     for (const item of libraryItemsOfKind('tafsir')) {
       if (item.install.type !== 'tafsir') continue;
@@ -64,7 +66,9 @@ export default function LibraryScreen() {
     const load = async () => {
       const next: Record<string, { count: number; bytes: number }> = {};
       for (const edition of await installedHadithEditions()) {
-        next[`hadith-${edition.replace('ara-', '')}`] = { count: 1, bytes: await installedHadithBytes(edition) };
+        // The installed edition is named by the item's own id; renaming it here
+      // is what made a finished download look un-installed again.
+      next[edition] = { count: 1, bytes: await installedHadithBytes(edition) };
       }
       for (const item of libraryItemsOfKind('tafsir')) {
         if (item.install.type !== 'tafsir') continue;
@@ -224,23 +228,34 @@ export default function LibraryScreen() {
                   <View style={{ flex: 1 }} />
                 )}
                 <View style={[styles.actions, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                  {/* Icon only: the row already says مثبّت, so the word next to
+                      the icon was noise. Each icon keeps a full 44pt target and
+                      a label, so it still reads as an action to a screen reader. */}
                   {done || partial ? (
-                    <Button
-                      variant="ghost"
-                      label={t('library.delete')}
+                    <Pressable
                       onPress={() => remove(item)}
                       disabled={busyId === item.id}
-                      style={{ height: 40 }}
-                    />
+                      accessibilityRole="button"
+                      accessibilityLabel={t('library.delete')}
+                      style={({ pressed }) => [styles.iconButton, { opacity: pressed || busyId === item.id ? 0.5 : 1 }]}
+                    >
+                      <Icon name="trash" size={20} color={colors.textMuted} />
+                    </Pressable>
                   ) : null}
                   {done ? null : (
-                    <Button
-                      label={t('library.download')}
-                      icon="download"
+                    <Pressable
                       onPress={() => start(item)}
                       disabled={busyId === item.id}
-                      style={{ height: 40 }}
-                    />
+                      accessibilityRole="button"
+                      accessibilityLabel={t('library.download')}
+                      style={({ pressed }) => [
+                        styles.iconButton,
+                        styles.downloadButton,
+                        { backgroundColor: colors.primary, opacity: pressed || busyId === item.id ? 0.5 : 1 },
+                      ]}
+                    >
+                      <Icon name="download" size={20} color={colors.onPrimary} />
+                    </Pressable>
                   )}
                 </View>
               </View>
@@ -259,4 +274,6 @@ const styles = StyleSheet.create({
   icon: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   rowBetween: { alignItems: 'center', gap: space(2) },
   actions: { alignItems: 'center', gap: space(2) },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  downloadButton: { width: 40, height: 40 },
 });

@@ -6,6 +6,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { T } from '../../src/components/Text';
+import { PlayerDock } from '../../src/components/PlayerDock';
 
 const ICONS: Record<string, IconName> = {
   index: 'sun',
@@ -83,11 +84,16 @@ function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   );
 }
 
+// The tab bar's own height: its padding, the icon, the label under it. The
+// player strip sits just above it, so it never covers the tabs.
+const TAB_BAR_HEIGHT = 58;
+
 export default function TabsLayout() {
   const { colors } = useTheme();
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   return (
-    <>
+    <View style={{ flex: 1 }}>
     <Tabs
       tabBar={(props) => <TabBar {...(props as unknown as TabBarProps)} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
@@ -98,7 +104,10 @@ export default function TabsLayout() {
       <Tabs.Screen name="progress" options={{ title: t('nav.progress') }} />
       <Tabs.Screen name="profile" options={{ title: t('nav.profile') }} />
     </Tabs>
-    </>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
+      <PlayerDock variant="compact" />
+    </View>
+    </View>
   );
 }
 
