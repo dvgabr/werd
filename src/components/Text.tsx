@@ -39,7 +39,11 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
   const family =
     variant === 'quran'
       ? quranFamily(quranFont)
-      
+      // The dhikr text wears the same face as the Quran: the Uthmanic Hafs
+      // file the app already ships. The wording is untouched; only the face
+      // changes, so a dhikr reads like the mushaf it was written for.
+      : variant === 'dhikr'
+        ? 'Hafs'
       : variant === 'display'
         ? fontFamilyFor(uiFont, 'semibold')
         : weight === 'semibold'
@@ -48,6 +52,12 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
             ? fontFamilyFor(uiFont, 'medium')
             : fontFamilyFor(uiFont, 'regular');
 
+  // The Uthmanic Hafs file carries no glyph for the Arabic comma, so it comes
+  // out as the font's placeholder ornament. Swapping it for the Latin comma on
+  // the way to the screen keeps the wording and the punctuation exactly as
+  // stored, and the sentence still reads with a comma in the same place.
+  const body = variant === 'dhikr' && typeof rest.children === 'string' ? rest.children.replace(/\u060C/g, ',') : rest.children;
+
   return (
     <RNText
       {...rest}
@@ -55,15 +65,19 @@ export function T({ variant = 'body', weight, color, align = 'start', muted, sty
         styles.base,
         {
           fontFamily: family,
-          fontSize: variant === 'quran' ? 22 : variant === 'dhikr' ? 19 : scale.size,
-          lineHeight: variant === 'quran' ? 40 : variant === 'dhikr' ? 34 : scale.line,
+          // Hafs sets smaller and tighter than the reading face, so the dhikr
+          // size and leading go up rather than staying at the old 19/34.
+          fontSize: variant === 'quran' ? 22 : variant === 'dhikr' ? 23 : scale.size,
+          lineHeight: variant === 'quran' ? 40 : variant === 'dhikr' ? 46 : scale.line,
           color: color ?? (muted ? colors.textMuted : colors.text),
           textAlign,
           writingDirection: rtl ? 'rtl' : 'ltr',
         },
         style,
       ]}
-    />
+    >
+      {body}
+    </RNText>
   );
 }
 

@@ -347,8 +347,10 @@ export function HisnReader({
                           {
                             textAlign: align,
                             marginTop: card.title ? space(1) : space(3),
-                            fontSize,
-                            lineHeight: adhkarLineHeight(fontSize),
+                            // The dhikr now wears the Quran face, which sets
+                            // smaller than the reading face at the same size.
+                            fontSize: Math.round(fontSize * 1.2),
+                            lineHeight: adhkarLineHeight(Math.round(fontSize * 1.2)),
                           },
                         ]}
                       >
