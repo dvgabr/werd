@@ -9,7 +9,6 @@ import { Icon } from '../../../src/components/Icon';
 import { Button } from '../../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
 import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
-import { Sheet } from '../../../src/components/Sheet';
 import { radius, space } from '../../../src/theme';
 import { num } from '../../../src/lib/format';
 import { libraryItem } from '../../../src/data/library';
@@ -37,7 +36,6 @@ export default function HadithBookScreen() {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState(0);
   const [index, setIndex] = useState(0);
-  const [actionsOpen, setActionsOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -233,22 +231,32 @@ export default function HadithBookScreen() {
               </ScrollView>
               </View>
             </View>
-            <Pressable
-              onPress={() => setActionsOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t('hadithReader.actions')}
-              style={[styles.fab, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-            >
-              <Icon name="more" size={20} color={colors.primary} />
-            </Pressable>
-            <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} title={`${num(index + 1, lang)} / ${num(rows.length, lang)}`}>
-              <View style={{ gap: space(3) }}>
-                <Button label={t('hadithReader.copy')} variant="secondary" icon="copy" onPress={() => { copyHadith(); setActionsOpen(false); }} />
-                <Button label={t('hadithReader.share')} variant="secondary" icon="share" onPress={() => { shareHadith(); setActionsOpen(false); }} />
-                <Button label={t('common.close')} variant="ghost" onPress={() => setActionsOpen(false)} />
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg }}>
+              <View style={[styles.actionsRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
+                  {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
+                </T>
+                <View style={{ flex: 1 }} />
+                <Pressable
+                  onPress={copyHadith}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('hadithReader.copy')}
+                  style={[styles.actionPill, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                >
+                  <Icon name="copy" size={14} color={colors.primary} />
+                  <T variant="tiny" weight="medium" color={colors.primary}>{t('hadithReader.copyShort')}</T>
+                </Pressable>
+                <Pressable
+                  onPress={shareHadith}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('hadithReader.share')}
+                  style={[styles.actionPill, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                >
+                  <Icon name="share" size={14} color={colors.primary} />
+                  <T variant="tiny" weight="medium" color={colors.primary}>{t('hadithReader.shareShort')}</T>
+                </Pressable>
               </View>
-            </Sheet>
-            <View style={[styles.pager, { borderTopColor: colors.border, backgroundColor: colors.bg, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               <Button
                 label={t('hadithReader.prev')}
                 icon="next"
@@ -264,6 +272,7 @@ export default function HadithBookScreen() {
                 disabled={!canNext}
                 style={{ flex: 1 }}
               />
+              </View>
             </View>
           </View>
         ) : (
@@ -338,9 +347,10 @@ export default function HadithBookScreen() {
 const styles = StyleSheet.create({
   search: { height: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3) },
   positionRow: { alignItems: 'center', gap: space(2), paddingVertical: space(3) },
-  fab: { position: 'absolute', bottom: space(24), right: space(4), width: 48, height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  actionsRow: { alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingTop: space(2) },
+  actionPill: { flexDirection: 'row', alignItems: 'center', gap: space(1), borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1) },
   chapter: { alignItems: 'center', gap: space(3), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   result: { paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { padding: space(1) },
-  pager: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: StyleSheet.hairlineWidth },
+  pager: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3) },
 });
