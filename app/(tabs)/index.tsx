@@ -98,6 +98,8 @@ export default function TodayScreen() {
   const dhikr = activities.find((a) => a.key === 'dhikr');
   const fasting = activities.find((a) => a.key === 'fasting');
   const fastKind = fastingKind(now, settings.hijriOffset);
+  // The day before a voluntary fast, so he can decide tonight.
+  const tomorrowFast = fastingKind(new Date(now.getTime() + 86400000), settings.hijriOffset);
 
   const dayIndex = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000);
   const hadith = hadiths[dayIndex % hadiths.length];
@@ -283,6 +285,34 @@ export default function TodayScreen() {
     <Button label={t('books.title')} icon="book" variant="secondary" onPress={() => router.push('/books')} style={styles.quickLink} />
     <Button label={t('library.title')} icon="library" variant="secondary" onPress={() => router.push('/library')} style={styles.quickLink} />
   </View>
+  <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
+    <Button label={t('occasions.title')} icon="calendar" variant="secondary" onPress={() => router.push('/occasions')} style={styles.quickLink} />
+  </View>
+
+  {tomorrowFast !== 'none' ? (
+    <Pressable
+      onPress={() => router.push('/fasting')}
+      accessibilityRole="button"
+      accessibilityLabel={t('today.fastTomorrow')}
+    >
+      <Card>
+        <View style={[styles.tomorrowFast, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+          <View style={[styles.nextActIcon, { backgroundColor: colors.primarySoft }]}>
+            <Icon name="moon" size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T variant="small" weight="semibold">
+              {t('today.fastTomorrow')}
+            </T>
+            <T variant="tiny" color={colors.textMuted} style={{ marginTop: 2 }}>
+              {lang === 'ar' ? FASTING_LABELS[tomorrowFast].ar : FASTING_LABELS[tomorrowFast].en}
+            </T>
+          </View>
+          <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
+        </View>
+      </Card>
+    </Pressable>
+  ) : null}
 </View>
         <View>
           <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />
@@ -739,6 +769,7 @@ const hereoStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  tomorrowFast: { alignItems: 'center', gap: space(3) },
   // quickLink: { flex: 1, paddingHorizontal: space(1), gap: space(1) },
   header: { paddingHorizontal: space(4), paddingBottom: space(4) },
   headerTop: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },

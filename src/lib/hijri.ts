@@ -43,6 +43,16 @@ export function toHijri(date: Date, offsetDays = 0): HijriDate {
   return { year: found[1], month: found[2], day };
 }
 
+/** The Gregorian day a Hijri date falls on, read from the same bundled table. */
+export function fromHijri(target: HijriDate): Date | null {
+  const row = starts.find((r) => r[1] === target.year && r[2] === target.month);
+  if (!row) return null;
+  const date = new Date(`${row[0]}T00:00:00`);
+  date.setDate(date.getDate() + (target.day - 1));
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
 export function hijriMonthName(month: number, lang: 'ar' | 'en'): string {
   return (lang === 'ar' ? HIJRI_MONTHS_AR : HIJRI_MONTHS_EN)[month - 1] ?? '';
 }

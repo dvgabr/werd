@@ -1,4 +1,4 @@
-import { toHijri, hijriMonthName, type HijriDate } from './hijri';
+import { fromHijri, toHijri, hijriMonthName, type HijriDate } from './hijri';
 
 /**
  * Islamic occasions (Stage 4 §6). Every date here is **calculated** from the
@@ -74,6 +74,71 @@ const OCCASIONS: { month: number; day: number; occasion: Occasion }[] = [
     },
   },
   {
+    month: 8,
+    day: 15,
+    occasion: {
+      id: 'shaaban-mid',
+      titleAr: 'النصف من شعبان',
+      titleEn: 'Mid-Sha\'ban',
+      type: 'day',
+      confirmation: 'calculated',
+      noteAr: 'تاريخ محسوب؛ بيتحدد برؤية الهلال محليًا.',
+      noteEn: 'Calculated date; set by local moon sighting.',
+    },
+  },
+  {
+    month: 1,
+    day: 1,
+    occasion: {
+      id: 'hijri-new-year',
+      titleAr: 'بداية السنة الهجرية',
+      titleEn: 'Start of the Hijri year',
+      type: 'month',
+      confirmation: 'calculated',
+      noteAr: 'تاريخ محسوب؛ بداية الشهر بتتحدد برؤية الهلال محليًا.',
+      noteEn: 'Calculated date; the month begins with local moon sighting.',
+    },
+  },
+  {
+    month: 1,
+    day: 9,
+    occasion: {
+      id: 'tasua',
+      titleAr: 'يوم تاسوعاء',
+      titleEn: 'Day of Tasu\'a',
+      type: 'day',
+      confirmation: 'calculated',
+      noteAr: 'تاريخ محسوب تبعًا للتقويم الهجري المحسوب.',
+      noteEn: 'Calculated from the app’s Hijri calendar.',
+    },
+  },
+  {
+    month: 10,
+    day: 2,
+    occasion: {
+      id: 'six-shawwal',
+      titleAr: 'ست من شوال',
+      titleEn: 'Six days of Shawwal',
+      type: 'day',
+      confirmation: 'calculated',
+      noteAr: 'من ٢ إلى ٧ شوال، بتحسب بالتقويم المحسوب.',
+      noteEn: 'From 2 to 7 Shawwal, by the calculated calendar.',
+    },
+  },
+  {
+    month: 12,
+    day: 1,
+    occasion: {
+      id: 'dhulhijjah-start',
+      titleAr: 'أول عشر ذي الحجة',
+      titleEn: 'First ten days of Dhul Hijjah',
+      type: 'month',
+      confirmation: 'calculated',
+      noteAr: 'تاريخ محسوب؛ بداية الشهر بتتحدد برؤية الهلال محليًا.',
+      noteEn: 'Calculated date; the month begins with local moon sighting.',
+    },
+  },
+  {
     month: 1,
     day: 10,
     occasion: {
@@ -129,6 +194,36 @@ export function occasionLabel(occasion: Occasion, lang: 'ar' | 'en'): string {
 
 export function occasionNote(occasion: Occasion, lang: 'ar' | 'en'): string {
   return lang === 'ar' ? occasion.noteAr : occasion.noteEn;
+}
+
+export type UpcomingOccasion = {
+  occasion: Occasion;
+  date: Date;
+  hijri: HijriDate;
+  /** Whole days from today; 0 is today, 1 is tomorrow. */
+  daysAway: number;
+};
+
+/**
+ * The occasions ahead, nearest first, across this Hijri year and the next one.
+ * Dates come from the bundled Umm al-Qura table, so they are the calendar's own
+ * dates, not estimates; the screen still says the beginning depends on sighting.
+ */
+export function upcomingOccasions(from: Date, limit = 10, hijriOffset = 0): UpcomingOccasion[] {
+  const today = new Date(from);
+  today.setHours(0, 0, 0, 0);
+  const thisYear = toHijri(today, hijriOffset).year;
+  const out: UpcomingOccasion[] = [];
+  for (const year of [thisYear, thisYear + 1]) {
+    for (const row of OCCASIONS) {
+      const date = fromHijri({ year, month: row.month, day: row.day });
+      if (!date) continue;
+      const daysAway = Math.round((date.getTime() - today.getTime()) / 86400000);
+      if (daysAway < 0) continue;
+      out.push({ occasion: row.occasion, date, hijri: { year, month: row.month, day: row.day }, daysAway });
+    }
+  }
+  return out.sort((a, b) => a.daysAway - b.daysAway).slice(0, limit);
 }
 
 /** "9 رمضان 1448 هـ (محسوب)" — always carries the calculated marker. */
