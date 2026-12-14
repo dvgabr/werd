@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
@@ -36,6 +37,7 @@ function megabytes(bytes: number): string {
 }
 
 export default function LibraryScreen() {
+  const router = useRouter();
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
   const [kind, setKind] = useState<LibraryKind>('tafsir');
@@ -145,6 +147,19 @@ export default function LibraryScreen() {
     <Screen>
       <PageHeader title={t('library.title')} subtitle={t('library.subtitle')} />
       <Card>
+        <Pressable
+          onPress={() => router.push('/books')}
+          accessibilityRole="button"
+          accessibilityLabel={t('books.title')}
+          style={[styles.booksRow, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+        >
+          <Icon name="book" size={18} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <T variant="small" weight="semibold">{t('books.title')}</T>
+            <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>{t('books.subtitle')}</T>
+          </View>
+          <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
+        </Pressable>
         <View style={[styles.summary, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
           <View style={styles.summaryCell}>
             <T variant="tiny" color={colors.textFaint}>{t('library.installed')}</T>
@@ -269,6 +284,7 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   summary: { justifyContent: 'space-between', gap: space(3) },
+  booksRow: { alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, marginHorizontal: space(4), marginBottom: space(3) },
   summaryCell: { flex: 1, alignItems: 'center', gap: 2 },
   row: { alignItems: 'center', gap: space(3) },
   icon: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

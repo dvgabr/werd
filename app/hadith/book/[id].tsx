@@ -1,28 +1,41 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../../src/theme/useTheme';
 import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
+import { Icon } from '../../../src/components/Icon';
+import { Button } from '../../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
+import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
 import { radius, space } from '../../../src/theme';
 import { num } from '../../../src/lib/format';
 import { libraryItem } from '../../../src/data/library';
 import { loadHadithEdition, type HadithEdition } from '../../../src/lib/hadith-data';
+import { chaptersOf, clampPosition, markRead, readingPercent, type HadithPosition } from '../../../src/lib/hadith-progress';
+import { useStore } from '../../../src/store';
 
 /**
- * Reads a hadith book that was downloaded from the library. The book is read
- * from the stored copy only, so it works with no connection; when nothing is
- * installed the screen says so instead of showing an empty list.
+ * A hadith book, in his shape: the book opens on its chapters, a chapter opens
+ * one hadith at a time with next and previous, and the search still runs over
+ * the whole book. Progress is what he has actually opened, and the position is
+ * stored so the book reopens where he stopped.
  */
 export default function HadithBookScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
+  const reading = useReaderText();
+  const stored = useStore((s) => (id ? s.settings.hadithReading[id] : undefined));
+  const update = useStore((s) => s.updateSettings);
+
   const [book, setBook] = useState<HadithEdition | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [section, setSection] = useState(0);
+  const [index, setIndex] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -31,71 +44,210 @@ export default function HadithBookScreen() {
       if (!alive) return;
       setBook(loaded);
       setState(loaded ? 'ready' : 'missing');
+      if (loaded && stored) {
+        const at = clampPosition(stored, chaptersOf(loaded));
+        setSection(at.section);
+        setIndex(at.index);
+      }
     })();
     return () => {
       alive = false;
     };
+    // The stored position is read once, when the book arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const rows = useMemo(() => {
-    if (!book) return [];
+  const chapters = useMemo(() => (book ? chaptersOf(book) : []), [book]);
+  const rows = chapters[section]?.rows ?? [];
+  const current = rows[index];
+  const percent = readingPercent(book, stored);
+
+  const save = useCallback(
+    (nextSection: number, nextIndex: number, number?: number) => {
+      if (!id) return;
+      const base: HadithPosition = useStore.getState().settings.hadithReading[id] ?? { opened: [], section: 0, index: 0 };
+      const position = number === undefined ? { ...base, section: nextSection, index: nextIndex } : markRead(base, nextSection, nextIndex, number);
+      void update({ hadithReading: { ...useStore.getState().settings.hadithReading, [id]: position } });
+    },
+    [id, update],
+  );
+
+  const openAt = (nextSection: number, nextIndex: number) => {
+    const row = chapters[nextSection]?.rows[nextIndex];
+    setSection(nextSection);
+    setIndex(nextIndex);
+    setOpen(true);
+    save(nextSection, nextIndex, row?.number);
+  };
+
+  const move = (delta: -1 | 1) => {
+    let nextSection = section;
+    let nextIndex = index + delta;
+    if (nextIndex < 0) {
+      nextSection -= 1;
+      if (nextSection < 0) return;
+      nextIndex = (chapters[nextSection]?.rows.length ?? 1) - 1;
+    } else if (nextIndex >= rows.length) {
+      nextSection += 1;
+      if (nextSection >= chapters.length) return;
+      nextIndex = 0;
+    }
+    openAt(nextSection, nextIndex);
+  };
+
+  const results = useMemo(() => {
     const needle = query.trim();
-    if (!needle) return book.hadiths;
-    return book.hadiths.filter((row) => row.text.includes(needle) || row.section.includes(needle));
-  }, [book, query]);
+    if (!book || !needle) return [];
+    const found: { section: number; index: number; number: number; text: string; chapter: string }[] = [];
+    chapters.forEach((chapter, sectionIndex) => {
+      chapter.rows.forEach((row, rowIndex) => {
+        if (row.text.includes(needle) || chapter.name.includes(needle)) {
+          found.push({ section: sectionIndex, index: rowIndex, number: row.number, text: row.text, chapter: chapter.name });
+        }
+      });
+    });
+    return found.slice(0, 60);
+  }, [book, chapters, query]);
 
   const title = (id && libraryItem(id)?.title) || book?.name || '';
+  const subtitle =
+    state === 'ready' && book ? `${num(book.hadiths.length, lang)} ${t('hadithReader.count')} · ${num(percent, lang)}%` : undefined;
+
+  // The copied text carries the reference, so a hadith pasted somewhere else
+  // still says which book and which hadith it is.
+  const shareText = () => {
+    if (!current) return '';
+    const chapterName = chapters[section]?.name ?? '';
+    return [
+      current.text,
+      `— ${title}${chapterName ? ` · ${chapterName}` : ''} · ${t('hadithReader.number')} ${num(current.number, lang)}`,
+    ].join('\n\n');
+  };
+  const copyHadith = () => {
+    void Clipboard.setStringAsync(shareText()).catch(() => {});
+  };
+  const shareHadith = () => {
+    void Share.share({ title, message: shareText() }).catch(() => {});
+  };
+
+  const canPrev = section > 0 || index > 0;
+  const canNext = section < chapters.length - 1 || index < rows.length - 1;
 
   return (
-    <Screen>
+    <Screen scroll={!open}>
       <PageHeader
         title={title}
-        subtitle={state === 'ready' && book ? `${num(book.hadiths.length, lang)} ${t('hadithReader.count')}` : undefined}
+        subtitle={subtitle}
+        onBack={open ? () => setOpen(false) : undefined}
+        actions={<ReaderTextControls preview={current?.text} />}
       />
+
       {state === 'missing' ? (
-        <Card>
-          <T variant="small" weight="semibold">{t('hadithReader.missingTitle')}</T>
-          <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(2) }}>
-            {t('hadithReader.missingBody')}
-          </T>
-        </Card>
-      ) : null}
-      {state === 'ready' ? (
-        <>
+        <View style={{ paddingHorizontal: space(4) }}>
           <Card>
+            <T variant="small" weight="semibold">{t('hadithReader.missingTitle')}</T>
+            <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(2) }}>{t('hadithReader.missingBody')}</T>
+          </Card>
+        </View>
+      ) : null}
+
+      {state === 'ready' && book ? (
+        open && current ? (
+          <View style={{ flex: 1 }}>
+            <View style={{ paddingHorizontal: space(4) }}>
+              <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <T variant="tiny" color={colors.primary} style={{ flex: 1 }} numberOfLines={1}>{chapters[section]?.name}</T>
+                <Pressable onPress={copyHadith} accessibilityRole="button" accessibilityLabel={t('hadithReader.copy')} hitSlop={8} style={styles.iconBtn}>
+                  <Icon name="copy" size={16} color={colors.textMuted} />
+                </Pressable>
+                <Pressable onPress={shareHadith} accessibilityRole="button" accessibilityLabel={t('hadithReader.share')} hitSlop={8} style={styles.iconBtn}>
+                  <Icon name="share" size={16} color={colors.textMuted} />
+                </Pressable>
+                <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
+                  {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
+                </T>
+              </View>
+              <ScrollView contentContainerStyle={{ paddingBottom: space(4) }}>
+                <Card>
+                  <T
+                    variant="dhikr"
+                    style={{ fontSize: reading.size, lineHeight: reading.lineHeight, textAlign: reading.textAlign }}
+                  >
+                    {current.text}
+                  </T>
+                  <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>
+                    {`${t('hadithReader.number')} ${num(current.number, lang)}`}
+                  </T>
+                </Card>
+              </ScrollView>
+            </View>
+            <View style={[styles.pager, { borderTopColor: colors.border, backgroundColor: colors.bg, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <Button
+                label={t('hadithReader.prev')}
+                icon="next"
+                variant="secondary"
+                onPress={() => move(-1)}
+                disabled={!canPrev}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label={t('hadithReader.next')}
+                variant="secondary"
+                onPress={() => move(1)}
+                disabled={!canNext}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        ) : (
+          <View style={{ paddingHorizontal: space(4) }}>
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder={t('hadithReader.search')}
               placeholderTextColor={colors.textFaint}
-              style={[styles.search, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, color: colors.text, textAlign: rtl ? 'right' : 'left' }]}
+              style={[styles.search, { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text, textAlign: rtl ? 'right' : 'left' }]}
             />
-            <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(2) }}>
-              {`${num(rows.length, lang)} / ${num(book?.hadiths.length ?? 0, lang)}`}
-            </T>
-          </Card>
-          <FlatList
-            data={rows}
-            keyExtractor={(row) => `${row.number}-${row.text.slice(0, 12)}`}
-            renderItem={({ item }) => (
-              <Card>
-                <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                  <View style={[styles.num, { backgroundColor: colors.primarySoft }]}>
-                    <T variant="tiny" weight="semibold" color={colors.primary}>{num(item.number, lang)}</T>
-                  </View>
-                  {item.section ? (
-                    <T variant="tiny" color={colors.textMuted} style={{ flex: 1 }}>{item.section}</T>
-                  ) : (
-                    <View style={{ flex: 1 }} />
-                  )}
+            {query.trim() ? (
+              results.length === 0 ? (
+                <T variant="small" color={colors.textMuted} align="center" style={{ marginTop: space(6) }}>{t('hadithReader.noResults')}</T>
+              ) : (
+                results.map((row) => (
+                  <Pressable
+                    key={`${row.section}-${row.index}`}
+                    onPress={() => openAt(row.section, row.index)}
+                    accessibilityRole="button"
+                    accessibilityLabel={row.text.slice(0, 40)}
+                    style={[styles.result, { borderBottomColor: colors.border }]}
+                  >
+                    <T variant="tiny" color={colors.textFaint}>{row.chapter}</T>
+                    <T variant="small" numberOfLines={2} style={{ marginTop: 2 }}>{row.text}</T>
+                  </Pressable>
+                ))
+              )
+            ) : (
+              <>
+                <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
+                  <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>{t('hadithReader.chapters')}</T>
+                  <T variant="tiny" color={colors.textFaint}>{`${num(chapters.length, lang)}`}</T>
                 </View>
-                <T variant="small" style={{ marginTop: space(2), textAlign: rtl ? 'right' : 'left', lineHeight: 26 }}>
-                  {item.text}
-                </T>
-              </Card>
+                {chapters.map((chapter, chapterIndex) => (
+                  <Pressable
+                    key={chapter.name || chapterIndex}
+                    onPress={() => openAt(chapterIndex, 0)}
+                    accessibilityRole="button"
+                    accessibilityLabel={chapter.name}
+                    style={[styles.chapter, { borderBottomColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                  >
+                    <T variant="small" style={{ flex: 1 }} numberOfLines={2}>{chapter.name || t('hadithReader.untitledChapter')}</T>
+                    <T variant="tiny" color={colors.textFaint}>{num(chapter.rows.length, lang)}</T>
+                    <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
+                  </Pressable>
+                ))}
+              </>
             )}
-          />
-        </>
+          </View>
+        )
       ) : null}
     </Screen>
   );
@@ -103,6 +255,9 @@ export default function HadithBookScreen() {
 
 const styles = StyleSheet.create({
   search: { height: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3) },
-  head: { alignItems: 'center', gap: space(2) },
-  num: { minWidth: 30, height: 26, paddingHorizontal: space(2), borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  positionRow: { alignItems: 'center', gap: space(2), paddingVertical: space(3) },
+  chapter: { alignItems: 'center', gap: space(3), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
+  result: { paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
+  iconBtn: { padding: space(1) },
+  pager: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: StyleSheet.hairlineWidth },
 });

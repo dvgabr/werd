@@ -203,6 +203,11 @@ export interface Settings {
   tafsirFontSize: number;
   tafsirAlign: ReaderAlign | 'justify';
   tafsirSpacing: 'normal' | 'wide';
+  /** Where he stopped in each hadith book, and which hadith he has opened. */
+  hadithReading: Record<string, { opened: number[]; section: number; index: number }>;
+  /** One reading size and alignment for every reader in the app. */
+  readerFontSize: number;
+  readerAlign: ReaderAlign;
   /** Show the running total and round under the counter. */
   tasbeehShowTotal: boolean;
   /** Hadith module: how many hadith a day, and where the user stopped (Stage 3 §3.2/3.4). */

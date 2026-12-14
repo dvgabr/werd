@@ -6,16 +6,14 @@ import { Sheet } from '../../components/Sheet';
 import { T } from '../../components/Text';
 import { useI18n } from '../../i18n';
 import {
-  clampTafsirFontSize,
-  resolveTafsirAlign,
   resolveTafsirSpacing,
   stepTafsirFontSize,
-  tafsirLineHeight,
   TAFSIR_FONT_MAX,
   TAFSIR_FONT_MIN,
   type TafsirSpacing,
 } from '../../lib/tafsir';
 import { useStore } from '../../store';
+import { useReaderText } from '../../components/ReaderTextControls';
 import { minTouch, radius, space } from '../../theme';
 import { useTheme } from '../../theme/useTheme';
 
@@ -25,15 +23,13 @@ import { useTheme } from '../../theme/useTheme';
  * screen all use the same stored preferences.
  */
 export function useTafsirReadingStyle() {
-  const storedSize = useStore((s) => s.settings.tafsirFontSize);
-  const alignment = useStore((s) => s.settings.tafsirAlign);
+  const shared = useReaderText();
   const spacing = useStore((s) => s.settings.tafsirSpacing);
-  const fontSize = clampTafsirFontSize(storedSize);
   return {
-    textAlign: resolveTafsirAlign(alignment),
+    textAlign: shared.align === 'right' ? ('right' as const) : shared.align === 'left' ? ('left' as const) : ('center' as const),
     writingDirection: 'rtl' as const,
-    fontSize,
-    lineHeight: tafsirLineHeight(fontSize, spacing),
+    fontSize: shared.size,
+    lineHeight: shared.lineHeight + (spacing === 'wide' ? 8 : 0),
   };
 }
 

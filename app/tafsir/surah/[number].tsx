@@ -20,7 +20,8 @@ import {
   tafsirResumeAyah,
   tafsirSurahProgress,
 } from '../../../src/lib/tafsir';
-import { TafsirReadingSettings, useTafsirReadingStyle } from '../../../src/features/reading/TafsirReadingSettings';
+import { useTafsirReadingStyle } from '../../../src/features/reading/TafsirReadingSettings';
+import { ReaderTextControls } from '../../../src/components/ReaderTextControls';
 import { resolveTafsirSource } from '../../../src/data/tafsir-sources';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -145,7 +146,7 @@ export default function TafsirSurahScreen() {
         <PageHeader
           title={surahDisplayName(surah.name)}
           subtitle={`${t('tafsir.ayahTotal').replace('{count}', latinDigits(String(total)))} · ${lang === 'ar' ? source.nameAr : source.nameEn}`}
-          actions={<TafsirReadingSettings preview={data?.ayahs[String(resume ?? 1)] ?? undefined} />}
+          actions={<ReaderTextControls preview={data?.ayahs[String(resume ?? 1)] ?? undefined} />}
         />
       </View>
       <ScrollView style={{ flex: 1 }}

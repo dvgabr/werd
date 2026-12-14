@@ -40,7 +40,10 @@ export type IconName =
   | 'pause'
   | 'next'
   | 'headphones'
-  | 'library';
+  | 'library'
+  | 'alignRight'
+  | 'alignCenter'
+  | 'alignLeft';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -125,6 +128,24 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
             <Path d="M4.5 5.2h4.2v13.6H4.5Z" {...common} />
             <Path d="M10.4 5.2h4.2v13.6h-4.2Z" {...common} />
             <Path d="M16.6 6.1l3.2-.9 2.4 12.8-3.2.9Z" {...common} />
+          </>
+        );
+      case 'alignRight':
+        return (
+          <>
+            <Path d="M4 6.5h16M6 12h14M4 17.5h16" {...common} />
+          </>
+        );
+      case 'alignCenter':
+        return (
+          <>
+            <Path d="M4 6.5h16M5 12h14M4 17.5h16" {...common} />
+          </>
+        );
+      case 'alignLeft':
+        return (
+          <>
+            <Path d="M4 6.5h16M4 12h14M4 17.5h16" {...common} />
           </>
         );
       case 'check':

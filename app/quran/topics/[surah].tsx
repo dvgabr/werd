@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../../../src/theme/useTheme';
 import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
+import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
 import { Icon } from '../../../src/components/Icon';
 import { Segmented } from '../../../src/components/controls';
 import { Sheet } from '../../../src/components/Sheet';
@@ -21,7 +22,7 @@ import {
   topicSurah,
 } from '../../../src/data/topics';
 
-const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
+const ARABIC = { writingDirection: 'rtl' as const };
 /** The dataset's colours are light pastels, made for dark text. */
 const ON_COLOR = '#1B1B1B';
 
@@ -32,6 +33,7 @@ export default function SurahTopicsScreen() {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const [mode, setMode] = useState<ColorMode>('family');
+  const reading = useReaderText();
 
   const number = Number(params.surah);
   const surah = topicSurah(number);
@@ -57,7 +59,7 @@ export default function SurahTopicsScreen() {
 
   return (
     <Screen scroll={false}>
-      <PageHeader title={title} subtitle={subtitle} />
+      <PageHeader title={title} subtitle={subtitle} actions={<ReaderTextControls />} />
       <FlatList
         data={surah?.topics ?? []}
         keyExtractor={(topic) => topic.id}
@@ -177,7 +179,7 @@ export default function SurahTopicsScreen() {
                         {latinDigits(String(ayah))}
                       </T>
                     </View>
-                    <T variant="quran" color={ON_COLOR} style={[ARABIC, { flex: 1, lineHeight: 38 }]}>
+                    <T variant="quran" color={ON_COLOR} style={[ARABIC, { flex: 1, fontSize: reading.size + 3, lineHeight: reading.lineHeight + 4, textAlign: reading.align }]}>
                       {text}
                     </T>
                   </View>

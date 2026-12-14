@@ -280,6 +280,7 @@ export default function TodayScreen() {
   </View>
   <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }}>
     <Button label={t('listening.shortcut')} icon="headphones" variant="secondary" onPress={() => router.push('/listening')} style={styles.quickLink} />
+    <Button label={t('books.title')} icon="book" variant="secondary" onPress={() => router.push('/books')} style={styles.quickLink} />
     <Button label={t('library.title')} icon="library" variant="secondary" onPress={() => router.push('/library')} style={styles.quickLink} />
   </View>
 </View>

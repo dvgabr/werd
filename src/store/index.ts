@@ -109,12 +109,28 @@ import { resolveTafsirSource } from '../data/tafsir-sources';
 import { clampTafsirFontSize, resolveTafsirAlign, resolveTafsirSpacing } from '../lib/tafsir';
 import { clampAdhkarFontSize, resolveAdhkarCompletion } from '../lib/adhkar';
 import { resolveReaderAlign } from '../lib/reader';
+import { clampReaderFontSize } from '../lib/reader-text';
 import { adhkar } from '../data/content';
 import { rescheduleAll } from '../lib/notifications';
 import { writeFailureKind } from '../lib/write-errors';
 import { rolloverDecision } from '../lib/day-rollover';
 import { daysToBackfill } from '../lib/snapshot-backfill';
 import { currentOffsetMinutes, timezoneChanged } from '../lib/timezone-watch';
+
+/** Reading positions are small records; anything malformed is dropped, not trusted. */
+function sanitizeHadithReading(value: unknown): Record<string, { opened: number[]; section: number; index: number }> {
+  if (!value || typeof value !== 'object') return {};
+  const out: Record<string, { opened: number[]; section: number; index: number }> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as { opened?: unknown; section?: unknown; index?: unknown };
+    const opened = Array.isArray(row.opened) ? row.opened.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)) : [];
+    const section = typeof row.section === 'number' && Number.isFinite(row.section) ? Math.max(0, Math.round(row.section)) : 0;
+    const index = typeof row.index === 'number' && Number.isFinite(row.index) ? Math.max(0, Math.round(row.index)) : 0;
+    out[key] = { opened, section, index };
+  }
+  return out;
+}
 
 type State = {
   ready: boolean;
@@ -370,6 +386,9 @@ export const useStore = create<State>()((set, get) => ({
         adhkarFontSize: clampAdhkarFontSize(clean.adhkarFontSize ?? DEFAULT_SETTINGS.adhkarFontSize),
         adhkarCompletion: resolveAdhkarCompletion(clean.adhkarCompletion ?? DEFAULT_SETTINGS.adhkarCompletion),
         adhkarAlign: resolveReaderAlign(clean.adhkarAlign ?? DEFAULT_SETTINGS.adhkarAlign),
+        hadithReading: sanitizeHadithReading(clean.hadithReading),
+        readerFontSize: clampReaderFontSize(clean.readerFontSize ?? DEFAULT_SETTINGS.readerFontSize),
+        readerAlign: resolveReaderAlign(clean.readerAlign ?? DEFAULT_SETTINGS.readerAlign),
         tafsirFontSize: clampTafsirFontSize(clean.tafsirFontSize ?? DEFAULT_SETTINGS.tafsirFontSize),
         tafsirAlign: resolveTafsirAlign(clean.tafsirAlign),
         tafsirSpacing: resolveTafsirSpacing(clean.tafsirSpacing),

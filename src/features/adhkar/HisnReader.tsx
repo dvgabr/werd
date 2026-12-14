@@ -10,6 +10,7 @@ import { useStore } from '../../store';
 import { useTheme } from '../../theme/useTheme';
 import { useI18n } from '../../i18n';
 import { T } from '../../components/Text';
+import { ReaderTextControls, useReaderText } from '../../components/ReaderTextControls';
 import { Icon } from '../../components/Icon';
 import { Meter } from '../../components/Bars';
 import { Card, PageHeader, SectionHeader } from '../../components/layout';
@@ -26,7 +27,6 @@ import {
   resolveAdhkarCompletion,
   stepAdhkarFontSize,
 } from '../../lib/adhkar';
-import { resolveReaderAlign } from '../../lib/reader';
 import { buzz } from '../../lib/feedback';
 import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
 import { tapCue } from '../../lib/tasbeeh';
@@ -75,8 +75,11 @@ export function HisnReader({
   const cardOffset = useRef<Record<string, number>>({});
   const contentOffset = useRef(0);
 
-  const fontSize = settings.adhkarFontSize;
-  const align = resolveReaderAlign(settings.adhkarAlign);
+  // The adhkar read with the app's one reading size and alignment, the same
+  // pair the Quran, the tafsir and the hadith use.
+  const reading = useReaderText();
+  const fontSize = reading.size;
+  const align = reading.align;
   const completion: TasbeehCompletion = resolveAdhkarCompletion(settings.adhkarCompletion);
 
   useEffect(() => () => {
@@ -194,17 +197,7 @@ export function HisnReader({
           title={title}
           subtitle={subtitle}
           actions={
-            <>
-              <Pressable
-                onPress={() => setSettingsOpen(true)}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('adhkar.settings')}
-              >
-                <Icon name="sliders" size={15} color={colors.text} />
-              </Pressable>
-            </>
+            <ReaderTextControls preview={cardsByChapter[0]?.cards[0]?.displayText ?? cardsByChapter[0]?.cards[0]?.text} />
           }
         />
         {chapters.length > 0 ? (
