@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
@@ -37,7 +37,17 @@ export default function BooksScreen() {
   const [loaded, setLoaded] = useState<Record<string, HadithEdition | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
-  const books: LibraryItem[] = LIBRARY_ITEMS.filter((item) => item.install.type === 'hadith');
+  const allBooks: LibraryItem[] = LIBRARY_ITEMS.filter((item) => item.install.type === 'hadith');
+  // What he has downloaded comes first, in the order it was installed; the rest
+  // stays in the catalog order, so a shelf he already owns is one tap away.
+  const books = useMemo(() => {
+    const rank = (item: LibraryItem) => {
+      const edition = item.install.type === 'hadith' ? item.install.edition : '';
+      const at = installed.indexOf(edition);
+      return at === -1 ? Number.MAX_SAFE_INTEGER : at;
+    };
+    return [...allBooks].sort((a, b) => rank(a) - rank(b));
+  }, [allBooks, installed]);
 
   const refresh = useCallback(async () => {
     const editions = await installedHadithEditions();

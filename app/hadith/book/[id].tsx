@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, PanResponder, Pressable, ScrollView, Share, StyleSheet, TextInput, View, type PanResponderInstance } from 'react-native';
+import { FlatList, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../../src/theme/useTheme';
@@ -140,21 +140,25 @@ export default function HadithBookScreen() {
   useEffect(() => {
     moveRef.current = move;
   }, [move]);
-  const swipe: PanResponderInstance = useMemo(
-    () =>
-      // The ref is only read inside the gesture callbacks, never during render;
-      // the rule cannot tell a responder handler from a render pass.
-      // eslint-disable-next-line react-hooks/refs
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
-        onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dx <= -50) moveRef.current(1);
-          else if (gesture.dx >= 50) moveRef.current(-1);
-        },
-      }),
-    [],
-  );
+  // Swipe through touch events on the wrapper, not the core responder and not a
+  // gesture library: on the web build neither of those ever saw the drag (measured
+  // with real touch events), while plain touch handlers do. A left swipe brings the
+  // next hadith, the direction Arabic reads; a right swipe goes back.
+  const touchX = useRef<number | null>(null);
+  const onTouchStart = (event: { nativeEvent?: { touches?: readonly { pageX: number }[]; pageX?: number } }) => {
+    const point = event.nativeEvent?.touches?.[0];
+    touchX.current = point ? point.pageX : (event.nativeEvent?.pageX ?? null);
+  };
+  const onTouchEnd = (event: { nativeEvent?: { changedTouches?: readonly { pageX: number }[]; pageX?: number } }) => {
+    const start = touchX.current;
+    touchX.current = null;
+    const point = event.nativeEvent?.changedTouches?.[0];
+    const end = point ? point.pageX : (event.nativeEvent?.pageX ?? null);
+    if (start === null || end === null || end === undefined) return;
+    const dx = end - start;
+    if (dx <= -50) move(1);
+    else if (dx >= 50) move(-1);
+  };
 
   return (
     <Screen scroll={false}>
@@ -179,7 +183,9 @@ export default function HadithBookScreen() {
           <View style={{ flex: 1 }}>
             <View style={{ paddingHorizontal: space(4) }}>
               <View style={[styles.positionRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <T variant="tiny" color={colors.primary} style={{ flex: 1 }} numberOfLines={1}>{chapters[section]?.name}</T>
+                <T variant="tiny" color={colors.primary} style={{ flex: 1 }} numberOfLines={1}>
+                  {chapters[section]?.name || `${t('hadithReader.untitledChapter')} ${num(section + 1, lang)}`}
+                </T>
                 <Pressable onPress={copyHadith} accessibilityRole="button" accessibilityLabel={t('hadithReader.copy')} hitSlop={8} style={styles.iconBtn}>
                   <Icon name="copy" size={16} color={colors.textMuted} />
                 </Pressable>
@@ -190,7 +196,8 @@ export default function HadithBookScreen() {
                   {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
                 </T>
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space(4) }} {...swipe.panHandlers}>
+              <View style={{ flex: 1 }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space(4) }}>
                 <Card>
                   <T
                     variant="dhikr"
@@ -203,6 +210,7 @@ export default function HadithBookScreen() {
                   </T>
                 </Card>
               </ScrollView>
+              </View>
             </View>
             <View style={[styles.pager, { borderTopColor: colors.border, backgroundColor: colors.bg, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               <Button
@@ -273,7 +281,9 @@ export default function HadithBookScreen() {
                       accessibilityLabel={chapter.name}
                       style={[styles.chapter, { borderBottomColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                     >
-                      <T variant="small" style={{ flex: 1 }} numberOfLines={2}>{chapter.name || t('hadithReader.untitledChapter')}</T>
+                      <T variant="small" style={{ flex: 1 }} numberOfLines={2}>
+                        {chapter.name || `${t('hadithReader.untitledChapter')} ${num(chapterIndex + 1, lang)}`}
+                      </T>
                       <T variant="tiny" color={colors.textFaint}>{num(chapter.rows.length, lang)}</T>
                       <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
                     </Pressable>

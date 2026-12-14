@@ -16,21 +16,27 @@ export type HadithPosition = {
 
 export const EMPTY_POSITION: HadithPosition = { opened: [], section: 0, index: 0 };
 
-export type HadithChapter = { name: string; rows: HadithEdition['hadiths'] };
+export type HadithChapter = { name: string; rows: HadithEdition['hadiths']; index?: number };
 
 /** The book cut into its chapters (أبواب), in the order the book lists them. */
 export function chaptersOf(edition: HadithEdition): HadithChapter[] {
   const order: string[] = [];
   const byName = new Map<string, HadithEdition['hadiths']>();
   for (const row of edition.hadiths) {
-    const name = row.section || '';
-    if (!byName.has(name)) {
-      byName.set(name, []);
-      order.push(name);
+    // A book whose payload carries chapter ids but no chapter names still has
+    // chapters: they are numbered instead of silently collapsing into one.
+    const key = row.section || (row.chapterId ? `#${row.chapterId}` : '');
+    if (!byName.has(key)) {
+      byName.set(key, []);
+      order.push(key);
     }
-    byName.get(name)!.push(row);
+    byName.get(key)!.push(row);
   }
-  return order.map((name) => ({ name, rows: byName.get(name) ?? [] }));
+  return order.map((key, index) => ({
+    name: key.startsWith('#') || key === '' ? '' : key,
+    rows: byName.get(key) ?? [],
+    index,
+  }));
 }
 
 /** A percentage from hadith actually opened, never from the download. */

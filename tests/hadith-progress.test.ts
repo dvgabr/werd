@@ -49,3 +49,21 @@ test('the saved position moves with the reader and clamps to the book', () => {
   const empty = clampPosition(undefined, []);
   assert.deepEqual(empty, { section: 0, index: 0 });
 });
+
+test('a book with chapter ids but no chapter names still splits into chapters', () => {
+  const payload = {
+    id: 'hadith-unnamed',
+    name: 'كتاب بلا أسماء',
+    sections: {},
+    hadiths: [
+      { number: 1, text: 'أ', section: '', chapterId: '1' },
+      { number: 2, text: 'ب', section: '', chapterId: '1' },
+      { number: 3, text: 'ج', section: '', chapterId: '2' },
+    ],
+  };
+  const chapters = chaptersOf(payload);
+  assert.equal(chapters.length, 2);
+  assert.equal(chapters[0].rows.length, 2);
+  assert.equal(chapters[1].rows[0].number, 3);
+  assert.equal(chapters[0].name, '', 'an unnamed chapter keeps an empty name so the screen can number it');
+});

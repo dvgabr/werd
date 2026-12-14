@@ -56,7 +56,22 @@ function editionDirectory(): string | null {
   return `${FileSystem.documentDirectory}hadith`;
 }
 
+/**
+ * A stored book carries the shape it was written with. Books saved before the
+ * chapters work hold hadiths with no chapter information, so they would open as
+ * one lump forever. The version in the file name makes an old copy invisible:
+ * the book reads as not installed and the next download writes the current
+ * shape. Nothing is guessed from an old file.
+ */
+const EDITION_SCHEMA = 'v2';
+
 function editionFile(edition: string): string | null {
+  const dir = editionDirectory();
+  return dir ? `${dir}/${edition}.${EDITION_SCHEMA}.json` : null;
+}
+
+/** The name a pre-chapters build used, kept so removal can clean it up. */
+function legacyEditionFile(edition: string): string | null {
   const dir = editionDirectory();
   return dir ? `${dir}/${edition}.json` : null;
 }
@@ -101,7 +116,7 @@ export async function installedHadithEditions(): Promise<string[]> {
   if (dir) {
     try {
       for (const file of await FileSystem.readDirectoryAsync(dir)) {
-        const match = /^(.+)\.json$/.exec(file);
+        const match = /^(.+)\.v2\.json$/.exec(file);
         if (match) found.add(match[1]);
       }
     } catch {
@@ -208,4 +223,6 @@ export async function removeHadithEdition(edition: string): Promise<void> {
   memoryBytes.delete(edition);
   const file = editionFile(edition);
   if (file) await FileSystem.deleteAsync(file, { idempotent: true }).catch(() => undefined);
+  const legacy = legacyEditionFile(edition);
+  if (legacy) await FileSystem.deleteAsync(legacy, { idempotent: true }).catch(() => undefined);
 }

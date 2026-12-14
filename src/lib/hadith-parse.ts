@@ -7,7 +7,7 @@ export type HadithEdition = {
   id: string;
   name: string;
   sections: Record<string, string>;
-  hadiths: { number: number; text: string; section: string }[];
+  hadiths: { number: number; text: string; section: string; chapterId?: string }[];
 };
 
 /**
@@ -30,10 +30,12 @@ export function parseHadithEdition(edition: string, raw: unknown): HadithEdition
     for (const row of repo.hadiths) {
       const text = typeof row?.arabic === 'string' ? row.arabic.trim() : '';
       if (!text) continue;
+      const chapterId = row.chapterId == null ? '' : String(row.chapterId);
       rows.push({
         number: Number(row.idInBook) || rows.length + 1,
         text,
-        section: chapterNames[String(row.chapterId ?? '')] ?? '',
+        section: chapterNames[chapterId] ?? '',
+        chapterId,
       });
     }
     if (rows.length === 0) throw new Error('no hadiths in the downloaded file');
@@ -56,6 +58,7 @@ export function parseHadithEdition(edition: string, raw: unknown): HadithEdition
       number: Number.isFinite(number) ? number : hadiths.length + 1,
       text,
       section: Number.isFinite(book) ? String(sections[String(book)] ?? '') : '',
+      chapterId: Number.isFinite(book) ? String(book) : '',
     });
   }
   if (hadiths.length === 0) throw new Error('no hadiths in the downloaded file');
