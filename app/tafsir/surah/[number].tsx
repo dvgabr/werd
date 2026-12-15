@@ -42,6 +42,8 @@ export default function TafsirSurahScreen() {
   const readingStyle = useTafsirReadingStyle();
   const [copied, setCopied] = useState<number | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The ayah on screen. Null until the first render picks up where he stopped. */
+  const [activeAyah, setActiveAyah] = useState<number | null>(null);
 
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -104,6 +106,18 @@ export default function TafsirSurahScreen() {
   };
 
   const sourceName = lang === 'ar' ? source.nameAr : source.nameEn;
+
+  // One ayah at a time. The screen lays out the ayah he is on and moves with the
+  // next and previous buttons, instead of building the whole surah up front:
+  // al-Baqara used to render 286 cards before the first one was readable.
+  const ayahNo = Math.min(Math.max(1, activeAyah ?? resume ?? 1), total);
+  const ayahRow = surah.ayahs[ayahNo - 1];
+  const ayahText = data?.ayahs[String(ayahNo)] ?? null;
+  const ayahRead = progress.readAyahs.has(ayahNo);
+  const ayahCurrent = resume === ayahNo && !complete;
+  const goToAyah = (target: number) => {
+    setActiveAyah(Math.min(Math.max(1, target), total));
+  };
 
   // The same text is copied and shared: the ayah, its commentary when loaded,
   // and a reference back to the surah/source. Sharing adds the app name so a
@@ -202,116 +216,136 @@ export default function TafsirSurahScreen() {
             </View>
           </Card>
         ) : (
-          surah.ayahs.map((row, index) => {
-            const ayah = index + 1;
-            const text = data?.ayahs[String(ayah)] ?? null;
-            const read = progress.readAyahs.has(ayah);
-            const current = resume === ayah && !complete;
-            return (
-              <View
-                key={`${source.id}-${ayah}`}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: read ? colors.primarySoft : colors.surface,
-                    borderColor: current ? colors.primary : read ? 'transparent' : colors.border,
-                    borderWidth: current ? 1.5 : StyleSheet.hairlineWidth,
-                  },
-                ]}
-              >
-                <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                  <View style={[styles.num, { backgroundColor: read ? colors.primary : colors.surfaceAlt }]}>
-                    <T variant="tiny" weight="semibold" color={read ? colors.onPrimary : colors.textMuted}>
-                      {latinDigits(String(ayah))}
-                    </T>
-                  </View>
-                  <View style={[styles.refChip, { backgroundColor: read ? colors.primary : colors.surfaceAlt }]}>
-                    <T variant="tiny" weight="medium" color={read ? colors.onPrimary : colors.textMuted} style={{ writingDirection: 'ltr' }}>
-                      {`${number}:${ayah}`}
-                    </T>
-                  </View>
-                  {current ? (
-                    <View style={[styles.currentChip, { backgroundColor: colors.primarySoft }]}>
-                      <T variant="tiny" color={colors.primary}>{t('tafsir.current')}</T>
-                    </View>
-                  ) : null}
-                  <View style={{ flex: 1 }} />
-                  <Pressable
-                    onPress={() => mark(ayah)}
-                    hitSlop={8}
-                    style={[
-                      styles.readBtn,
-                      {
-                        borderColor: read ? colors.primary : colors.border,
-                        backgroundColor: read ? colors.primary : colors.surface,
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('tafsir.markRead')}
-                  >
-                    <Icon name="check" size={13} color={read ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
-                    <T variant="tiny" weight="medium" color={read ? colors.onPrimary : colors.primary}>
-                      {read ? t('tafsir.markedRead') : t('tafsir.markRead')}
-                    </T>
-                  </Pressable>
+          <>
+            <View
+              key={`${source.id}-${ayahNo}`}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: ayahRead ? colors.primarySoft : colors.surface,
+                  borderColor: ayahCurrent ? colors.primary : ayahRead ? 'transparent' : colors.border,
+                  borderWidth: ayahCurrent ? 1.5 : StyleSheet.hairlineWidth,
+                },
+              ]}
+            >
+              <View style={[styles.head, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <View style={[styles.num, { backgroundColor: ayahRead ? colors.primary : colors.surfaceAlt }]}>
+                  <T variant="tiny" weight="semibold" color={ayahRead ? colors.onPrimary : colors.textMuted}>
+                    {latinDigits(String(ayahNo))}
+                  </T>
                 </View>
-
-                <T
-                  variant="quran"
-                  style={{
-                    textAlign: 'right',
-                    writingDirection: 'rtl',
-                    marginTop: space(3),
-                    fontSize: tafsirAyahSize(fontSize),
-                    lineHeight: tafsirAyahLineHeight(fontSize),
-                  }}
+                <View style={[styles.refChip, { backgroundColor: ayahRead ? colors.primary : colors.surfaceAlt }]}>
+                  <T variant="tiny" weight="medium" color={ayahRead ? colors.onPrimary : colors.textMuted} style={{ writingDirection: 'ltr' }}>
+                    {`${number}:${ayahNo}`}
+                  </T>
+                </View>
+                {ayahCurrent ? (
+                  <View style={[styles.currentChip, { backgroundColor: colors.primarySoft }]}>
+                    <T variant="tiny" color={colors.primary}>{t('tafsir.current')}</T>
+                  </View>
+                ) : null}
+                <View style={{ flex: 1 }} />
+                <Pressable
+                  onPress={() => mark(ayahNo)}
+                  hitSlop={8}
+                  style={[
+                    styles.readBtn,
+                    {
+                      borderColor: ayahRead ? colors.primary : colors.border,
+                      backgroundColor: ayahRead ? colors.primary : colors.surface,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tafsir.markRead')}
                 >
-                  {row[0]}
-                </T>
-                {text ? (
-                  <T
-                    variant="body"
-                    color={colors.textMuted}
-                    style={[{ marginTop: space(3) }, readingStyle]}
-                  >
-                    {text}
+                  <Icon name="check" size={13} color={ayahRead ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
+                  <T variant="tiny" weight="medium" color={ayahRead ? colors.onPrimary : colors.primary}>
+                    {ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
                   </T>
-                ) : (
-                  <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>
-                    {t('tafsir.noText')}
-                  </T>
-                )}
-
-                <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                  <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
-                    {sourceName}
-                  </T>
-                  <Pressable
-                    onPress={() => copyAyah(ayah, row[0], text)}
-                    hitSlop={10}
-                    style={[styles.action, { borderColor: colors.border }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={copied === ayah ? t('tafsir.copied') : t('tafsir.copy')}
-                  >
-                    <Icon
-                      name={copied === ayah ? 'check' : 'copy'}
-                      size={14}
-                      color={copied === ayah ? colors.primary : colors.textMuted}
-                    />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => shareAyah(ayah, row[0], text)}
-                    hitSlop={10}
-                    style={[styles.action, { borderColor: colors.border }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('tafsir.share')}
-                  >
-                    <Icon name="share" size={14} color={colors.textMuted} />
-                  </Pressable>
-                </View>
+                </Pressable>
               </View>
-            );
-          })
+
+              <T
+                variant="quran"
+                style={{
+                  textAlign: 'center',
+                  writingDirection: 'rtl',
+                  marginTop: space(3),
+                  fontSize: tafsirAyahSize(fontSize),
+                  lineHeight: tafsirAyahLineHeight(fontSize),
+                }}
+              >
+                {ayahRow[0]}
+              </T>
+              {ayahText ? (
+                <T
+                  variant="body"
+                  color={colors.textMuted}
+                  style={[{ marginTop: space(3) }, readingStyle]}
+                >
+                  {ayahText}
+                </T>
+              ) : (
+                <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>
+                  {t('tafsir.noText')}
+                </T>
+              )}
+
+              <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
+                  {sourceName}
+                </T>
+                <Pressable
+                  onPress={() => copyAyah(ayahNo, ayahRow[0], ayahText)}
+                  hitSlop={10}
+                  style={[styles.action, { borderColor: colors.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={copied === ayahNo ? t('tafsir.copied') : t('tafsir.copy')}
+                >
+                  <Icon
+                    name={copied === ayahNo ? 'check' : 'copy'}
+                    size={14}
+                    color={copied === ayahNo ? colors.primary : colors.textMuted}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => shareAyah(ayahNo, ayahRow[0], ayahText)}
+                  hitSlop={10}
+                  style={[styles.action, { borderColor: colors.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tafsir.share')}
+                >
+                  <Icon name="share" size={14} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+              <Pressable
+                onPress={() => goToAyah(ayahNo - 1)}
+                disabled={ayahNo <= 1}
+                accessibilityRole="button"
+                accessibilityLabel={t('tafsir.prevAyah')}
+                style={[styles.navBtn, { borderColor: colors.border, backgroundColor: colors.surface, opacity: ayahNo <= 1 ? 0.4 : 1 }]}
+              >
+                <Icon name="chevron" size={15} color={colors.text} flip={!rtl} />
+                <T variant="small" color={colors.text}>{t('tafsir.prevAyah')}</T>
+              </Pressable>
+              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr', minWidth: 64, textAlign: 'center' }}>
+                {`${latinDigits(String(ayahNo))} / ${latinDigits(String(total))}`}
+              </T>
+              <Pressable
+                onPress={() => goToAyah(ayahNo + 1)}
+                disabled={ayahNo >= total}
+                accessibilityRole="button"
+                accessibilityLabel={t('tafsir.nextAyah')}
+                style={[styles.navBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: ayahNo >= total ? 0.4 : 1 }]}
+              >
+                <T variant="small" weight="medium" color={colors.onPrimary}>{t('tafsir.nextAyah')}</T>
+                <Icon name="chevron" size={15} color={colors.onPrimary} flip={rtl} />
+              </Pressable>
+            </View>
+          </>
         )}
       </ScrollView>
 
@@ -320,6 +354,18 @@ export default function TafsirSurahScreen() {
 }
 
 const styles = StyleSheet.create({
+  pager: { alignItems: 'center', gap: space(3) },
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space(2),
+    flex: 1,
+    minHeight: minTouch,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space(3),
+  },
   header: { borderBottomWidth: StyleSheet.hairlineWidth },
   progressRow: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
   resumeRow: { alignItems: 'center', gap: space(1.5) },
