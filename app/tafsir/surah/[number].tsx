@@ -245,24 +245,6 @@ export default function TafsirSurahScreen() {
                   </View>
                 ) : null}
                 <View style={{ flex: 1 }} />
-                <Pressable
-                  onPress={() => mark(ayahNo)}
-                  hitSlop={8}
-                  style={[
-                    styles.readBtn,
-                    {
-                      borderColor: ayahRead ? colors.primary : colors.border,
-                      backgroundColor: ayahRead ? colors.primary : colors.surface,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tafsir.markRead')}
-                >
-                  <Icon name="check" size={13} color={ayahRead ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
-                  <T variant="tiny" weight="medium" color={ayahRead ? colors.onPrimary : colors.primary}>
-                    {ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
-                  </T>
-                </Pressable>
               </View>
 
               <T
@@ -320,30 +302,47 @@ export default function TafsirSurahScreen() {
               </View>
             </View>
 
-            <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-              <Pressable
-                onPress={() => goToAyah(ayahNo - 1)}
-                disabled={ayahNo <= 1}
-                accessibilityRole="button"
-                accessibilityLabel={t('tafsir.prevAyah')}
-                style={[styles.navBtn, { borderColor: colors.border, backgroundColor: colors.surface, opacity: ayahNo <= 1 ? 0.4 : 1 }]}
-              >
-                <Icon name="chevron" size={15} color={colors.text} flip={!rtl} />
-                <T variant="small" color={colors.text}>{t('tafsir.prevAyah')}</T>
-              </Pressable>
-              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr', minWidth: 64, textAlign: 'center' }}>
+            <View style={{ alignItems: 'center', gap: space(2) }}>
+              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
                 {`${latinDigits(String(ayahNo))} / ${latinDigits(String(total))}`}
               </T>
-              <Pressable
-                onPress={() => goToAyah(ayahNo + 1)}
-                disabled={ayahNo >= total}
-                accessibilityRole="button"
-                accessibilityLabel={t('tafsir.nextAyah')}
-                style={[styles.navBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: ayahNo >= total ? 0.4 : 1 }]}
-              >
-                <T variant="small" weight="medium" color={colors.onPrimary}>{t('tafsir.nextAyah')}</T>
-                <Icon name="chevron" size={15} color={colors.onPrimary} flip={rtl} />
-              </Pressable>
+              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <Pressable
+                  onPress={() => goToAyah(ayahNo - 1)}
+                  disabled={ayahNo <= 1}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tafsir.prevAyah')}
+                  style={[styles.navIcon, { borderColor: colors.border, backgroundColor: colors.surface, opacity: ayahNo <= 1 ? 0.4 : 1 }]}
+                >
+                  <Icon name="chevron" size={18} color={colors.text} flip={!rtl} />
+                </Pressable>
+                <Pressable
+                  onPress={() => mark(ayahNo)}
+                  accessibilityRole="button"
+                  accessibilityLabel={ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
+                  style={[
+                    styles.readPill,
+                    {
+                      borderColor: ayahRead ? colors.primary : colors.border,
+                      backgroundColor: ayahRead ? colors.primary : colors.surface,
+                    },
+                  ]}
+                >
+                  <Icon name="check" size={14} color={ayahRead ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
+                  <T variant="small" weight="medium" color={ayahRead ? colors.onPrimary : colors.primary}>
+                    {ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
+                  </T>
+                </Pressable>
+                <Pressable
+                  onPress={() => goToAyah(ayahNo + 1)}
+                  disabled={ayahNo >= total}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tafsir.nextAyah')}
+                  style={[styles.navIcon, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: ayahNo >= total ? 0.4 : 1 }]}
+                >
+                  <Icon name="chevron" size={18} color={colors.onPrimary} flip={rtl} />
+                </Pressable>
+              </View>
             </View>
           </>
         )}
@@ -355,12 +354,20 @@ export default function TafsirSurahScreen() {
 
 const styles = StyleSheet.create({
   pager: { alignItems: 'center', gap: space(3) },
-  navBtn: {
+  navIcon: {
+    width: minTouch,
+    height: minTouch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  readPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space(2),
-    flex: 1,
     minHeight: minTouch,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,

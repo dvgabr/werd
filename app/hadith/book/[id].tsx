@@ -8,6 +8,7 @@ import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Button } from '../../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
 import { radius, space } from '../../../src/theme';
 import { num } from '../../../src/lib/format';
@@ -26,6 +27,10 @@ export default function HadithBookScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
+  // The pager is pinned to the bottom of the screen, so it has to clear the
+  // system navigation bar: without the inset the arrows sit under it on Android
+  // and cannot be tapped at all.
+  const insets = useSafeAreaInsets();
   const reading = useReaderText();
   const stored = useStore((s) => (id ? s.settings.hadithReading[id] : undefined));
   const update = useStore((s) => s.updateSettings);
@@ -231,7 +236,7 @@ export default function HadithBookScreen() {
               </ScrollView>
               </View>
             </View>
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg }}>
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg, paddingBottom: insets.bottom }}>
               <View style={[styles.actionsRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                 <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
                   {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
