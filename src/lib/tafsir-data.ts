@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import bundledMuyassar from '../data/tafsir-muyassar.json';
 import { tafsirSurahFile, tafsirSurahUrls } from '../data/tafsir-sources';
 
 /**
@@ -23,7 +22,18 @@ type RawTafsirSurah = {
   ayahs?: unknown;
 };
 
-const BUNDLED = bundledMuyassar as Record<string, Record<string, string>>;
+/**
+ * The bundled Muyassar text is 2.5 MB of JSON. It is read on first use rather
+ * than at import, so a reader who never opens the tafsir never pays for parsing
+ * it at startup.
+ */
+let bundledCache: Record<string, Record<string, string>> | null = null;
+function bundledTafsir(): Record<string, Record<string, string>> {
+  if (!bundledCache) {
+    bundledCache = require('../data/tafsir-muyassar.json') as Record<string, Record<string, string>>;
+  }
+  return bundledCache;
+}
 const FETCH_TIMEOUT_MS = 45_000;
 const memory = new Map<string, TafsirSurahData>();
 const pending = new Map<string, Promise<TafsirSurahData>>();
@@ -98,7 +108,7 @@ async function writeCached(sourceId: string, surah: number, raw: RawTafsirSurah)
 }
 
 function bundledSurah(surah: number): RawTafsirSurah | null {
-  const ayahs = BUNDLED[String(surah)];
+  const ayahs = bundledTafsir()[String(surah)];
   if (!ayahs) return null;
   return { surah, tafsir: 'التفسير الميسر', ayahs };
 }
