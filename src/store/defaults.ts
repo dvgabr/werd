@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifAsked: false,
   notifScheduledCount: 0,
   notifLastRun: null,
+  notifSkipped: 0,
   syncLastAt: null,
   syncCursor: null,
   syncLastError: null,

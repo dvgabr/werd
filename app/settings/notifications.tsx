@@ -8,10 +8,13 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { SwitchRow , Button } from '../../src/components/controls';
 import { radius, space } from '../../src/theme';
 import {
+  getExactAlarmState,
   getPermissionState,
   getScheduledCount,
   openSystemSettings,
+  requestExactAlarm,
   requestPermission,
+  type ExactAlarmState,
   type PermState,
 } from '../../src/lib/notifications';
 import { Icon } from '../../src/components/Icon';
@@ -87,6 +90,51 @@ function PermissionCard() {
   );
 }
 
+/**
+ * Android 12 and later can hold an alarm back to save battery unless the app is
+ * allowed exact alarms. The card only exists where that permission does, and it
+ * takes him straight to the system screen that grants it.
+ */
+function ExactAlarmCard() {
+  const { colors } = useTheme();
+  const { t, rtl } = useI18n();
+  const [state, setState] = React.useState<ExactAlarmState | null>(null);
+
+  React.useEffect(() => {
+    let alive = true;
+    getExactAlarmState().then((v) => {
+      if (alive) setState(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (state === null || state === 'unsupported') return null;
+  const granted = state === 'granted';
+
+  return (
+    <Card style={{ gap: space(2) }}>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(2) }}>
+        <Icon name={granted ? 'check' : 'bell'} size={16} color={granted ? colors.success : colors.warning} />
+        <T variant="body" style={{ flex: 1, fontWeight: '600' }}>
+          {granted ? t('notif.exactGranted') : t('notif.exactDenied')}
+        </T>
+      </View>
+      <T variant="small" color={colors.textMuted}>
+        {granted ? t('notif.exactGrantedSub') : t('notif.exactDeniedSub')}
+      </T>
+      {granted ? null : (
+        <Button
+          label={t('notif.exactOpen')}
+          variant="secondary"
+          onPress={async () => setState(await requestExactAlarm())}
+        />
+      )}
+    </Card>
+  );
+}
+
 export default function NotificationSettings() {
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
@@ -119,6 +167,7 @@ export default function NotificationSettings() {
       <PageHeader title={t('profile.notifications')} subtitle={t('notif.note')} />
       <View style={{ paddingHorizontal: space(4), gap: space(5) }}>
         <PermissionCard />
+        <ExactAlarmCard />
         <Card>
           <SwitchRow
             label={t('notif.master')}
@@ -163,6 +212,9 @@ export default function NotificationSettings() {
             </T>
             <T variant="tiny" color={colors.textMuted}>
               {t('notif.diagnosticsSub')}
+            </T>
+            <T variant="tiny" color={settings.notifSkipped > 0 ? colors.warning : colors.textFaint}>
+              {t('notif.diagnosticsSkipped', { n: settings.notifSkipped })}
             </T>
           </Card>
         </View>

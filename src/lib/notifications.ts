@@ -40,6 +40,38 @@ export async function requestPermission(): Promise<PermState> {
   }
 }
 
+export type ExactAlarmState = 'granted' | 'denied' | 'unsupported';
+
+/**
+ * Whether Android will fire a scheduled reminder exactly on time. iOS and the
+ * web have no such permission, so they report 'unsupported' rather than a
+ * 'granted' that means nothing there.
+ */
+export async function getExactAlarmState(): Promise<ExactAlarmState> {
+  if (Platform.OS !== 'android') return 'unsupported';
+  try {
+    const res = await Notifications.getExactAlarmPermissionsAsync();
+    return res.granted ? 'granted' : 'denied';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+/**
+ * Opens the Android screen where exact alarms are allowed and reports the state
+ * on return. If this build never declared the permission the call rejects, so
+ * the app's own settings page is opened instead of doing nothing.
+ */
+export async function requestExactAlarm(): Promise<ExactAlarmState> {
+  if (Platform.OS !== 'android') return 'unsupported';
+  try {
+    await Notifications.requestExactAlarmPermissionsAsync();
+  } catch {
+    openSystemSettings();
+  }
+  return getExactAlarmState();
+}
+
 export function openSystemSettings(): void {
   Linking.openSettings().catch(() => {});
 }
@@ -135,14 +167,14 @@ export async function rescheduleAll(
 
   if (!settings.notifications) {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    await saveSettingsPatch({ notifScheduledCount: 0, notifLastRun: at });
+    await saveSettingsPatch({ notifScheduledCount: 0, notifLastRun: at, notifSkipped: 0 });
     return { count: 0, skipped: 0, permission: await getPermissionState(), at };
   }
 
   const permission = opts.ask ? ((await ensurePermission()) ? 'granted' : await getPermissionState()) : await getPermissionState();
   if (permission !== 'granted') {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    await saveSettingsPatch({ notifScheduledCount: 0, notifLastRun: at });
+    await saveSettingsPatch({ notifScheduledCount: 0, notifLastRun: at, notifSkipped: 0 });
     return { count: 0, skipped: 0, permission, at };
   }
 
@@ -171,6 +203,6 @@ export async function rescheduleAll(
   }
 
   const skipped = Math.max(0, plan.length - count);
-  await saveSettingsPatch({ notifScheduledCount: count, notifLastRun: at });
+  await saveSettingsPatch({ notifScheduledCount: count, notifLastRun: at, notifSkipped: skipped });
   return { count, skipped, permission, at };
 }

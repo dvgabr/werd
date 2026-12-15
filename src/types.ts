@@ -148,6 +148,8 @@ export interface Settings {
   notifScheduledCount: number;
   /** ISO time of the last schedule run, so the screen can say when it last synced reminders. */
   notifLastRun: string | null;
+  /** Reminders the last run wanted but the OS ceiling did not allow (Stage 6 §9). */
+  notifSkipped: number;
   /** Last successful push to the cloud (Stage 6 Phase B), or null if never. */
   syncLastAt: string | null;
   /** Where the last pull stopped, so the next one continues instead of re-reading everything. */
