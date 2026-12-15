@@ -564,7 +564,17 @@ export default function TodayScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('today.dhikr')}
               >
-                <T variant="body" weight="medium" color={colors.text} style={{ fontSize: 18, lineHeight: 28, textAlign: 'center', paddingHorizontal: space(4) }}>
+                {/* The dhikr sizes itself: no fixed line height, so a phone whose
+                    font scale is turned up does not clip the glyphs inside a 28px
+                    line box. The multiplier keeps a very long dhikr readable
+                    without letting the card take over the screen. */}
+                <T
+                  variant="body"
+                  weight="medium"
+                  color={colors.text}
+                  maxFontSizeMultiplier={1.6}
+                  style={{ fontSize: 18, textAlign: 'center', paddingHorizontal: space(4) }}
+                >
                   {dhikrItem.title}
                 </T>
                 <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr' }}>
