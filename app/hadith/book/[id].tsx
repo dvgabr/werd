@@ -7,6 +7,8 @@ import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
+import { HadithReaderCard } from '../../../src/features/hadith/HadithReaderCard';
+import { ReaderPager } from '../../../src/components/ReaderPager';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
 import { minTouch, radius, space } from '../../../src/theme';
@@ -136,7 +138,18 @@ export default function HadithBookScreen() {
     ].join('\n\n');
   };
   const copyHadith = () => {
-    void Clipboard.setStringAsync(shareText()).catch(() => {});
+    if (!current) return;
+    const number = current.number;
+    void Clipboard.setStringAsync(shareText())
+      .then(() => markCopied(number))
+      .catch(() => {});
+  };
+  const [copied, setCopied] = useState<number | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markCopied = (number: number) => {
+    setCopied(number);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(null), 1600);
   };
   const shareHadith = () => {
     void Share.share({ title, message: shareText() }).catch(() => {});
@@ -221,66 +234,30 @@ export default function HadithBookScreen() {
               </View>
               <View style={{ flex: 1 }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space(4) }}>
-                <Card>
-                  <T
-                    variant="dhikr"
-                    style={{ fontSize: reading.size, lineHeight: reading.lineHeight, textAlign: reading.textAlign }}
-                  >
-                    {current.text}
-                  </T>
-                  <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                    <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
-                      {`${t('hadithReader.number')} ${num(current.number, lang)}`}
-                    </T>
-                    <Pressable
-                      onPress={copyHadith}
-                      hitSlop={10}
-                      style={[styles.action, { borderColor: colors.border }]}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('hadithReader.copy')}
-                    >
-                      <Icon name="copy" size={14} color={colors.textMuted} />
-                    </Pressable>
-                    <Pressable
-                      onPress={shareHadith}
-                      hitSlop={10}
-                      style={[styles.action, { borderColor: colors.border }]}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('hadithReader.share')}
-                    >
-                      <Icon name="share" size={14} color={colors.textMuted} />
-                    </Pressable>
-                  </View>
-                </Card>
+                <HadithReaderCard
+                  text={current.text}
+                  reference={`${t('hadithReader.number')} ${num(current.number, lang)}`}
+                  onCopy={copyHadith}
+                  onShare={shareHadith}
+                  copied={copied === current.number}
+                  fontSize={reading.size}
+                  lineHeight={reading.lineHeight}
+                  textAlign={reading.textAlign}
+                />
               </ScrollView>
               </View>
             </View>
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg, paddingBottom: insets.bottom + space(2) }}>
-              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr', alignSelf: 'center', marginTop: space(2) }}>
-                {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
-              </T>
-              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <Pressable
-                  onPress={() => move(-1)}
-                  disabled={!canPrev}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('hadithReader.prev')}
-                  style={[styles.navIcon, { borderColor: colors.border, backgroundColor: colors.surface, opacity: canPrev ? 1 : 0.4 }]}
-                >
-                  <Icon name="chevron" size={18} color={colors.text} flip={!rtl} />
-                </Pressable>
-                <View style={{ flex: 1 }} />
-                <Pressable
-                  onPress={() => move(1)}
-                  disabled={!canNext}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('hadithReader.next')}
-                  style={[styles.navIcon, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: canNext ? 1 : 0.4 }]}
-                >
-                  <Icon name="chevron" size={18} color={colors.onPrimary} flip={rtl} />
-                </Pressable>
-              </View>
-            </View>
+            <ReaderPager
+              position={index + 1}
+              total={rows.length}
+              canPrev={canPrev}
+              canNext={canNext}
+              onPrev={() => move(-1)}
+              onNext={() => move(1)}
+              bottomInset={insets.bottom}
+              prevLabel={t('hadithReader.prev')}
+              nextLabel={t('hadithReader.next')}
+            />
           </View>
         ) : (
           <View style={{ flex: 1, paddingHorizontal: space(4) }}>

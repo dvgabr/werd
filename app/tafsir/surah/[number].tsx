@@ -10,6 +10,7 @@ import { Icon } from '../../../src/components/Icon';
 import { Meter } from '../../../src/components/Bars';
 import { Card, Screen, PageHeader } from '../../../src/components/layout';
 import { minTouch, radius, space } from '../../../src/theme';
+import { ReaderPager } from '../../../src/components/ReaderPager';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { quranProvider, surahDisplayName } from '../../../src/content';
 import { latinDigits } from '../../../src/lib/format';
@@ -306,51 +307,40 @@ export default function TafsirSurahScreen() {
               </View>
             </View>
 
-            <View style={{ alignItems: 'center', gap: space(2), paddingBottom: insets.bottom + space(2) }}>
-              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
-                {`${latinDigits(String(ayahNo))} / ${latinDigits(String(total))}`}
-              </T>
-              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <Pressable
-                  onPress={() => goToAyah(ayahNo - 1)}
-                  disabled={ayahNo <= 1}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tafsir.prevAyah')}
-                  style={[styles.navIcon, { borderColor: colors.border, backgroundColor: colors.surface, opacity: ayahNo <= 1 ? 0.4 : 1 }]}
-                >
-                  <Icon name="chevron" size={18} color={colors.text} flip={!rtl} />
-                </Pressable>
-                <Pressable
-                  onPress={() => mark(ayahNo)}
-                  accessibilityRole="button"
-                  accessibilityLabel={ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
-                  style={[
-                    styles.readPill,
-                    {
-                      borderColor: ayahRead ? colors.primary : colors.border,
-                      backgroundColor: ayahRead ? colors.primary : colors.surface,
-                    },
-                  ]}
-                >
-                  <Icon name="check" size={14} color={ayahRead ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
-                  <T variant="small" weight="medium" color={ayahRead ? colors.onPrimary : colors.primary}>
-                    {ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
-                  </T>
-                </Pressable>
-                <Pressable
-                  onPress={() => goToAyah(ayahNo + 1)}
-                  disabled={ayahNo >= total}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tafsir.nextAyah')}
-                  style={[styles.navIcon, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: ayahNo >= total ? 0.4 : 1 }]}
-                >
-                  <Icon name="chevron" size={18} color={colors.onPrimary} flip={rtl} />
-                </Pressable>
-              </View>
-            </View>
           </>
         )}
       </ScrollView>
+      <ReaderPager
+        position={ayahNo}
+        total={total}
+        canPrev={ayahNo > 1}
+        canNext={ayahNo < total}
+        onPrev={() => goToAyah(ayahNo - 1)}
+        onNext={() => goToAyah(ayahNo + 1)}
+        bottomInset={insets.bottom}
+        prevLabel={t('tafsir.prevAyah')}
+        nextLabel={t('tafsir.nextAyah')}
+        center={
+          <Pressable
+            onPress={() => mark(ayahNo)}
+            accessibilityRole="button"
+            accessibilityLabel={ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
+            style={[
+              styles.readPill,
+              {
+                borderColor: ayahRead ? colors.primary : colors.border,
+                backgroundColor: ayahRead ? colors.primary : colors.surface,
+              },
+            ]}
+          >
+            <Icon name="check" size={14} color={ayahRead ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
+            <T variant="small" weight="medium" color={ayahRead ? colors.onPrimary : colors.primary}>
+              {ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
+            </T>
+          </Pressable>
+        }
+      />
+
 
     </Screen>
   );
