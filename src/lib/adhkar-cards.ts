@@ -121,6 +121,25 @@ export function adhkarCardsProgress(cards: AdhkarCard[], sessions: SessionCounts
   return { done, total, percent: total ? Math.round((done / total) * 100) : 0 };
 }
 
+/**
+ * Session counts keyed by card, with the prayer suffix dropped.
+ *
+ * The reader writes one key per prayer for the post-prayer adhkar
+ * (`hisn_25_0_1@fajr`), while a group row asks "did he say this dhikr at all
+ * today". Without this, that row could only ever read zero, because it looks up
+ * the key without a prayer. Keeping the highest count per card answers the
+ * question the row is actually asking.
+ */
+export function adhkarSessionsByCard(sessions: SessionCounts): SessionCounts {
+  const out: Record<string, { count: number }> = {};
+  for (const [key, value] of Object.entries(sessions)) {
+    if (!value) continue;
+    const base = key.split('@')[0];
+    if ((out[base]?.count ?? 0) < value.count) out[base] = { count: value.count };
+  }
+  return out;
+}
+
 /** Progress across the cards of several chapters, for the group rows. */
 export function adhkarChaptersProgress(
   chapters: HisnChapter[],

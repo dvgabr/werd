@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HISN_SPLITS } from '../src/data/adhkar-cards';
-import { hisnChapter, type HisnChapter } from '../src/data/hisn';
-import { adhkarCardKey, adhkarCards, adhkarCardsProgress, splitHisnEntry, tasbihCardText } from '../src/lib/adhkar-cards';
+import { hisnChapter, hisnGroupChapters, type HisnChapter } from '../src/data/hisn';
+import { adhkarCardKey, adhkarCards, adhkarCardsProgress, adhkarChaptersProgress, adhkarSessionsByCard, splitHisnEntry, tasbihCardText } from '../src/lib/adhkar-cards';
 import type { PrayerKey } from '../src/types';
 
 const chapter = (id: string): HisnChapter => {
@@ -173,4 +173,29 @@ test('the split tasbih cards drop the waw and the repeat note from the line only
   }
   // The transform itself leaves a plain line alone.
   assert.equal(tasbihCardText('سُبْحَانَ اللَّهِ'), 'سُبْحَانَ اللَّهِ');
+});
+
+test('a dhikr said after any prayer counts on its group row', () => {
+  // The reader writes one key per prayer (hisn_25_0@fajr). The home row reads
+  // the card key without a prayer, so it used to sit at zero forever.
+  const chapters = hisnGroupChapters('after');
+  assert.ok(chapters.length > 0, 'the post-prayer group has chapters');
+  const cards = adhkarCards(chapters[0], 'fajr');
+  const first = cards[0];
+  assert.ok(first.key.includes('@fajr'), 'a chosen prayer is part of the key');
+  const sessions = { [first.key]: { count: first.count } };
+
+  assert.equal(adhkarChaptersProgress(chapters, sessions).done, 0, 'the raw key is not the card key');
+  const folded = adhkarSessionsByCard(sessions);
+  assert.equal(adhkarChaptersProgress(chapters, folded).done, 1, 'dropping the prayer finds the card');
+});
+
+test('folding prayer keys keeps the highest count for a card', () => {
+  const folded = adhkarSessionsByCard({
+    'hisn_25_0@fajr': { count: 1 },
+    'hisn_25_0@asr': { count: 3 },
+    'hisn_25_1': { count: 2 },
+  });
+  assert.equal(folded['hisn_25_0']?.count, 3, 'the furthest count wins');
+  assert.equal(folded['hisn_25_1']?.count, 2, 'keys without a prayer stay as they are');
 });

@@ -346,32 +346,34 @@ export default function WorshipScreen() {
                       <View style={[styles.icon, { backgroundColor: done ? colors.primary : colors.primarySoft }]}>
                         <Icon name={CAT_ICON[a.category] ?? 'star'} size={16} color={done ? colors.onPrimary : colors.primary} />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <T variant="body" weight="medium" color={done ? colors.textMuted : colors.text}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <T variant="body" weight="medium" color={done ? colors.textMuted : colors.text} numberOfLines={1}>
                           {lang === 'ar' ? a.titleAr : a.titleEn}
                         </T>
-                        <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }} numberOfLines={1}>
-                          {rec?.notes
-                            ? rec.notes
-                            : a.descAr || a.descEn
-                              ? lang === 'ar'
-                                ? a.descAr
-                                : a.descEn
-                              : `${a.target} ${lang === 'ar' ? a.unitAr ?? '' : a.unitEn ?? ''}`}
-                        </T>
+                        <View style={[styles.subRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                          <T variant="tiny" color={colors.textFaint} numberOfLines={1} style={{ flex: 1 }}>
+                            {rec?.notes
+                              ? rec.notes
+                              : a.descAr || a.descEn
+                                ? lang === 'ar'
+                                  ? a.descAr
+                                  : a.descEn
+                                : `${a.target} ${lang === 'ar' ? a.unitAr ?? '' : a.unitEn ?? ''}`}
+                          </T>
+                          <Pressable
+                            onPress={() => {
+                              setNoteFor(a);
+                              setNoteText(rec?.notes ?? '');
+                            }}
+                            hitSlop={8}
+                            style={styles.noteBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('common.notes')}
+                          >
+                            <Icon name="edit" size={13} color={rec?.notes ? colors.primary : colors.textFaint} />
+                          </Pressable>
+                        </View>
                       </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setNoteFor(a);
-                        setNoteText(rec?.notes ?? '');
-                      }}
-                      hitSlop={8}
-                      style={styles.noteBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('common.notes')}
-                    >
-                      <Icon name="edit" size={14} color={rec?.notes ? colors.primary : colors.textFaint} />
                     </Pressable>
                     {a.tracking === 'boolean' ? (
                       <CheckCircle
@@ -422,6 +424,7 @@ export default function WorshipScreen() {
 }
 
 const styles = StyleSheet.create({
+  subRow: { alignItems: 'center', gap: space(2), marginTop: 2 },
   noteBtn: {
     width: 28,
     height: 28,

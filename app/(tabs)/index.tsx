@@ -24,7 +24,8 @@ import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPerce
 import { fastingKind, FASTING_LABELS } from '../../src/lib/fasting';
 import { useRangeStats } from '../../src/hooks/useRangeStats';
 import { hadiths, tafsirs } from '../../src/data/content';
-import { hisnChaptersProgress, hisnGroupChapters } from '../../src/data/hisn';
+import { hisnGroupChapters } from '../../src/data/hisn';
+import { adhkarChaptersProgress, adhkarSessionsByCard } from '../../src/lib/adhkar-cards';
 import { tasbeehPhrases } from '../../src/lib/tasbeeh';
 import type { PrayerKey } from '../../src/types';
 
@@ -183,10 +184,12 @@ export default function TodayScreen() {
     });
   };
 
-  // Progress comes from the same Hisn sessions the adhkar screens count.
-  const morningProgress = hisnChaptersProgress(hisnGroupChapters('morning'), dhikrSessions);
-  const eveningProgress = hisnChaptersProgress(hisnGroupChapters('evening'), dhikrSessions);
-  const afterProgress = hisnChaptersProgress(hisnGroupChapters('after'), dhikrSessions);
+  // Progress comes from the same cards the adhkar screens write, so a dhikr said
+  // after any prayer counts here instead of leaving the row at zero.
+  const adhkarSessions = adhkarSessionsByCard(dhikrSessions);
+  const morningProgress = adhkarChaptersProgress(hisnGroupChapters('morning'), adhkarSessions);
+  const eveningProgress = adhkarChaptersProgress(hisnGroupChapters('evening'), adhkarSessions);
+  const afterProgress = adhkarChaptersProgress(hisnGroupChapters('after'), adhkarSessions);
 
   return (
     <Screen>
@@ -561,7 +564,7 @@ export default function TodayScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('today.dhikr')}
               >
-                <T variant="display" color={colors.text} style={{ fontSize: 24, textAlign: 'center' }}>
+                <T variant="body" weight="medium" color={colors.text} style={{ fontSize: 18, lineHeight: 28, textAlign: 'center', paddingHorizontal: space(4) }}>
                   {dhikrItem.title}
                 </T>
                 <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr' }}>
@@ -782,7 +785,7 @@ const styles = StyleSheet.create({
   quickBtn: { width: minTouch, height: minTouch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   adhkarRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   wirdRow: { alignItems: 'center', gap: space(3), padding: space(4) },
-  dhikrCard: { alignItems: 'center', paddingVertical: space(8), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  dhikrCard: { alignItems: 'center', paddingVertical: space(5), paddingHorizontal: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   shuffleBtn: { position: 'absolute', width: minTouch, height: minTouch, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dhikrMeter: { marginTop: space(4) },
   contentActions: { gap: space(3) },
