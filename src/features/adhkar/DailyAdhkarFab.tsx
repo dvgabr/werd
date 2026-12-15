@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/useTheme';
@@ -8,10 +8,10 @@ import { T } from '../../components/Text';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { radius, shadows, space } from '../../theme';
+import { useAnimatedValue } from '../../hooks/useAnimatedValue';
 import { DAY_ADHKAR_ITEMS } from '../../data/day-adhkar';
 
-/** Screens with the tab bar at the bottom: the button has to sit above it there. */
-const TAB_ROUTES = new Set(['/', '/worship', '/adhkar', '/progress', '/profile']);
+/** The home tab shows the tab bar, so the button has to sit above it. */
 const TAB_BAR_CLEARANCE = 78;
 
 /** One distinct accent per daily adhkar card, so neighbouring tiles stand apart. */
@@ -56,12 +56,42 @@ export function DailyAdhkarFab() {
   const { t, rtl, lang } = useI18n();
   const [open, setOpen] = useState(false);
 
+  // A slow, repeating bounce draws the eye to the shortcut without moving it
+  // out of reach: the icon hops up and settles back, then rests for a moment.
+  const bounce = useAnimatedValue(0);
+  useEffect(() => {
+    if (pathname !== '/') return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounce, {
+          toValue: 1,
+          duration: 280,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(bounce, {
+          toValue: 0,
+          duration: 620,
+          easing: Easing.bounce,
+          useNativeDriver: true,
+        }),
+        Animated.delay(1600),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounce, pathname]);
+
+  // The shortcut belongs to the home screen only; the rest of the app keeps
+  // its content clear of it.
+  if (pathname !== '/') return null;
+
   const openItem = (id: string) => {
     setOpen(false);
     router.push(`/adhkar/day/${id}`);
   };
 
-  const bottom = insets.bottom + (TAB_ROUTES.has(pathname) ? TAB_BAR_CLEARANCE : space(6));
+  const bottom = insets.bottom + TAB_BAR_CLEARANCE;
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -76,7 +106,16 @@ export function DailyAdhkarFab() {
           rtl ? { left: space(4) } : { right: space(4) },
         ]}
       >
-        <Icon name="beads" size={24} color={colors.onPrimary} />
+        <Animated.View
+          style={{
+            transform: [
+              { translateY: bounce.interpolate({ inputRange: [0, 1], outputRange: [0, -5] }) },
+              { scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
+            ],
+          }}
+        >
+          <Icon name="beads" size={24} color={colors.onPrimary} />
+        </Animated.View>
       </Pressable>
 
       <Sheet open={open} onClose={() => setOpen(false)} title={t('adhkar.dayTitle')}>
@@ -116,8 +155,9 @@ export function DailyAdhkarFab() {
 const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
-    width: 56,
-    height: 56,
+    width: 44,
+    height: 44,
+    
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
