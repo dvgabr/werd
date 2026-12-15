@@ -11,7 +11,7 @@ import { Icon } from '../../src/components/Icon';
 import { Screen, PageHeader } from '../../src/components/layout';
 import { HadithReaderCard } from '../../src/features/hadith/HadithReaderCard';
 import { ReaderPager } from '../../src/components/ReaderPager';
-import { radius, space } from '../../src/theme';
+import { minTouch, radius, space } from '../../src/theme';
 import { hadithProvider } from '../../src/content';
 import { latinDigits } from '../../src/lib/format';
 
@@ -78,19 +78,7 @@ export default function HadithDetailScreen() {
           onShare={shareHadith}
           copied={copied}
           lineHeight={42}
-        >
-          <Pressable
-            onPress={() => markHadithRead(item.id).catch((e) => console.warn('[hadith] mark failed', e))}
-            style={[styles.action, { backgroundColor: colors.primary, borderColor: colors.primary }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('hadith.markRead')}
-          >
-            <Icon name="check" size={15} color={colors.onPrimary} />
-            <T variant="small" weight="medium" color={colors.onPrimary}>
-              {read > 0 ? `${t('hadith.markRead')} · ${latinDigits(String(read))}` : t('hadith.markRead')}
-            </T>
-          </Pressable>
-        </HadithReaderCard>
+        />
       </ScrollView>
       <ReaderPager
         position={index + 1}
@@ -102,11 +90,40 @@ export default function HadithDetailScreen() {
         bottomInset={insets.bottom}
         prevLabel={t('hadithReader.prev')}
         nextLabel={t('hadithReader.next')}
+        center={
+          <Pressable
+            onPress={() => markHadithRead(item.id).catch((e) => console.warn('[hadith] mark failed', e))}
+            style={[
+              styles.readPill,
+              {
+                borderColor: read > 0 ? colors.primary : colors.border,
+                backgroundColor: read > 0 ? colors.primary : colors.surface,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('hadith.markRead')}
+          >
+            <Icon name="check" size={14} color={read > 0 ? colors.onPrimary : colors.primary} strokeWidth={2.6} />
+            <T variant="small" weight="medium" color={read > 0 ? colors.onPrimary : colors.primary}>
+              {read > 0 ? `${t('hadith.markRead')} · ${latinDigits(String(read))}` : t('hadith.markRead')}
+            </T>
+          </Pressable>
+        }
       />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space(2), paddingVertical: space(3), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  readPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space(2),
+    minHeight: minTouch,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space(3),
+  },
 });

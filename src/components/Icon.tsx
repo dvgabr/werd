@@ -43,7 +43,21 @@ export type IconName =
   | 'library'
   | 'alignRight'
   | 'alignCenter'
-  | 'alignLeft';
+  | 'alignLeft'
+  | 'sunrise'
+  | 'toilet'
+  | 'droplet'
+  | 'shirt'
+  | 'door'
+  | 'home'
+  | 'car'
+  | 'walk'
+  | 'prayer'
+  | 'dua'
+  | 'utensils'
+  | 'bed'
+  | 'night'
+  | 'menu';
 
 type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
 
@@ -300,6 +314,103 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
             <Path d="M4.6 19.4h14.8" {...common} />
           </>
         );
+      case 'sunrise':
+        return (
+          <>
+            <Path d="M4 18.4h16M7.4 18.4a4.6 4.6 0 0 1 9.2 0" {...common} />
+            <Path d="M12 5.2v3M5.4 9.4l1.8 1.6M18.6 9.4 16.8 11M2.6 13.6h2.2M19.2 13.6h2.2" {...common} />
+          </>
+        );
+      case 'droplet':
+        return (
+          <Path d="M12 3.4c2.6 3.1 5.3 6 5.3 9.4a5.3 5.3 0 0 1-10.6 0c0-3.4 2.7-6.3 5.3-9.4z" {...common} />
+        );
+      case 'toilet':
+        return (
+          <>
+            <Path d="M7.2 4.6h5.2v5.8H7.2z" {...common} />
+            <Path d="M6.1 10.4h9.5c.9 0 1.5.8 1.3 1.7l-.9 4.6a2 2 0 0 1-2 1.6H9.4a2 2 0 0 1-2-1.6l-.9-4.6" {...common} />
+            <Path d="M8.4 18.3v1.7M14.8 18.3v1.7" {...common} />
+          </>
+        );
+      case 'shirt':
+        return (
+          <>
+            <Path d="M9 4.4 5.2 6.2 3.6 10l3 1.4v8.2h10.8v-8.2l3-1.4-1.6-3.8L15 4.4a3 3 0 0 1-6 0z" {...common} />
+            <Path d="M9.2 4.6a3 3 0 0 0 5.6 0" {...common} />
+          </>
+        );
+      case 'door':
+        return (
+          <>
+            <Path d="M6.2 20V4.8h11.6V20" {...common} />
+            <Path d="M4 20h16" {...common} />
+            <Path d="M14.2 12.2h.2" {...common} />
+          </>
+        );
+      case 'home':
+        return (
+          <>
+            <Path d="M3.8 11.4 12 4.4l8.2 7" {...common} />
+            <Path d="M6.4 10.2v9.4h11.2v-9.4" {...common} />
+            <Path d="M10 19.6v-5.2h4v5.2" {...common} />
+          </>
+        );
+      case 'car':
+        return (
+          <>
+            <Path d="M4.4 16.2v-3l1.5-4.2a2 2 0 0 1 1.9-1.3h8.4a2 2 0 0 1 1.9 1.3l1.5 4.2v3" {...common} />
+            <Path d="M4.4 16.2h15.2M6.8 12.8h10.4" {...common} />
+            <Circle cx={7.6} cy={17.4} r={1.5} {...common} />
+            <Circle cx={16.4} cy={17.4} r={1.5} {...common} />
+          </>
+        );
+      case 'walk':
+        return (
+          <>
+            <Circle cx={13} cy={5} r={1.8} {...common} />
+            <Path d="M12.6 8.2 10 10.4l-1 3.2M12.6 8.2l2.4 1.8 2.2.8M12.6 8.2l-1.2 5.2 2.4 2.2-.6 3.6M11.4 13.4 8.6 16l.4 3.4" {...common} />
+          </>
+        );
+      case 'prayer':
+        return (
+          <>
+            <Circle cx={12} cy={6} r={2} {...common} />
+            <Path d="M7.6 19.5v-4.2c0-2.2 2-3.8 4.4-3.8s4.4 1.6 4.4 3.8v4.2" {...common} />
+            <Path d="M5.2 19.5h13.6M9.4 11.5 8 15.8M14.6 11.5 16 15.8" {...common} />
+          </>
+        );
+      case 'dua':
+        return (
+          <>
+            <Path d="M8 13V6.4a1.2 1.2 0 0 1 2.4 0V11M10.4 11V4.8a1.2 1.2 0 0 1 2.4 0V11M12.8 11V5.4a1.2 1.2 0 0 1 2.4 0V12" {...common} />
+            <Path d="M15.2 12V8.5a1.2 1.2 0 0 1 2.4 0v5.2c0 3.1-2.4 5.7-5.4 5.7h-1c-2.3 0-4.3-1.3-5.3-3.4l-1.6-3.2a1.3 1.3 0 0 1 2.2-1.4l1.5 1.8" {...common} />
+          </>
+        );
+      case 'utensils':
+        return (
+          <>
+            <Path d="M7.4 4.2v6.2M5.4 4.2v3.2a2 2 0 0 0 4 0V4.2M7.4 10.4v9.4" {...common} />
+            <Path d="M16.4 4.2c-1.4 1.6-2.2 3.4-2.2 5.4 0 1.8 1 2.8 2.2 3.2v7.2M16.4 4.2c1.4 1.6 2.2 3.4 2.2 5.4 0 1.8-1 2.8-2.2 3.2" {...common} />
+          </>
+        );
+      case 'bed':
+        return (
+          <>
+            <Path d="M3.8 18.6v-6.2h16.4v6.2M3.8 16h16.4" {...common} />
+            <Path d="M6.4 12.4V9.4a1.6 1.6 0 0 1 1.6-1.6h8a1.6 1.6 0 0 1 1.6 1.6v3" {...common} />
+            <Path d="M8.6 12.4v-1.8h2.8v1.8" {...common} />
+          </>
+        );
+      case 'night':
+        return (
+          <>
+            <Path d="M18.6 14.4A7.2 7.2 0 0 1 9.6 5.4a7.2 7.2 0 1 0 9 9z" {...common} />
+            <Path d="m16.6 4.2.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" {...common} />
+          </>
+        );
+      case 'menu':
+        return <Path d="M4 6.5h16M4 12h16M4 17.5h16" {...common} />;
       default:
         return null;
     }

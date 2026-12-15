@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as Clipboard from 'expo-clipboard';
@@ -53,6 +53,8 @@ export default function TodayScreen() {
   const [drawer, setDrawer] = useState(false);
   const [copiedContent, setCopiedContent] = useState<null | 'hadith' | 'tafsir'>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+  const edgeTouch = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const pageTimer = setInterval(() => setNow(new Date()), 30000);
@@ -191,7 +193,35 @@ export default function TodayScreen() {
   const eveningProgress = adhkarChaptersProgress(hisnGroupChapters('evening'), adhkarSessions);
   const afterProgress = adhkarChaptersProgress(hisnGroupChapters('after'), adhkarSessions);
 
+  // A drag inwards from the drawer's edge opens it, like the drawer's own drag
+  // closes it. Touch events are used rather than the responder system so the
+  // swipe also works on the web build; vertical drags are left to the scroll.
+  const SWIPE_EDGE = 36;
+  const SWIPE_MIN = 56;
+  const onTouchStart = (event: { nativeEvent?: { touches?: readonly { pageX: number; pageY: number }[]; pageX?: number; pageY?: number } }) => {
+    const point = event.nativeEvent?.touches?.[0];
+    const x = point ? point.pageX : event.nativeEvent?.pageX;
+    const y = point ? point.pageY : event.nativeEvent?.pageY;
+    edgeTouch.current = typeof x === 'number' ? { x, y: typeof y === 'number' ? y : 0 } : null;
+  };
+  const onTouchEnd = (event: { nativeEvent?: { changedTouches?: readonly { pageX: number; pageY: number }[]; pageX?: number; pageY?: number } }) => {
+    const start = edgeTouch.current;
+    edgeTouch.current = null;
+    if (!start || drawer) return;
+    const point = event.nativeEvent?.changedTouches?.[0];
+    const x = point ? point.pageX : event.nativeEvent?.pageX;
+    const y = point ? point.pageY : event.nativeEvent?.pageY;
+    if (typeof x !== 'number') return;
+    const dx = x - start.x;
+    const dy = typeof y === 'number' ? y - start.y : 0;
+    if (Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    const fromEdge = rtl ? start.x >= screenWidth - SWIPE_EDGE : start.x <= SWIPE_EDGE;
+    const inwards = rtl ? dx <= -SWIPE_MIN : dx >= SWIPE_MIN;
+    if (fromEdge && inwards) setDrawer(true);
+  };
+
   return (
+    <View style={{ flex: 1 }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
     <Screen>
       <View style={styles.header}>
         <View style={[styles.headerTop, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -205,6 +235,10 @@ export default function TodayScreen() {
             style={[styles.city, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Icon name="location" size={16} color={colors.primary} />
             <T variant="small" color={colors.textMuted}>{settings.city}</T>
+          </Pressable>
+          <Pressable onPress={() => setDrawer(true)} accessibilityRole="button" accessibilityLabel={t('drawer.open')}
+            style={[styles.menuBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Icon name="menu" size={20} color={colors.text} />
           </Pressable>
         </View>
       </View>
@@ -279,12 +313,6 @@ export default function TodayScreen() {
     label={prayerToLog ? t('ux.logPrayer', { prayer: t(`prayer.${prayerToLog}`) }) : t('ux.openPrayers')}
     icon="mosque"
     onPress={() => (prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers'))}
-  />
-  <Button
-    label={t('drawer.title')}
-    icon="list"
-    variant="secondary"
-    onPress={() => setDrawer(true)}
   />
 
   {tomorrowFast !== 'none' ? (
@@ -722,8 +750,9 @@ export default function TodayScreen() {
           </View>
         ) : null}
       </Sheet>
-      <AppDrawer open={drawer} onClose={() => setDrawer(false)} />
     </Screen>
+    <AppDrawer open={drawer} onClose={() => setDrawer(false)} />
+    </View>
   );
 }
 
@@ -782,6 +811,7 @@ const styles = StyleSheet.create({
   // quickLink: { flex: 1, paddingHorizontal: space(1), gap: space(1) },
   header: { paddingHorizontal: space(4), paddingBottom: space(4) },
   headerTop: { alignItems: 'center', justifyContent: 'space-between', gap: space(2) },
+  menuBtn: { width: minTouch, height: minTouch, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   city: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space(2.5), minHeight: minTouch, paddingVertical: space(1), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
   // hero: { overflow: 'hidden', borderRadius: radius.xl, padding: space(5), gap: space(1) },
   // heroArch: { position: 'absolute', width: 130, height: 205, top: 22, borderTopLeftRadius: 70, borderTopRightRadius: 70, borderWidth: 1 },

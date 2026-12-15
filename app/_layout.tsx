@@ -13,6 +13,7 @@ import { WriteErrorBar } from '../src/components/WriteErrorBar';
 import { useDayRollover } from '../src/hooks/useDayRollover';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ListeningHost } from '../src/features/listening/player';
+import { DailyAdhkarFab } from '../src/features/adhkar/DailyAdhkarFab';
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -64,6 +65,7 @@ export default function RootLayout() {
           <ListeningHost />
           <UndoBar />
           <WriteErrorBar />
+          <DailyAdhkarFab />
           {showSplash ? <Splash ready={loaded && ready && minElapsed} error={error} onDone={() => setShowSplash(false)} /> : null}
         </ErrorBoundary>
       </SafeAreaProvider>
