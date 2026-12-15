@@ -1393,6 +1393,9 @@ const ar: Dict = {
   'tasbeeh.activeDays': 'أيام فيها ذكر',
   'tasbeeh.sessionTotal': 'إجمالي الذكر الحالي',
   'tasbeeh.noData': 'لسه مفيش بيانات',
+  'feedback.perTapOnly': 'المفتاحين دول بيشتغلوا في وضع «بعد كل ذكر». تنبيه الاكتمال ليه إعداداته لوحده.',
+  'tasbeeh.feedbackWhenSub': 'بعد كل ضغطة، أو عند اكتمال كل دورة.',
+  'tasbeeh.feedbackCompleteRound': 'عند اكتمال كل دورة ({n})',
 
 };
 
@@ -2785,6 +2788,9 @@ const en: Dict = {
   'tasbeeh.activeDays': 'Active days',
   'tasbeeh.sessionTotal': 'Current dhikr total',
   'tasbeeh.noData': 'No data yet',
+  'feedback.perTapOnly': 'These two switches apply in "After each dhikr" mode. The completion alert has its own settings.',
+  'tasbeeh.feedbackWhenSub': 'After every tap, or when each round completes.',
+  'tasbeeh.feedbackCompleteRound': 'When each round completes ({n})',
 
 };
 

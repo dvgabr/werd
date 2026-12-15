@@ -78,6 +78,9 @@ export default function Tasbeeh() {
   const target = targetOverride && targetOverride.id === phrase?.id ? targetOverride.value : savedTarget;
 
   const completion: TasbeehCompletion = settings.tasbeehCompletion ?? 'both';
+  // The per-tap switches only apply in "after each dhikr" mode; in completion
+  // mode the alert follows its own setting, so they are shown disabled.
+  const feedbackWhen = settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each';
 
   const refreshWeek = async () => {
     setWeek(await tasbeehWeek(7));
@@ -356,29 +359,36 @@ export default function Tasbeeh() {
               label={t('tasbeeh.haptics')}
               sub={Platform.OS === 'web' ? t('tasbeeh.hapticsWeb') : t('tasbeeh.hapticsSub')}
               value={settings.tasbeehHaptics}
+              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ tasbeehHaptics: v }).catch(() => {})}
             />
             <SwitchRow
               label={t('tasbeeh.sound')}
               sub={t('tasbeeh.soundSub')}
               value={settings.tasbeehSound}
+              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ tasbeehSound: v }).catch(() => {})}
             />
           </Card>
+          {feedbackWhen === 'complete' ? (
+            <T variant="tiny" color={colors.textFaint}>
+              {t('feedback.perTapOnly')}
+            </T>
+          ) : null}
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">
               {t('adhkar.feedbackWhen')}
             </T>
             <T variant="tiny" color={colors.textFaint}>
-              {t('adhkar.feedbackWhenSub')}
+              {t('tasbeeh.feedbackWhenSub')}
             </T>
             <Segmented<'each' | 'complete'>
               options={[
                 { key: 'each', label: t('adhkar.feedbackEach') },
-                { key: 'complete', label: t('adhkar.feedbackComplete') },
+                { key: 'complete', label: t('tasbeeh.feedbackCompleteRound', { n: target }) },
               ]}
-              value={settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each'}
+              value={feedbackWhen}
               onChange={(v) => updateSettings({ adhkarFeedbackWhen: v }).catch(() => {})}
             />
             <Button label={t('tasbeeh.tryFeedback')} icon="bell" variant="secondary" onPress={previewFeedback} />

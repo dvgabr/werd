@@ -1,4 +1,5 @@
-import { useAudioPlayer } from 'expo-audio';
+import { useEffect } from 'react';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 
 export type FeedbackSound = 'tick' | 'complete';
 
@@ -9,6 +10,14 @@ export type FeedbackSound = 'tick' | 'complete';
 export function useFeedbackSounds(): (sound: FeedbackSound) => Promise<void> {
   const tick = useAudioPlayer(require('../../assets/sounds/tick.wav'));
   const complete = useAudioPlayer(require('../../assets/sounds/complete.wav'));
+
+  // The ring/silent switch on iOS mutes anything played under the default audio
+  // session, which made the tick and the completion chime silent for anyone with
+  // the phone on silent. A tasbeeh is an alarm-like cue, so it asks to play in
+  // silent mode, and mixes with whatever else is playing instead of stopping it.
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' }).catch(() => {});
+  }, []);
 
   return async (sound) => {
     try {

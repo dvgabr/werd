@@ -383,15 +383,22 @@ export function HisnReader({
               label={t('adhkar.haptics')}
               sub={Platform.OS === 'web' ? t('adhkar.hapticsWeb') : t('adhkar.hapticsSub')}
               value={settings.adhkarHaptics}
+              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ adhkarHaptics: v }).catch(() => {})}
             />
             <SwitchRow
               label={t('adhkar.sound')}
               sub={t('adhkar.soundSub')}
               value={settings.adhkarSound}
+              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ adhkarSound: v }).catch(() => {})}
             />
           </Card>
+          {feedbackWhen === 'complete' ? (
+            <T variant="tiny" color={colors.textFaint}>
+              {t('feedback.perTapOnly')}
+            </T>
+          ) : null}
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">

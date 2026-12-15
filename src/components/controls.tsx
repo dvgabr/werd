@@ -130,11 +130,11 @@ export function Segmented<T extends string>({
   );
 }
 
-export function SwitchRow({ label, sub, value, onValueChange }: { label: string; sub?: string; value: boolean; onValueChange: (v: boolean) => void }) {
+export function SwitchRow({ label, sub, value, onValueChange, disabled = false }: { label: string; sub?: string; value: boolean; onValueChange: (v: boolean) => void; disabled?: boolean }) {
   const { colors } = useTheme();
   const { rtl } = useI18n();
   return (
-    <View style={[styles.switchRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+    <View style={[styles.switchRow, { flexDirection: rtl ? 'row-reverse' : 'row', opacity: disabled ? 0.4 : 1 }]}>
       <View style={{ flex: 1 }}>
         <T variant="body" weight="medium">
           {label}
@@ -147,6 +147,8 @@ export function SwitchRow({ label, sub, value, onValueChange }: { label: string;
       </View>
       <Switch
         value={value}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onValueChange={onValueChange}
         trackColor={{ true: colors.primary, false: colors.borderStrong }}
         thumbColor="#FFFFFF"
