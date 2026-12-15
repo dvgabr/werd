@@ -245,3 +245,18 @@ test('K13: a day portion names the ayat it starts and ends on', () => {
   assert.equal(khatmaPortionEnds(605, 700), null);
   assert.equal(khatmaPortionRangeLabel(605, 700, String), '');
 });
+
+test('K14: a finished khatma reads 100% and no days left', () => {
+  const done = { ...plan(1), completed: [1] };
+  const progress = khatmaProgress(done, '2026-12-12');
+  assert.equal(progress.position, KHATMA_PAGES);
+  assert.equal(progress.remaining, 0);
+  assert.equal(progress.percent, 100);
+  assert.equal(progress.daysDone, 1);
+  assert.equal(progress.daysLeft, 0, 'no days are left once the book is finished');
+  // Marking the single day records the whole book, page for page.
+  assert.equal(
+    khatmaPortionRecords({ fromPage: 1, toPage: KHATMA_PAGES }).reduce((sum, r) => sum + r.pages, 0),
+    KHATMA_PAGES,
+  );
+});

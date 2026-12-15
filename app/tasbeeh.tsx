@@ -113,6 +113,8 @@ export default function Tasbeeh() {
       tapHaptics: settings.tasbeehHaptics,
       tapSound: settings.tasbeehSound,
       completion,
+      // The same timing choice the adhkar use, so the app has one model.
+      when: settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each',
     });
     if (cue.haptic) buzz(cue.haptic);
     if (cue.sound) playSound(cue.sound);
@@ -366,20 +368,18 @@ export default function Tasbeeh() {
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">
-              {t('tasbeeh.completion')}
+              {t('adhkar.feedbackWhen')}
             </T>
             <T variant="tiny" color={colors.textFaint}>
-              {t('tasbeeh.completionSub')}
+              {t('adhkar.feedbackWhenSub')}
             </T>
-            <Segmented<TasbeehCompletion>
+            <Segmented<'each' | 'complete'>
               options={[
-                { key: 'both', label: t('tasbeeh.completionBoth') },
-                { key: 'vibrate', label: t('tasbeeh.completionVibrate') },
-                { key: 'sound', label: t('tasbeeh.completionSound') },
-                { key: 'off', label: t('tasbeeh.completionOff') },
+                { key: 'each', label: t('adhkar.feedbackEach') },
+                { key: 'complete', label: t('adhkar.feedbackComplete') },
               ]}
-              value={completion}
-              onChange={(v) => updateSettings({ tasbeehCompletion: v }).catch(() => {})}
+              value={settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each'}
+              onChange={(v) => updateSettings({ adhkarFeedbackWhen: v }).catch(() => {})}
             />
             <Button label={t('tasbeeh.tryFeedback')} icon="bell" variant="secondary" onPress={previewFeedback} />
           </View>

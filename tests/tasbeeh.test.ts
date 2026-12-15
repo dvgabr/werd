@@ -113,3 +113,13 @@ test('T6: every phrase in the picker is vocalised, and the wording never changed
   }
   assert.equal(Object.keys(PRESET_DISPLAY_TITLES).length, 4);
 });
+
+test('feedback fires on every tap or only when the count is done', () => {
+  const base = { previous: 0, next: 1, target: 3, tapHaptics: true, tapSound: true, completion: 'both' as const };
+  assert.equal(tapCue({ ...base, when: 'each' }).haptic, 'tap', 'each tap cues');
+  assert.equal(tapCue({ ...base, when: 'complete' }).haptic, null, 'quiet until the count is done');
+  assert.equal(tapCue({ ...base, when: 'complete' }).sound, null);
+  const done = tapCue({ ...base, previous: 2, next: 3, when: 'complete' });
+  assert.equal(done.haptic, 'done', 'the completion still cues');
+  assert.equal(done.sound, 'complete');
+});

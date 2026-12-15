@@ -99,8 +99,10 @@ export function tapCue(args: {
   tapHaptics: boolean;
   tapSound: boolean;
   completion: TasbeehCompletion;
+  /** 'each' cues every tap; 'complete' stays quiet until the count is done. */
+  when?: 'each' | 'complete';
 }): TapCue {
-  const { previous, next, target, tapHaptics, tapSound, completion } = args;
+  const { previous, next, target, tapHaptics, tapSound, completion, when = 'each' } = args;
   if (next <= previous) return { haptic: null, sound: null };
   if (isTargetHit(next, target)) {
     return {
@@ -108,6 +110,7 @@ export function tapCue(args: {
       sound: completion === 'both' || completion === 'sound' ? 'complete' : null,
     };
   }
+  if (when === 'complete') return { haptic: null, sound: null };
   return {
     haptic: tapHaptics ? 'tap' : null,
     sound: tapSound ? 'tick' : null,

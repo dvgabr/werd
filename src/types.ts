@@ -173,6 +173,14 @@ export interface Settings {
   quranGoal: number;
   /** Generated personal khatma shown on the Quran screen. */
   khatma: KhatmaPlan | null;
+  /** The memorisation plan he follows: study days, portion, and where he is. */
+  memoPlan: {
+    startDate: string;
+    daysPerWeek: number;
+    unit: 'quarter' | 'half' | 'page' | 'twoPages' | 'hizb';
+    surah: number;
+    fromAyah: number;
+  } | null;
   /** Reading-screen text size in points. */
   quranFontSize: number;
   /** Multiplier applied to the ayah font size in the reader (Stage 3 §1.3). */
@@ -197,6 +205,8 @@ export interface Settings {
   adhkarSound: boolean;
   /** What happens when an invocation reaches its count. */
   adhkarCompletion: TasbeehCompletion;
+  /** When the dhikr feedback fires: on every tap, or only when the count is done. */
+  adhkarFeedbackWhen: 'each' | 'complete';
   /** How the invocation text is aligned inside its card. */
   adhkarAlign: ReaderAlign;
   /** Tafsir reader: commentary size in points and text alignment. */

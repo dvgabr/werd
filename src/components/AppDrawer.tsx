@@ -16,6 +16,7 @@ type Entry = { route: string; labelKey: string; icon: IconName };
  * reads as one column.
  */
 const ENTRIES: Entry[] = [
+  { route: '/progress', labelKey: 'drawer.todayProgress', icon: 'chart' },
   { route: '/prayers', labelKey: 'nav.worship', icon: 'mosque' },
   { route: '/quran', labelKey: 'ux.quran', icon: 'book' },
   { route: '/tafsir', labelKey: 'tafsir.title', icon: 'book' },

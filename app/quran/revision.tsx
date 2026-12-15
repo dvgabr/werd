@@ -8,6 +8,7 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { radius, space } from '../../src/theme';
 import { latinDigits } from '../../src/lib/format';
 import { quranProvider, surahLabel } from '../../src/content';
+import { memoAccuracy } from '../../src/lib/memo-report';
 
 const POSTPONE_DAYS = [1, 3, 7];
 const SCHEDULE_DAYS = [0, 1, 3, 7, 14];
@@ -29,6 +30,27 @@ export default function RevisionScreen() {
     const name = surahLabel(range.surah);
     return `${name} · ${latinDigits(String(Math.min(range.ayahStart, range.ayahEnd)))}–${latinDigits(String(Math.max(range.ayahStart, range.ayahEnd)))}`;
   };
+
+  // The store only keeps the open reviews, so the grades themselves come from
+  // each range's own last review, and the missed count comes from the open ones.
+  const history = useMemo(
+    () =>
+      memorization
+        .filter((m) => m.lastReview && m.quality !== null)
+        .map((m) => ({
+          id: m.id,
+          memorizationId: m.id,
+          scheduledAt: m.lastReview as string,
+          completedAt: m.lastReview as string,
+          quality: m.quality,
+          notes: null,
+        })),
+    [memorization],
+  );
+  const accuracy = useMemo(
+    () => memoAccuracy([...reviews, ...history], memorization, { today, windowDays: 30 }),
+    [reviews, history, memorization, today],
+  );
 
   const due = useMemo(() => reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) <= today), [reviews, today]);
   const upcoming = useMemo(() => reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) > today), [reviews, today]);
@@ -57,6 +79,46 @@ export default function RevisionScreen() {
     <Screen>
       <PageHeader title={t('rev.title')} subtitle={t('rev.subtitle')} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }} showsVerticalScrollIndicator={false}>
+        <View>
+          <SectionHeader title={t('rev.accuracy')} />
+          <Card>
+            <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(3) }}>
+              <View style={{ flex: 1 }}>
+                <T variant="tiny" color={colors.textFaint}>{t('rev.accuracyRate')}</T>
+                <T variant="h2" weight="semibold">
+                  {accuracy.graded ? `${latinDigits(String(accuracy.accuracyPercent))}%` : '—'}
+                </T>
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="tiny" color={colors.textFaint}>{t('rev.accuracyAvg')}</T>
+                <T variant="h2" weight="semibold">
+                  {accuracy.average === null ? '—' : latinDigits(String(accuracy.average))}
+                </T>
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="tiny" color={colors.textFaint}>{t('rev.accuracyMissed')}</T>
+                <T variant="h2" weight="semibold">{latinDigits(String(accuracy.missed))}</T>
+              </View>
+            </View>
+            <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(2) }}>
+              {accuracy.graded === 0
+                ? t('rev.accuracyEmpty')
+                : `${t('rev.accuracyWindow')} ${latinDigits(String(accuracy.windowDays))} ${t('rev.day')} · ${latinDigits(String(accuracy.graded))} ${t('rev.graded')}`}
+            </T>
+            {accuracy.weakSurahs.length ? (
+              <View style={{ marginTop: space(3), gap: space(1) }}>
+                <T variant="tiny" color={colors.textMuted}>{t('rev.weakSurahs')}</T>
+                {accuracy.weakSurahs.map((w) => (
+                  <View key={w.surah} style={{ flexDirection: rtl ? 'row-reverse' : 'row', justifyContent: 'space-between' }}>
+                    <T variant="small">{surahLabel(w.surah)}</T>
+                    <T variant="tiny" color={colors.textFaint}>{`${latinDigits(String(w.average))} · ${latinDigits(String(w.reviews))}`}</T>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </Card>
+        </View>
+
         <View>
           <SectionHeader title={t('rev.due')} />
           {due.length === 0 ? (

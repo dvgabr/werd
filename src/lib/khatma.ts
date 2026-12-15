@@ -191,7 +191,9 @@ export function khatmaProgress(plan: KhatmaPlan, today = dayKey()): KhatmaProgre
   const position = khatmaPosition(plan, schedule);
   const remaining = Math.max(0, KHATMA_PAGES - position);
   const lastDate = schedule[schedule.length - 1]?.date ?? plan.startDate;
-  const daysLeft = schedule.filter((d) => d.date >= today && d.date <= lastDate).length;
+  const daysLeftRaw = schedule.filter((d) => d.date >= today && d.date <= lastDate).length;
+  // A finished khatma has nothing left to read, so it shows no days left.
+  const daysLeft = remaining === 0 ? 0 : daysLeftRaw;
   const targetPerDay = remaining === 0 ? 0 : daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
   const todayRow = schedule.find((d) => d.date === today) ?? null;
   const marks = new Set(plan.completed);

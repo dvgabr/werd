@@ -7,13 +7,13 @@ import { T } from '../../components/Text';
 import { useI18n } from '../../i18n';
 import {
   resolveTafsirSpacing,
-  stepTafsirFontSize,
   TAFSIR_FONT_MAX,
   TAFSIR_FONT_MIN,
   type TafsirSpacing,
 } from '../../lib/tafsir';
 import { useStore } from '../../store';
 import { useReaderText } from '../../components/ReaderTextControls';
+import { clampReaderFontSize } from '../../lib/reader-text';
 import { minTouch, radius, space } from '../../theme';
 import { useTheme } from '../../theme/useTheme';
 
@@ -43,9 +43,11 @@ export function TafsirReadingSettings({ preview }: { preview?: string }) {
   const spacing = useStore((s) => resolveTafsirSpacing(s.settings.tafsirSpacing));
   const update = useStore((s) => s.updateSettings);
 
+  // The tafsir reads at the app's one reading size, so its buttons move that
+  // size and every other reader follows.
   const adjust = (delta: number) => {
-    const previous = useStore.getState().settings.tafsirFontSize;
-    void update({ tafsirFontSize: stepTafsirFontSize(previous, delta) });
+    const previous = useStore.getState().settings.readerFontSize;
+    void update({ readerFontSize: clampReaderFontSize(previous + delta) });
   };
 
   const stepButton = (direction: -1 | 1) => {
@@ -114,10 +116,9 @@ export function TafsirReadingSettings({ preview }: { preview?: string }) {
                 { key: 'right', label: t('tafsir.alignRight') },
                 { key: 'center', label: t('tafsir.alignCenter') },
                 { key: 'left', label: t('tafsir.alignLeft') },
-                { key: 'justify', label: t('tafsir.alignJustify') },
               ]}
               value={readingStyle.textAlign}
-              onChange={(value) => { void update({ tafsirAlign: value }); }}
+              onChange={(value) => { void update({ readerAlign: value }); }}
             />
             <T variant="tiny" color={colors.textFaint}>{t('tafsir.alignSub')}</T>
           </View>

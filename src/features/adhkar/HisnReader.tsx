@@ -21,16 +21,13 @@ import { type HisnChapter } from '../../data/hisn';
 import { adhkarCards, adhkarCardsProgress, type AdhkarCard } from '../../lib/adhkar-cards';
 import { PRAYER_KEYS, lastPrayerKey } from '../../lib/prayer';
 import {
-  ADHKAR_FONT_MAX,
-  ADHKAR_FONT_MIN,
   adhkarLineHeight,
   resolveAdhkarCompletion,
-  stepAdhkarFontSize,
 } from '../../lib/adhkar';
 import { buzz } from '../../lib/feedback';
 import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
 import { tapCue } from '../../lib/tasbeeh';
-import type { PrayerKey, ReaderAlign, TasbeehCompletion } from '../../types';
+import type { PrayerKey, TasbeehCompletion } from '../../types';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
 const ARABIC = { writingDirection: 'rtl' as const, textAlign: 'right' as const };
@@ -81,6 +78,7 @@ export function HisnReader({
   const fontSize = reading.size;
   const align = reading.align;
   const completion: TasbeehCompletion = resolveAdhkarCompletion(settings.adhkarCompletion);
+  const feedbackWhen = settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each';
 
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -89,10 +87,6 @@ export function HisnReader({
 
   const buzzTap = () => {
     if (settings.adhkarHaptics) buzz('tap');
-  };
-
-  const adjustFont = (delta: number) => {
-    updateSettings({ adhkarFontSize: stepAdhkarFontSize(fontSize, delta) }).catch(() => {});
   };
 
   const copyEntry = async (key: string, text: string) => {
@@ -158,6 +152,7 @@ export function HisnReader({
       tapHaptics: settings.adhkarHaptics,
       tapSound: settings.adhkarSound,
       completion,
+      when: feedbackWhen,
     });
     if (cue.haptic) buzz(cue.haptic);
     if (cue.sound) playSound(cue.sound).catch(() => {});
@@ -181,8 +176,6 @@ export function HisnReader({
   };
 
   const progress = adhkarCardsProgress(cardsByChapter.flatMap(({ cards }) => cards), dhikr);
-  const canShrink = fontSize > ADHKAR_FONT_MIN;
-  const canGrow = fontSize < ADHKAR_FONT_MAX;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -197,7 +190,18 @@ export function HisnReader({
           title={title}
           subtitle={subtitle}
           actions={
-            <ReaderTextControls preview={cardsByChapter[0]?.cards[0]?.displayText ?? cardsByChapter[0]?.cards[0]?.text} />
+            <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(2) }}>
+              <Pressable
+                onPress={() => setSettingsOpen(true)}
+                hitSlop={6}
+                style={[styles.headerBtn, { borderColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityLabel={t('adhkar.settingsTitle')}
+              >
+                <Icon name="beads" size={16} color={colors.text} />
+              </Pressable>
+              <ReaderTextControls preview={cardsByChapter[0]?.cards[0]?.displayText ?? cardsByChapter[0]?.cards[0]?.text} />
+            </View>
           }
         />
         {chapters.length > 0 ? (
@@ -373,65 +377,6 @@ export function HisnReader({
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t('adhkar.settingsTitle')}>
         <View style={{ gap: space(3) }}>
-          <SectionHeader title={t('adhkar.readingSection')} />
-          <Card>
-            <View style={[styles.sizeRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-              <View style={{ flex: 1 }}>
-                <T variant="body" weight="medium">
-                  {t('adhkar.textSize')}
-                </T>
-                <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                  {t('adhkar.textSizeSub')}
-                </T>
-              </View>
-              <Pressable
-                onPress={() => adjustFont(-1)}
-                disabled={!canShrink}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('adhkar.smallerText')}
-              >
-                <Icon name="minus" size={15} color={canShrink ? colors.text : colors.textFaint} />
-              </Pressable>
-              <View style={[styles.sizeChip, { backgroundColor: colors.surfaceAlt }]}>
-                <T variant="tiny" weight="semibold" color={colors.textMuted} style={{ writingDirection: 'ltr' }}>
-                  {String(fontSize)}
-                </T>
-              </View>
-              <Pressable
-                onPress={() => adjustFont(1)}
-                disabled={!canGrow}
-                hitSlop={6}
-                style={[styles.headerBtn, { borderColor: colors.border }]}
-                accessibilityRole="button"
-                accessibilityLabel={t('adhkar.largerText')}
-              >
-                <Icon name="plus" size={15} color={canGrow ? colors.text : colors.textFaint} />
-              </Pressable>
-            </View>
-          </Card>
-
-          <Card>
-            <View style={{ gap: space(2) }}>
-              <T variant="body" weight="medium">
-                {t('adhkar.align')}
-              </T>
-              <T variant="tiny" color={colors.textFaint}>
-                {t('adhkar.alignSub')}
-              </T>
-              <Segmented<ReaderAlign>
-                options={[
-                  { key: 'right', label: t('adhkar.alignRight') },
-                  { key: 'center', label: t('adhkar.alignCenter') },
-                  { key: 'left', label: t('adhkar.alignLeft') },
-                ]}
-                value={align}
-                onChange={(v) => updateSettings({ adhkarAlign: v }).catch(() => {})}
-              />
-            </View>
-          </Card>
-
           <SectionHeader title={t('adhkar.feedbackSection')} />
           <Card>
             <SwitchRow
@@ -450,20 +395,18 @@ export function HisnReader({
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">
-              {t('adhkar.completion')}
+              {t('adhkar.feedbackWhen')}
             </T>
             <T variant="tiny" color={colors.textFaint}>
-              {t('adhkar.completionSub')}
+              {t('adhkar.feedbackWhenSub')}
             </T>
-            <Segmented<TasbeehCompletion>
+            <Segmented<'each' | 'complete'>
               options={[
-                { key: 'both', label: t('adhkar.completionBoth') },
-                { key: 'vibrate', label: t('adhkar.completionVibrate') },
-                { key: 'sound', label: t('adhkar.completionSound') },
-                { key: 'off', label: t('adhkar.completionOff') },
+                { key: 'each', label: t('adhkar.feedbackEach') },
+                { key: 'complete', label: t('adhkar.feedbackComplete') },
               ]}
-              value={completion}
-              onChange={(v) => updateSettings({ adhkarCompletion: v }).catch(() => {})}
+              value={feedbackWhen}
+              onChange={(v) => updateSettings({ adhkarFeedbackWhen: v }).catch(() => {})}
             />
             <Button label={t('adhkar.tryFeedback')} icon="bell" variant="secondary" onPress={previewFeedback} />
           </View>

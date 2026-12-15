@@ -22,6 +22,7 @@ import type { HabitCategory, Routine, RoutineRecord, RoutineStep, ScheduleHistor
   UndoAction,
 } from '../types';
 import type { KhatmaDay } from '../lib/khatma';
+import { sanitizeMemoPlan } from '../lib/memo-plan';
 import {
   khatmaPageNote,
   khatmaPageRecordFrom,
@@ -190,6 +191,7 @@ type State = {
   addQuran: (rec: Omit<QuranRecord, 'id'>) => Promise<void>;
   removeQuran: (ids: string[]) => Promise<void>;
   createKhatma: (days: number, startDate?: string, startPage?: number) => Promise<void>;
+  setMemoPlan: (plan: Settings['memoPlan']) => Promise<void>;
   completeKhatmaDay: (day: KhatmaDay) => Promise<void>;
   unmarkKhatmaDay: (day: number) => Promise<void>;
   setKhatmaPage: (page: number) => Promise<void>;
@@ -385,15 +387,17 @@ export const useStore = create<State>()((set, get) => ({
         // Older builds did not store adhkar reading preferences.
         adhkarFontSize: clampAdhkarFontSize(clean.adhkarFontSize ?? DEFAULT_SETTINGS.adhkarFontSize),
         adhkarCompletion: resolveAdhkarCompletion(clean.adhkarCompletion ?? DEFAULT_SETTINGS.adhkarCompletion),
+        adhkarFeedbackWhen: clean.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each',
         adhkarAlign: resolveReaderAlign(clean.adhkarAlign ?? DEFAULT_SETTINGS.adhkarAlign),
         hadithReading: sanitizeHadithReading(clean.hadithReading),
         // A build before the swipe tip has no such key, so it reads as not shown yet.
         hadithSwipeHint: clean.hadithSwipeHint !== false,
-        readerFontSize: clampReaderFontSize(clean.readerFontSize ?? DEFAULT_SETTINGS.readerFontSize),
-        readerAlign: resolveReaderAlign(clean.readerAlign ?? DEFAULT_SETTINGS.readerAlign),
+        readerFontSize: clampReaderFontSize(clean.readerFontSize ?? clean.adhkarFontSize ?? DEFAULT_SETTINGS.readerFontSize),
+        readerAlign: resolveReaderAlign(clean.readerAlign ?? clean.adhkarAlign ?? DEFAULT_SETTINGS.readerAlign),
         tafsirFontSize: clampTafsirFontSize(clean.tafsirFontSize ?? DEFAULT_SETTINGS.tafsirFontSize),
         tafsirAlign: resolveTafsirAlign(clean.tafsirAlign),
         tafsirSpacing: resolveTafsirSpacing(clean.tafsirSpacing),
+        memoPlan: sanitizeMemoPlan(clean.memoPlan),
       };
       await seedMissingDefaults(settings);
       const activities = (await listActivities()).filter((a) => !a.archived);
@@ -768,6 +772,10 @@ export const useStore = create<State>()((set, get) => ({
       ...(from > 1 ? { page: Math.min(604, from) } : {}),
     };
     await get().updateSettings({ khatma: plan });
+  },
+
+  setMemoPlan: async (plan) => {
+    await get().updateSettings({ memoPlan: sanitizeMemoPlan(plan) });
   },
 
   completeKhatmaDay: async (day) => {

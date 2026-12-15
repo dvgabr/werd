@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useRouter } from 'expo-router';
 import { useStore } from '../../src/store';
 import { buildMemorizationEntries, memoOverview, type PickedSurah } from '../../src/lib/memorization';
+import { daysForSurah, memoPlanDays, surahLength, type MemoPlanDay, type PortionUnit } from '../../src/lib/memo-plan';
 import { quranProvider, surahDisplayName, surahLabel } from '../../src/content';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
@@ -18,6 +19,7 @@ import rawQuran from '../../src/data/quran.json';
 type Ayah = [string, number, number, number];
 type Surah = { n: number; name: string; en: string; type: 'makki' | 'madani'; b: string | null; ayahs: Ayah[] };
 const SURAHS = (rawQuran as { surahs: Surah[] }).surahs;
+const PORTION_UNITS: PortionUnit[] = ['quarter', 'half', 'page', 'twoPages', 'hizb'];
 
 export default function HifzScreen() {
   const { colors } = useTheme();
@@ -27,6 +29,9 @@ export default function HifzScreen() {
   const addMemorization = useStore((s) => s.addMemorization);
   const reviewMemorization = useStore((s) => s.reviewMemorization);
   const removeMemorization = useStore((s) => s.removeMemorization);
+  const memoPlan = useStore((s) => s.settings.memoPlan);
+  const setMemoPlan = useStore((s) => s.setMemoPlan);
+  const scheduleReview = useStore((s) => s.scheduleReview);
 
   const today = dayKey(new Date());
   const [addOpen, setAddOpen] = useState(false);
@@ -35,6 +40,11 @@ export default function HifzScreen() {
   const [picked, setPicked] = useState<PickedSurah[]>([]);
   const [focus, setFocus] = useState<number | null>(null);
   const [kind, setKind] = useState<'new' | 'revision'>('new');
+
+  const [planDays, setPlanDays] = useState(5);
+  const [planUnit, setPlanUnit] = useState<PortionUnit>('page');
+  const [planSurah, setPlanSurah] = useState(2);
+  const [planAyah, setPlanAyah] = useState(1);
 
   const [reviewFor, setReviewFor] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -52,6 +62,43 @@ export default function HifzScreen() {
   }, [query]);
 
   const focused = picked.find((p) => p.surah === focus) ?? null;
+
+  // The plan's next days, so today's portion can be shown without recomputing
+  // it on every render and without guessing what a rest day looks like.
+  const planUpcoming = useMemo(() => (memoPlan ? memoPlanDays(memoPlan, 60) : []), [memoPlan]);
+  const planToday = useMemo(() => planUpcoming.find((d) => d.date === today) ?? null, [planUpcoming, today]);
+  const planNext = planToday ?? planUpcoming[0] ?? null;
+
+  const completePlanDay = async (day: MemoPlanDay) => {
+    if (!memoPlan) return;
+    // The portion becomes a memorisation entry, and the plan moves to the ayah
+    // after it, so the same portion is never counted twice.
+    await addMemorization({
+      surah: day.surah,
+      ayahStart: day.fromAyah,
+      ayahEnd: day.toAyah,
+      kind: 'new',
+      quality: null,
+      lastReview: null,
+      nextReview: today,
+      notes: null,
+      difficulty: null,
+      durationMinutes: 0,
+      type: 'new',
+    });
+    // The portion is due for its first review today, so the loop the plan opens
+    // does not dead-end in the unscheduled list.
+    const created = useStore
+      .getState()
+      .memorization.find((m) => m.surah === day.surah && m.ayahStart === day.fromAyah && m.ayahEnd === day.toAyah);
+    if (created) await scheduleReview(created.id, 0);
+    await setMemoPlan({
+      ...memoPlan,
+      startDate: today,
+      surah: day.endsSurah ? Math.min(114, day.surah + 1) : day.surah,
+      fromAyah: day.endsSurah ? 1 : day.toAyah + 1,
+    });
+  };
 
   const toggleSurah = (n: number, length: number) => {
     setPicked((current) => {
@@ -170,6 +217,79 @@ export default function HifzScreen() {
             )}
           </View>
         </Card>
+
+        <View>
+          <SectionHeader title={t('hifz.planTitle')} />
+          <Card>
+            {!memoPlan ? (
+              <View style={{ gap: space(3) }}>
+                <T variant="tiny" color={colors.textFaint}>
+                  {t('hifz.planEmpty')}
+                </T>
+                <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                  <T variant="small" style={{ flex: 1 }}>{t('hifz.planDays')}</T>
+                  <Stepper value={planDays} min={1} max={7} onChange={setPlanDays} />
+                </View>
+                <View style={{ gap: space(2) }}>
+                  <T variant="small">{t('hifz.planPortion')}</T>
+                  <Segmented
+                    options={PORTION_UNITS.map((u) => ({ key: u, label: t(`hifz.portion.${u}`) }))}
+                    value={planUnit}
+                    onChange={setPlanUnit}
+                  />
+                </View>
+                <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                  <T variant="small" style={{ flex: 1 }}>{t('hifz.planSurah')}</T>
+                  <T variant="tiny" color={colors.textMuted}>{surahLabel(planSurah)}</T>
+                  <Stepper
+                    value={planSurah}
+                    min={1}
+                    max={114}
+                    onChange={(v) => {
+                      setPlanSurah(v);
+                      setPlanAyah(1);
+                    }}
+                  />
+                </View>
+                <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                  <T variant="small" style={{ flex: 1 }}>{t('hifz.planAyah')}</T>
+                  <Stepper
+                    value={planAyah}
+                    min={1}
+                    max={Math.max(1, surahLength(planSurah))}
+                    onChange={setPlanAyah}
+                  />
+                </View>
+                <T variant="tiny" color={colors.textFaint}>
+                  {t('hifz.planDaysNeeded').replace('{days}', num(daysForSurah(planSurah, planAyah, planUnit), lang))}
+                </T>
+                <Button
+                  label={t('hifz.planStart')}
+                  onPress={() =>
+                    setMemoPlan({ startDate: today, daysPerWeek: planDays, unit: planUnit, surah: planSurah, fromAyah: planAyah })
+                  }
+                />
+              </View>
+            ) : (
+              <View style={{ gap: space(2) }}>
+                <T variant="tiny" color={colors.textFaint}>
+                  {planToday ? t('hifz.planToday') : `${t('hifz.planRest')} · ${t('hifz.planNext')}`}
+                </T>
+                {planNext ? (
+                  <>
+                    <T variant="body" weight="medium">
+                      {`${surahLabel(planNext.surah)} · ${num(planNext.fromAyah, lang)}–${num(planNext.toAyah, lang)}`}
+                    </T>
+                    <Button label={t('hifz.planDone')} onPress={() => completePlanDay(planNext)} />
+                  </>
+                ) : null}
+                <Pressable onPress={() => setMemoPlan(null)} style={{ alignSelf: 'center', paddingVertical: space(2) }}>
+                  <T variant="tiny" weight="medium" color={colors.primary}>{t('hifz.planEdit')}</T>
+                </Pressable>
+              </View>
+            )}
+          </Card>
+        </View>
 
         <View>
           <SectionHeader title={t('hifz.myRanges')} />
@@ -401,6 +521,7 @@ export default function HifzScreen() {
 }
 
 const styles = StyleSheet.create({
+  planRow: { alignItems: 'center', gap: space(2) },
   summary: { alignItems: 'center', gap: space(3) },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill },
   row: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3) },

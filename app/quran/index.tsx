@@ -443,9 +443,24 @@ export default function QuranScreen() {
                     {/* B. Today's portion: the one thing to do */}
                     {stats.complete ? (
                       <Card tone="primarySoft" style={{ borderColor: 'transparent' }}>
-                        <T variant="small" weight="semibold" color={colors.primary}>
-                          {t('khatma.completeNote')}
-                        </T>
+                        <View style={{ alignItems: 'center', gap: space(2), paddingVertical: space(2) }}>
+                          <Icon name="check" size={26} color={colors.primary} strokeWidth={2.6} />
+                          <T variant="title" weight="semibold" color={colors.primary}>
+                            {t('khatma.finishedTitle')}
+                          </T>
+                          <T variant="small" color={colors.textMuted} align="center">
+                            {t('khatma.completeNote')}
+                          </T>
+                          <T variant="tiny" color={colors.textFaint}>
+                            {`${num(KHATMA_PAGES, lang)} ${t('quran.pagesShort')} · ${num(stats.percent, lang)}%`}
+                          </T>
+                          <Button
+                            label={t('khatma.startNew')}
+                            icon="refresh"
+                            onPress={confirmClear}
+                            disabled={busy}
+                          />
+                        </View>
                       </Card>
                     ) : focus.state === 'upcoming' && !focusDay ? (
                       <Card>
@@ -518,9 +533,21 @@ export default function QuranScreen() {
                           accessibilityState={{ expanded: showPage }}
                           style={[styles.expandRow, { borderTopColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                         >
-                          <T variant="small" weight="medium" color={colors.textMuted} style={{ flex: 1 }}>
-                            {`${t('khatma.pageReached')} · ${num(sliderValue, lang)}`}
-                          </T>
+                          <View style={{ flex: 1 }}>
+                            <T variant="tiny" color={colors.textFaint}>
+                              {t('khatma.pageReached')}
+                            </T>
+                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }]}>
+                              <T variant="h2" weight="semibold" color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
+                                {num(sliderValue, lang)}
+                              </T>
+                              <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
+                                {`${t('common.of')} ${num(KHATMA_PAGES, lang)} · ${t('khatma.remainingLine')
+                                  .replace('{remaining}', num(live.remaining, lang))
+                                  .replace('{days}', num(live.daysLeft, lang))}`}
+                              </T>
+                            </View>
+                          </View>
                           <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
                         </Pressable>
 
