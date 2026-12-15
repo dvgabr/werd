@@ -93,8 +93,15 @@ export function tafsirSurahFile(surah: number): string {
   return `${String(surah).padStart(3, '0')}.json`;
 }
 
-const CDN_BASE = 'https://cdn.jsdelivr.net/gh/meibassam/Quran-Data-JSON@main/tafsir/ar';
-const RAW_BASE = 'https://raw.githubusercontent.com/meibassam/Quran-Data-JSON/main/tafsir/ar';
+/**
+ * Pinned to one commit rather than to `main`: the tafsir is downloaded on first
+ * open, and a moving branch would silently change the text under a reader who
+ * saved nothing. Bumping this constant is how the text is updated, on purpose.
+ * Commit 12fd3205, 2026-12-12.
+ */
+const DATASET_COMMIT = '12fd3205013774830bc1eb1f9f061def327ba007';
+const CDN_BASE = `https://cdn.jsdelivr.net/gh/meibassam/Quran-Data-JSON@${DATASET_COMMIT}/tafsir/ar`;
+const RAW_BASE = `https://raw.githubusercontent.com/meibassam/Quran-Data-JSON/${DATASET_COMMIT}/tafsir/ar`;
 
 /** Primary URL (jsDelivr) and the raw GitHub fallback for one surah. */
 export function tafsirSurahUrls(sourceId: string, surah: number): [string, string] {

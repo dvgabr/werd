@@ -27,7 +27,13 @@ export type LibraryItem = {
     | { type: 'hadith'; edition: string; url: string };
 };
 
-const RAW = 'https://raw.githubusercontent.com/AhmedBaset/hadith-json/main/db/by_book';
+/**
+ * Pinned to one commit: hadith books are downloaded from here, and a moving
+ * branch would change the text behind a reader's back. Commit 70b83d6d,
+ * 2026-12-12.
+ */
+const HADITH_COMMIT = '70b83d6d21995bb32f8d7271cd75501be5a922a7';
+const RAW = `https://raw.githubusercontent.com/AhmedBaset/hadith-json/${HADITH_COMMIT}/db/by_book`;
 const HADITH_PAGE = 'https://github.com/AhmedBaset/hadith-json';
 
 /** The repo states no licence anywhere: no LICENSE file and nothing in the README. */
