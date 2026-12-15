@@ -10,6 +10,7 @@ import { Icon } from '../../../src/components/Icon';
 import { Meter } from '../../../src/components/Bars';
 import { Card, Screen, PageHeader } from '../../../src/components/layout';
 import { minTouch, radius, space } from '../../../src/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { quranProvider, surahDisplayName } from '../../../src/content';
 import { latinDigits } from '../../../src/lib/format';
 import { loadTafsirSurah, type TafsirSurahData } from '../../../src/lib/tafsir-data';
@@ -40,6 +41,9 @@ export default function TafsirSurahScreen() {
   const settings = useStore((s) => s.settings);
   const markTafsirRead = useStore((s) => s.markTafsirRead);
   const readingStyle = useTafsirReadingStyle();
+  // The device navigation bar sits over the last row of the page, so the pager
+  // clears it by the safe-area inset plus a little air.
+  const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState<number | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The ayah on screen. Null until the first render picks up where he stopped. */
@@ -302,7 +306,7 @@ export default function TafsirSurahScreen() {
               </View>
             </View>
 
-            <View style={{ alignItems: 'center', gap: space(2) }}>
+            <View style={{ alignItems: 'center', gap: space(2), paddingBottom: insets.bottom + space(2) }}>
               <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
                 {`${latinDigits(String(ayahNo))} / ${latinDigits(String(total))}`}
               </T>

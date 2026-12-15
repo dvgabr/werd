@@ -6,11 +6,10 @@ import { useTheme } from '../../../src/theme/useTheme';
 import { useI18n } from '../../../src/i18n';
 import { T } from '../../../src/components/Text';
 import { Icon } from '../../../src/components/Icon';
-import { Button } from '../../../src/components/controls';
 import { Card, PageHeader, Screen } from '../../../src/components/layout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReaderTextControls, useReaderText } from '../../../src/components/ReaderTextControls';
-import { radius, space } from '../../../src/theme';
+import { minTouch, radius, space } from '../../../src/theme';
 import { num } from '../../../src/lib/format';
 import { libraryItem } from '../../../src/data/library';
 import { loadHadithEdition, type HadithEdition } from '../../../src/lib/hadith-data';
@@ -229,54 +228,57 @@ export default function HadithBookScreen() {
                   >
                     {current.text}
                   </T>
-                  <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>
-                    {`${t('hadithReader.number')} ${num(current.number, lang)}`}
-                  </T>
+                  <View style={[styles.foot, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                    <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
+                      {`${t('hadithReader.number')} ${num(current.number, lang)}`}
+                    </T>
+                    <Pressable
+                      onPress={copyHadith}
+                      hitSlop={10}
+                      style={[styles.action, { borderColor: colors.border }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('hadithReader.copy')}
+                    >
+                      <Icon name="copy" size={14} color={colors.textMuted} />
+                    </Pressable>
+                    <Pressable
+                      onPress={shareHadith}
+                      hitSlop={10}
+                      style={[styles.action, { borderColor: colors.border }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('hadithReader.share')}
+                    >
+                      <Icon name="share" size={14} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
                 </Card>
               </ScrollView>
               </View>
             </View>
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg, paddingBottom: insets.bottom }}>
-              <View style={[styles.actionsRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr' }}>
-                  {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
-                </T>
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg, paddingBottom: insets.bottom + space(2) }}>
+              <T variant="tiny" color={colors.textFaint} style={{ writingDirection: 'ltr', alignSelf: 'center', marginTop: space(2) }}>
+                {`${num(index + 1, lang)} / ${num(rows.length, lang)}`}
+              </T>
+              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <Pressable
+                  onPress={() => move(-1)}
+                  disabled={!canPrev}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('hadithReader.prev')}
+                  style={[styles.navIcon, { borderColor: colors.border, backgroundColor: colors.surface, opacity: canPrev ? 1 : 0.4 }]}
+                >
+                  <Icon name="chevron" size={18} color={colors.text} flip={!rtl} />
+                </Pressable>
                 <View style={{ flex: 1 }} />
                 <Pressable
-                  onPress={copyHadith}
+                  onPress={() => move(1)}
+                  disabled={!canNext}
                   accessibilityRole="button"
-                  accessibilityLabel={t('hadithReader.copy')}
-                  style={[styles.actionPill, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                  accessibilityLabel={t('hadithReader.next')}
+                  style={[styles.navIcon, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: canNext ? 1 : 0.4 }]}
                 >
-                  <Icon name="copy" size={14} color={colors.primary} />
-                  <T variant="tiny" weight="medium" color={colors.primary}>{t('hadithReader.copyShort')}</T>
+                  <Icon name="chevron" size={18} color={colors.onPrimary} flip={rtl} />
                 </Pressable>
-                <Pressable
-                  onPress={shareHadith}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('hadithReader.share')}
-                  style={[styles.actionPill, { borderColor: colors.border, backgroundColor: colors.surface }]}
-                >
-                  <Icon name="share" size={14} color={colors.primary} />
-                  <T variant="tiny" weight="medium" color={colors.primary}>{t('hadithReader.shareShort')}</T>
-                </Pressable>
-              </View>
-              <View style={[styles.pager, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-              <Button
-                label={t('hadithReader.prev')}
-                icon="next"
-                variant="secondary"
-                onPress={() => move(-1)}
-                disabled={!canPrev}
-                style={{ flex: 1 }}
-              />
-              <Button
-                label={t('hadithReader.next')}
-                variant="secondary"
-                onPress={() => move(1)}
-                disabled={!canNext}
-                style={{ flex: 1 }}
-              />
               </View>
             </View>
           </View>
@@ -352,8 +354,23 @@ export default function HadithBookScreen() {
 const styles = StyleSheet.create({
   search: { height: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space(3) },
   positionRow: { alignItems: 'center', gap: space(2), paddingVertical: space(3) },
-  actionsRow: { alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingTop: space(2) },
-  actionPill: { flexDirection: 'row', alignItems: 'center', gap: space(1), borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1) },
+  foot: { alignItems: 'center', gap: space(2), marginTop: space(3) },
+  action: {
+    width: minTouch,
+    height: minTouch,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  navIcon: {
+    width: minTouch,
+    height: minTouch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   chapter: { alignItems: 'center', gap: space(3), paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   result: { paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { padding: space(1) },
