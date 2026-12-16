@@ -99,6 +99,36 @@ export function latinDigits(input: string): string {
   return input.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
 }
 
+/**
+ * The day an instant falls on in the device's own timezone, as a day key. Stored
+ * timestamps are UTC instants, and slicing the string would answer in UTC: a
+ * review due at 22:30 UTC is already the next day in Cairo.
+ */
+export function dayKeyOf(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return dayKey(date);
+}
+
+/** "الأربعاء ١٦ ديسمبر" — the weekday and the date, never a clock time. */
+export function dayWithName(key: string, lang: 'ar' | 'en' = 'ar'): string {
+  if (!key) return '';
+  const date = fromKey(key);
+  const locale = lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  try {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(date);
+    return `${weekday} ${dayLabel(key, lang)}`;
+  } catch {
+    return dayLabel(key, lang);
+  }
+}
+
+/** A stored instant as the reader sees it: day name and date, no time. */
+export function instantDayLabel(iso: string | null | undefined, lang: 'ar' | 'en' = 'ar'): string {
+  return dayWithName(dayKeyOf(iso), lang);
+}
+
 /** "6 December" style day label; Latin digits, so it never reads as a date code. */
 export function dayLabel(key: string, lang: 'ar' | 'en' = 'ar'): string {
   const date = fromKey(key);

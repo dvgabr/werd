@@ -13,7 +13,7 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { Button, Segmented, Stepper } from '../../src/components/controls';
 import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
-import { dayKey, num } from '../../src/lib/format';
+import { dayKey, instantDayLabel, num } from '../../src/lib/format';
 import rawQuran from '../../src/data/quran.json';
 
 type Ayah = [string, number, number, number];
@@ -385,7 +385,9 @@ export default function HifzScreen() {
                       </T>
                       <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
                         {m.nextReview
-                          ? `${isDue ? t('hifz.dueNow') : t('hifz.nextReview')} ${isDue ? '' : m.nextReview}`
+                          ? isDue
+                            ? t('hifz.dueNow')
+                            : `${t('hifz.nextReview')} ${instantDayLabel(m.nextReview, lang)}`
                           : t('hifz.dueNow')}
                       </T>
                     </View>

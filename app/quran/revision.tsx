@@ -6,7 +6,7 @@ import { useI18n } from '../../src/i18n';
 import { T } from '../../src/components/Text';
 import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/layout';
 import { radius, space } from '../../src/theme';
-import { latinDigits } from '../../src/lib/format';
+import { dayKey, dayKeyOf, instantDayLabel, latinDigits } from '../../src/lib/format';
 import { quranProvider, surahLabel } from '../../src/content';
 import { memoAccuracy } from '../../src/lib/memo-report';
 
@@ -23,7 +23,7 @@ export default function RevisionScreen() {
   const dropReview = useStore((s) => s.dropReview);
   const scheduleReview = useStore((s) => s.scheduleReview);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey();
   const rangeLabel = (memorizationId: string) => {
     const range = memorization.find((m) => m.id === memorizationId);
     if (!range) return '';
@@ -52,8 +52,8 @@ export default function RevisionScreen() {
     [reviews, history, memorization, today],
   );
 
-  const due = useMemo(() => reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) <= today), [reviews, today]);
-  const upcoming = useMemo(() => reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) > today), [reviews, today]);
+  const due = useMemo(() => reviews.filter((r) => !r.completedAt && dayKeyOf(r.scheduledAt) <= today), [reviews, today]);
+  const upcoming = useMemo(() => reviews.filter((r) => !r.completedAt && dayKeyOf(r.scheduledAt) > today), [reviews, today]);
   const scheduledIds = useMemo(() => new Set(reviews.filter((r) => !r.completedAt).map((r) => r.memorizationId)), [reviews]);
   const unplanned = useMemo(() => memorization.filter((m) => !scheduledIds.has(m.id)), [memorization, scheduledIds]);
 
@@ -135,7 +135,7 @@ export default function RevisionScreen() {
                     {rangeLabel(review.memorizationId)}
                   </T>
                   <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                    {`${latinDigits(review.scheduledAt.slice(0, 10))}`}
+                    {instantDayLabel(review.scheduledAt, lang)}
                   </T>
                   <T variant="tiny" color={colors.textMuted} style={{ marginTop: space(3) }}>
                     {`${t('rev.done')}: ${t('rev.quality1')} 1 → 5 ${t('rev.quality5')}`}
@@ -179,7 +179,7 @@ export default function RevisionScreen() {
                     {rangeLabel(review.memorizationId)}
                   </T>
                   <T variant="tiny" color={colors.textFaint} style={{ marginTop: 2 }}>
-                    {latinDigits(review.scheduledAt.slice(0, 10))}
+                    {instantDayLabel(review.scheduledAt, lang)}
                   </T>
                   <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2), marginTop: space(3) }}>
                     {POSTPONE_DAYS.map((d) => chip(`+${latinDigits(String(d))}`, () => rescheduleReview(review.id, d).catch(() => {})))}

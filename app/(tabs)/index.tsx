@@ -315,30 +315,6 @@ export default function TodayScreen() {
     onPress={() => (prayerToLog ? setPrayerSheet(prayerToLog) : router.push('/prayers'))}
   />
 
-  {tomorrowFast !== 'none' ? (
-    <Pressable
-      onPress={() => router.push('/fasting')}
-      accessibilityRole="button"
-      accessibilityLabel={t('today.fastTomorrow')}
-    >
-      <Card>
-        <View style={[styles.tomorrowFast, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-          <View style={[styles.nextActIcon, { backgroundColor: colors.primarySoft }]}>
-            <Icon name="moon" size={18} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T variant="small" weight="semibold">
-              {t('today.fastTomorrow')}
-            </T>
-            <T variant="tiny" color={colors.textMuted} style={{ marginTop: 2 }}>
-              {lang === 'ar' ? FASTING_LABELS[tomorrowFast].ar : FASTING_LABELS[tomorrowFast].en}
-            </T>
-          </View>
-          <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
-        </View>
-      </Card>
-    </Pressable>
-  ) : null}
 </View>
         <View>
           <SectionHeader title={t('today.prayers')} action={t('prayer.monthView')} onAction={() => router.push('/prayers')} />
@@ -601,7 +577,7 @@ export default function TodayScreen() {
                   weight="medium"
                   color={colors.text}
                   maxFontSizeMultiplier={1.6}
-                  style={{ fontSize: 18, textAlign: 'center', paddingHorizontal: space(4) }}
+                  style={{ fontSize: 18, textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: space(4) }}
                 >
                   {dhikrItem.title}
                 </T>
@@ -626,6 +602,31 @@ export default function TodayScreen() {
               </Pressable>
             </View>
           </View>
+        ) : null}
+
+        {tomorrowFast !== 'none' ? (
+          <Pressable
+            onPress={() => router.push('/fasting')}
+            accessibilityRole="button"
+            accessibilityLabel={t('today.fastTomorrow')}
+          >
+            <Card>
+              <View style={[styles.tomorrowFast, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                <View style={[styles.nextActIcon, { backgroundColor: colors.primarySoft }]}>
+                  <Icon name="moon" size={18} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T variant="small" weight="semibold">
+                    {t('today.fastTomorrow')}
+                  </T>
+                  <T variant="tiny" color={colors.textMuted} style={{ marginTop: 2 }}>
+                    {lang === 'ar' ? FASTING_LABELS[tomorrowFast].ar : FASTING_LABELS[tomorrowFast].en}
+                  </T>
+                </View>
+                <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
+              </View>
+            </Card>
+          </Pressable>
         ) : null}
 
         <View>
