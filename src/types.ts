@@ -20,6 +20,12 @@ export type HighLat = 'none' | 'middleOfNight' | 'seventhOfNight' | 'angleBased'
 /** What happens when the tasbeeh count lands exactly on its target. */
 export type TasbeehCompletion = 'both' | 'vibrate' | 'sound' | 'off';
 
+/** Which completion sound the counter plays: all bundled, all offline. */
+export type TasbeehCompletionSound = 'complete' | 'bell' | 'chime' | 'soft';
+
+/** Which vibration pattern the counter uses when the count is complete. */
+export type TasbeehCompletionVibe = 'long' | 'success' | 'strong' | 'double';
+
 /** Text alignment inside reader cards (adhkar, tafsir). */
 export type ReaderAlign = 'left' | 'center' | 'right';
 
@@ -205,6 +211,9 @@ export interface Settings {
   tasbeehRounds: boolean;
   /** Feedback when a round lands exactly on the target. */
   tasbeehCompletion: TasbeehCompletion;
+  /** The chosen completion sound and vibration pattern. */
+  tasbeehCompletionSound: TasbeehCompletionSound;
+  tasbeehCompletionVibe: TasbeehCompletionVibe;
   /** Adhkar reader: text size in points and touch/sound feedback. */
   adhkarFontSize: number;
   adhkarHaptics: boolean;

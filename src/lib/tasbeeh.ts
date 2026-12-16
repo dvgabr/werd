@@ -1,5 +1,5 @@
 import { adhkar } from '../data/content';
-import type { CustomDhikr, TasbeehCompletion } from '../types';
+import type { CustomDhikr, TasbeehCompletion, TasbeehCompletionSound, TasbeehCompletionVibe } from '../types';
 
 /**
  * Tasbeeh counting rules: the round the user is in, and exactly when the app may
@@ -130,6 +130,25 @@ export function normalizeArabic(text: string): string {
     .trim();
 }
 
+/** The two completion switches, read out of the one stored value. */
+export type CompletionToggles = { vibrate: boolean; sound: boolean };
+
+export function completionToggles(completion: TasbeehCompletion): CompletionToggles {
+  return { vibrate: completion === 'both' || completion === 'vibrate', sound: completion === 'both' || completion === 'sound' };
+}
+
+/** Flip one switch and keep the other where it was. */
+export function withCompletionToggle(completion: TasbeehCompletion, patch: Partial<CompletionToggles>): TasbeehCompletion {
+  const now = { ...completionToggles(completion), ...patch };
+  if (now.vibrate && now.sound) return 'both';
+  if (now.vibrate) return 'vibrate';
+  if (now.sound) return 'sound';
+  return 'off';
+}
+
+export const COMPLETION_SOUNDS: TasbeehCompletionSound[] = ['complete', 'bell', 'chime', 'soft'];
+export const COMPLETION_VIBES: TasbeehCompletionVibe[] = ['long', 'success', 'strong', 'double'];
+
 export type BuiltinPhrase = { id: string; text: string; target: number };
 
 /** The short tasbeeh phrases, with a sensible default count each. */
@@ -138,6 +157,12 @@ export const BUILTIN_PHRASES: BuiltinPhrase[] = [
   { id: 'tb_hamd', text: 'الْحَمْدُ لِلَّهِ', target: 33 },
   { id: 'tb_akbar', text: 'اللَّهُ أَكْبَرُ', target: 33 },
   { id: 'tb_hawla', text: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', target: 100 },
+  // The four phrases the user asked for. «سُبْحَانَ اللَّهِ وَبِحَمْدِهِ» is not
+  // repeated here: m17 already carries it with a target of 100, and listing it
+  // twice would show the same dhikr twice in the picker.
+  { id: 'tb_subhan_hamd_azim', text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ سُبْحَانَ اللَّهِ الْعَظِيمِ', target: 100 },
+  { id: 'tb_tahlil', text: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', target: 100 },
+  { id: 'tb_azim', text: 'سُبْحَانَ اللَّهِ الْعَظِيمِ', target: 33 },
 ];
 
 /**
@@ -158,8 +183,6 @@ export function missingBuiltins(existing: string[]): BuiltinPhrase[] {
 export const PRESET_DISPLAY_TITLES: Record<string, string> = {
   m17: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
   m22: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ',
-  m6: 'اللَّهُمَّ إِنِّي أَصْبَحْتُ أُشْهِدُكَ',
-  a6: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
 };
 
 /** True when the text carries at least one harakah. */
@@ -174,7 +197,7 @@ export function displayTitle(id: string, stored: string): string {
 
 export type TasbeehPhrase = { id: string; title: string; text: string; target: number; custom: boolean };
 
-const PRESET_IDS = ['m17', 'm22', 'm6', 'a6'];
+const PRESET_IDS = ['m17', 'm22'];
 
 /**
  * Every phrase the tasbeeh screen offers: the remembered adhkar presets, the

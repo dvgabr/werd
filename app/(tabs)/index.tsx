@@ -576,15 +576,15 @@ export default function TodayScreen() {
                   variant="body"
                   weight="medium"
                   color={colors.text}
-                  maxFontSizeMultiplier={1.6}
-                  style={{ fontSize: 18, textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: space(4) }}
+                  maxFontSizeMultiplier={2}
+                  style={{ fontSize: 18, lineHeight: 30, textAlign: 'center', width: '100%', flexShrink: 1, paddingHorizontal: space(4) }}
                 >
                   {dhikrItem.title}
                 </T>
-                <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr' }}>
+                <T variant="h2" weight="semibold" color={colors.primary} style={{ marginTop: space(3), writingDirection: 'ltr', alignSelf: 'center' }}>
                   {`${num(dhikrCount, lang)} / ${num(dhikrTarget, lang)}`}
                 </T>
-                <View style={[styles.dhikrMeter, { width: '70%' }]}>
+                <View style={[styles.dhikrMeter, { width: '70%', alignSelf: 'center' }]}>
                   <Meter percent={(dhikrCount / Math.max(1, dhikrTarget)) * 100} />
                 </View>
               </Pressable>
@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
   quickBtn: { width: minTouch, height: minTouch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   adhkarRow: { alignItems: 'center', gap: space(3), padding: space(4) },
   wirdRow: { alignItems: 'center', gap: space(3), padding: space(4) },
-  dhikrCard: { alignItems: 'center', paddingVertical: space(5), paddingHorizontal: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  dhikrCard: { alignItems: 'stretch', paddingVertical: space(5), paddingHorizontal: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   shuffleBtn: { position: 'absolute', width: minTouch, height: minTouch, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dhikrMeter: { marginTop: space(4) },
   contentActions: { gap: space(3) },

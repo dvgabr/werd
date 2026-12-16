@@ -18,9 +18,9 @@ import { WeekBars } from '../src/components/Bars';
 import { Stat } from '../src/components/Stat';
 import { minTouch, radius, space } from '../src/theme';
 import { useAudioPlayer } from 'expo-audio';
-import { roundState, tapCue, tasbeehPhrases, type TasbeehPhrase } from '../src/lib/tasbeeh';
-import { buzz } from '../src/lib/feedback';
-import type { TasbeehCompletion } from '../src/types';
+import { COMPLETION_SOUNDS, COMPLETION_VIBES, completionToggles, roundState, tapCue, tasbeehPhrases, withCompletionToggle, type TasbeehPhrase } from '../src/lib/tasbeeh';
+import { buzz, buzzDone } from '../src/lib/feedback';
+import type { TasbeehCompletion, TasbeehCompletionSound, TasbeehCompletionVibe } from '../src/types';
 
 const TARGETS = [33, 99, 100, 1000];
 
@@ -41,6 +41,9 @@ export default function Tasbeeh() {
 
   const tickSound = useAudioPlayer(require('../assets/sounds/tick.wav'));
   const completeSound = useAudioPlayer(require('../assets/sounds/complete.wav'));
+  const bellSound = useAudioPlayer(require('../assets/sounds/bell.wav'));
+  const chimeSound = useAudioPlayer(require('../assets/sounds/chime.wav'));
+  const softSound = useAudioPlayer(require('../assets/sounds/soft.wav'));
 
   const phrases: Phrase[] = useMemo(() => tasbeehPhrases(customDhikr), [customDhikr]);
 
@@ -78,8 +81,11 @@ export default function Tasbeeh() {
   const target = targetOverride && targetOverride.id === phrase?.id ? targetOverride.value : savedTarget;
 
   const completion: TasbeehCompletion = settings.tasbeehCompletion ?? 'both';
-  // The per-tap switches only apply in "after each dhikr" mode; in completion
-  // mode the alert follows its own setting, so they are shown disabled.
+  // Two switches over one stored value: each one is on its own, and turning both
+  // off is a real state ('off') rather than a disabled control.
+  const toggles = completionToggles(completion);
+  const completionSound: TasbeehCompletionSound = settings.tasbeehCompletionSound ?? 'complete';
+  const completionVibe: TasbeehCompletionVibe = settings.tasbeehCompletionVibe ?? 'long';
   const feedbackWhen = settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each';
 
   const refreshWeek = async () => {
@@ -96,9 +102,12 @@ export default function Tasbeeh() {
     };
   }, [tasbeehWeek]);
 
-  const playSound = async (sound: 'tick' | 'complete') => {
+  const completionPlayer = (sound: TasbeehCompletionSound) =>
+    sound === 'bell' ? bellSound : sound === 'chime' ? chimeSound : sound === 'soft' ? softSound : completeSound;
+
+  const playSound = async (sound: 'tick' | TasbeehCompletionSound) => {
     try {
-      const player = sound === 'complete' ? completeSound : tickSound;
+      const player = sound === 'tick' ? tickSound : completionPlayer(sound);
       await player.seekTo(0);
       player.play();
     } catch {
@@ -119,15 +128,16 @@ export default function Tasbeeh() {
       // The same timing choice the adhkar use, so the app has one model.
       when: settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each',
     });
-    if (cue.haptic) buzz(cue.haptic);
-    if (cue.sound) playSound(cue.sound);
+    if (cue.haptic === 'done') buzzDone(completionVibe);
+    else if (cue.haptic) buzz(cue.haptic);
+    if (cue.sound) playSound(cue.sound === 'complete' ? completionSound : 'tick');
     setTasbeehCount(phrase.id, next, target);
     setWeek((prev) => (prev.length ? prev.map((d, i) => (i === prev.length - 1 ? { ...d, total: d.total + 1 } : d)) : prev));
   };
 
   const previewFeedback = () => {
-    if (completion === 'both' || completion === 'vibrate') buzz('done');
-    if (completion === 'both' || completion === 'sound') playSound('complete');
+    if (toggles.vibrate) buzzDone(completionVibe);
+    if (toggles.sound) playSound(completionSound);
   };
 
   const applyTarget = (n: number) => {
@@ -359,22 +369,69 @@ export default function Tasbeeh() {
               label={t('tasbeeh.haptics')}
               sub={Platform.OS === 'web' ? t('tasbeeh.hapticsWeb') : t('tasbeeh.hapticsSub')}
               value={settings.tasbeehHaptics}
-              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ tasbeehHaptics: v }).catch(() => {})}
             />
             <SwitchRow
               label={t('tasbeeh.sound')}
               sub={t('tasbeeh.soundSub')}
               value={settings.tasbeehSound}
-              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ tasbeehSound: v }).catch(() => {})}
             />
           </Card>
-          {feedbackWhen === 'complete' ? (
-            <T variant="tiny" color={colors.textFaint}>
-              {t('feedback.perTapOnly')}
-            </T>
-          ) : null}
+          <T variant="tiny" color={colors.textFaint}>
+            {t('tasbeeh.perTapHint')}
+          </T>
+
+          <SectionHeader title={t('tasbeeh.completionSection')} />
+          <Card>
+            <SwitchRow
+              label={t('tasbeeh.completionVibe')}
+              sub={t('tasbeeh.completionVibeSub')}
+              value={toggles.vibrate}
+              onValueChange={(v) =>
+                updateSettings({ tasbeehCompletion: withCompletionToggle(completion, { vibrate: v }) }).catch(() => {})
+              }
+            />
+            {toggles.vibrate ? (
+              <View style={{ marginTop: space(2) }}>
+                <Segmented<TasbeehCompletionVibe>
+                  options={COMPLETION_VIBES.map((v) => ({ key: v, label: t(`tasbeeh.vibe.${v}`) }))}
+                  value={completionVibe}
+                  onChange={(v) => {
+                    updateSettings({ tasbeehCompletionVibe: v }).catch(() => {});
+                    buzzDone(v);
+                  }}
+                />
+              </View>
+            ) : null}
+            <SwitchRow
+              label={t('tasbeeh.completionSound2')}
+              sub={t('tasbeeh.completionSoundSub')}
+              value={toggles.sound}
+              onValueChange={(v) =>
+                updateSettings({ tasbeehCompletion: withCompletionToggle(completion, { sound: v }) }).catch(() => {})
+              }
+            />
+            {toggles.sound ? (
+              <View style={{ marginTop: space(2) }}>
+                <Segmented<TasbeehCompletionSound>
+                  options={COMPLETION_SOUNDS.map((s) => ({ key: s, label: t(`tasbeeh.sound.${s}`) }))}
+                  value={completionSound}
+                  onChange={(s) => {
+                    updateSettings({ tasbeehCompletionSound: s }).catch(() => {});
+                    playSound(s);
+                  }}
+                />
+              </View>
+            ) : null}
+            <Button
+              label={t('tasbeeh.tryFeedback')}
+              icon="bell"
+              variant="secondary"
+              onPress={previewFeedback}
+              style={{ marginTop: space(3) }}
+            />
+          </Card>
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">

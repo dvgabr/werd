@@ -47,6 +47,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tasbeehSound: false,
   tasbeehRounds: false,
   tasbeehCompletion: 'both',
+  tasbeehCompletionSound: 'complete',
+  tasbeehCompletionVibe: 'long',
   tasbeehShowTotal: true,
   adhkarFontSize: 19,
   adhkarHaptics: true,
