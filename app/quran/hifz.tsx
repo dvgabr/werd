@@ -36,6 +36,8 @@ export default function HifzScreen() {
   const today = dayKey(new Date());
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [planSurahOpen, setPlanSurahOpen] = useState(false);
+  const [planQuery, setPlanQuery] = useState('');
   /** Every surah picked for this add, each with its own Ayah range. */
   const [picked, setPicked] = useState<PickedSurah[]>([]);
   const [focus, setFocus] = useState<number | null>(null);
@@ -45,6 +47,9 @@ export default function HifzScreen() {
   const [planUnit, setPlanUnit] = useState<PortionUnit>('page');
   const [planSurah, setPlanSurah] = useState(2);
   const [planAyah, setPlanAyah] = useState(1);
+  // The portion can be a page share or a plain count of ayat a day.
+  const [planMode, setPlanMode] = useState<'portion' | 'ayahs'>('portion');
+  const [planAyahsText, setPlanAyahsText] = useState('5');
 
   const [reviewFor, setReviewFor] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -60,6 +65,22 @@ export default function HifzScreen() {
     if (!q) return SURAHS;
     return SURAHS.filter((s) => s.name.includes(q) || surahDisplayName(s.name).includes(q) || String(s.n) === q || s.en.toLowerCase().includes(q.toLowerCase()));
   }, [query]);
+
+  // The plan's surah is picked from a list rather than stepped through 114 names.
+  const planSurahs = useMemo(() => {
+    const q = planQuery.trim();
+    if (!q) return SURAHS;
+    return SURAHS.filter((s) => s.name.includes(q) || surahDisplayName(s.name).includes(q) || String(s.n) === q || s.en.toLowerCase().includes(q.toLowerCase()));
+  }, [planQuery]);
+
+  // The typed count, read back as a number the plan can use.
+  const planAyahsCount = Math.max(1, Math.min(surahLength(planSurah) || 1, Number(planAyahsText) || 1));
+  const planDaysNeeded = daysForSurah(
+    planSurah,
+    planAyah,
+    planUnit,
+    planMode === 'ayahs' ? planAyahsCount : undefined,
+  );
 
   const focused = picked.find((p) => p.surah === focus) ?? null;
 
@@ -231,25 +252,47 @@ export default function HifzScreen() {
                   <Stepper value={planDays} min={1} max={7} onChange={setPlanDays} />
                 </View>
                 <View style={{ gap: space(2) }}>
-                  <T variant="small">{t('hifz.planPortion')}</T>
+                  <T variant="small">{t('hifz.planHowMuch')}</T>
                   <Segmented
-                    options={PORTION_UNITS.map((u) => ({ key: u, label: t(`hifz.portion.${u}`) }))}
-                    value={planUnit}
-                    onChange={setPlanUnit}
+                    options={[
+                      { key: 'portion', label: t('hifz.planByPortion') },
+                      { key: 'ayahs', label: t('hifz.planByAyahs') },
+                    ]}
+                    value={planMode}
+                    onChange={setPlanMode}
                   />
+                  {planMode === 'portion' ? (
+                    <Segmented
+                      options={PORTION_UNITS.map((u) => ({ key: u, label: t(`hifz.portion.${u}`) }))}
+                      value={planUnit}
+                      onChange={setPlanUnit}
+                    />
+                  ) : (
+                    <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                      <T variant="small" style={{ flex: 1 }}>{t('hifz.planAyahsPerDay')}</T>
+                      <TextInput
+                        value={planAyahsText}
+                        onChangeText={(v) => setPlanAyahsText(v.replace(/[^0-9]/g, '').slice(0, 3))}
+                        keyboardType="number-pad"
+                        placeholder="5"
+                        placeholderTextColor={colors.textFaint}
+                        accessibilityLabel={t('hifz.planAyahsPerDay')}
+                        style={[styles.ayahInput, { borderColor: colors.border, color: colors.text }]}
+                      />
+                    </View>
+                  )}
                 </View>
-                <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                  <T variant="small" style={{ flex: 1 }}>{t('hifz.planSurah')}</T>
-                  <T variant="tiny" color={colors.textMuted}>{surahLabel(planSurah)}</T>
-                  <Stepper
-                    value={planSurah}
-                    min={1}
-                    max={114}
-                    onChange={(v) => {
-                      setPlanSurah(v);
-                      setPlanAyah(1);
-                    }}
-                  />
+                <View style={{ gap: space(2) }}>
+                  <T variant="small">{t('hifz.planSurah')}</T>
+                  <Pressable
+                    onPress={() => setPlanSurahOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('hifz.planSurah')}
+                    style={[styles.dropdown, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                  >
+                    <T variant="small" style={{ flex: 1 }}>{`${num(planSurah, lang)}. ${surahLabel(planSurah)}`}</T>
+                    <Icon name="chevron" size={15} color={colors.textMuted} flip={!rtl} />
+                  </Pressable>
                 </View>
                 <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                   <T variant="small" style={{ flex: 1 }}>{t('hifz.planAyah')}</T>
@@ -261,12 +304,20 @@ export default function HifzScreen() {
                   />
                 </View>
                 <T variant="tiny" color={colors.textFaint}>
-                  {t('hifz.planDaysNeeded').replace('{days}', num(daysForSurah(planSurah, planAyah, planUnit), lang))}
+                  {t('hifz.planDaysNeeded').replace('{days}', num(planDaysNeeded, lang))}
                 </T>
                 <Button
                   label={t('hifz.planStart')}
                   onPress={() =>
-                    setMemoPlan({ startDate: today, daysPerWeek: planDays, unit: planUnit, surah: planSurah, fromAyah: planAyah })
+                    setMemoPlan({
+                      startDate: today,
+                      daysPerWeek: planDays,
+                      unit: planUnit,
+                      surah: planSurah,
+                      fromAyah: planAyah,
+                      mode: planMode,
+                      ayahsPerDay: planMode === 'ayahs' ? planAyahsCount : undefined,
+                    })
                   }
                 />
               </View>
@@ -341,6 +392,43 @@ export default function HifzScreen() {
           </Card>
         </View>
       </View>
+
+      <Sheet open={planSurahOpen} onClose={() => setPlanSurahOpen(false)} title={t('hifz.planSurah')}>
+        <View style={{ gap: space(2) }}>
+          <TextInput
+            value={planQuery}
+            onChangeText={setPlanQuery}
+            placeholder={t('quran.search')}
+            placeholderTextColor={colors.textFaint}
+            style={[styles.input, { borderColor: colors.border, color: colors.text, textAlign: rtl ? 'right' : 'left' }]}
+          />
+          <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
+            {planSurahs.map((s) => (
+              <Pressable
+                key={s.n}
+                onPress={() => {
+                  setPlanSurah(s.n);
+                  setPlanAyah(1);
+                  setPlanSurahOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: planSurah === s.n }}
+                style={[
+                  styles.pickRow,
+                  {
+                    flexDirection: rtl ? 'row-reverse' : 'row',
+                    backgroundColor: planSurah === s.n ? colors.primarySoft : 'transparent',
+                  },
+                ]}
+              >
+                {planSurah === s.n ? <Icon name="check" size={14} color={colors.primary} /> : null}
+                <T variant="small" style={{ flex: 1 }}>{`${num(s.n, lang)}. ${surahDisplayName(s.name)}`}</T>
+                <T variant="tiny" color={colors.textFaint}>{t('hifz.verseCount', { count: num(s.ayahs.length, lang) })}</T>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Sheet>
 
       <Sheet open={addOpen} onClose={() => setAddOpen(false)} title={t('hifz.add')} footer={<Button label={t('hifz.saveCount', { count: picked.length })} onPress={save} disabled={picked.length === 0} />}>
         <View style={{ gap: space(4) }}>
@@ -521,7 +609,23 @@ export default function HifzScreen() {
 }
 
 const styles = StyleSheet.create({
+  dropdown: {
+    alignItems: 'center',
+    gap: space(2),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: space(3),
+    minHeight: 44,
+  },
   planRow: { alignItems: 'center', gap: space(2) },
+  ayahInput: {
+    width: 76,
+    height: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    textAlign: 'center',
+    fontFamily: 'System',
+  },
   summary: { alignItems: 'center', gap: space(3) },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(3), paddingVertical: space(2), borderRadius: radius.pill },
   row: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3) },

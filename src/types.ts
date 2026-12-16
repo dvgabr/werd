@@ -182,6 +182,10 @@ export interface Settings {
     unit: 'quarter' | 'half' | 'page' | 'twoPages' | 'hizb';
     surah: number;
     fromAyah: number;
+    /** How the day's portion is chosen: by page portion or by a count of ayat. */
+    mode?: 'portion' | 'ayahs';
+    /** Ayat a day when `mode` is `ayahs`. */
+    ayahsPerDay?: number;
   } | null;
   /** Reading-screen text size in points. */
   quranFontSize: number;

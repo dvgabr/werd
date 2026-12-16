@@ -8,13 +8,15 @@ const SURAHS = (rawQuran as unknown as { surahs: SurahRow[] }).surahs;
 export type PortionUnit = 'quarter' | 'half' | 'page' | 'twoPages' | 'hizb';
 
 /**
- * A hizb is 10 pages, so half of it is 5 and a quarter is 2.5. Fractions are
- * kept here and turned into ayat per surah when a day is built, because a page
- * holds a different number of ayat in each surah.
+ * Every portion is a share of a single mushaf page: a quarter of a page is 0.25,
+ * a half is 0.5, and a hizb is the 10 pages it is made of. The page is the unit
+ * the reader sees, so these are page fractions, not hizb fractions. Fractions
+ * are kept here and turned into ayat per surah when a day is built, because a
+ * page holds a different number of ayat in each surah.
  */
 export const PORTION_PAGES: Record<PortionUnit, number> = {
-  quarter: 2.5,
-  half: 5,
+  quarter: 0.25,
+  half: 0.5,
   page: 1,
   twoPages: 2,
   hizb: 10,
@@ -30,7 +32,20 @@ export type MemoPlan = {
   surah: number;
   /** The ayah he is at in it. */
   fromAyah: number;
+  /** Portion by page share (the default) or by a fixed number of ayat a day. */
+  mode?: 'portion' | 'ayahs';
+  /** Ayat a day when `mode` is `ayahs`. */
+  ayahsPerDay?: number;
 };
+
+/** Ayat a day for this plan, whichever way he chose to set the portion. */
+export function perDayAyahs(surah: number, plan: Pick<MemoPlan, 'unit' | 'mode' | 'ayahsPerDay'>): number {
+  if (plan.mode === 'ayahs') {
+    const wanted = Number(plan.ayahsPerDay);
+    return Math.max(1, Math.min(surahLength(surah) || 1, Math.round(Number.isFinite(wanted) ? wanted : 1)));
+  }
+  return portionAyahs(surah, plan.unit);
+}
 
 export type MemoPlanDay = {
   date: string;
@@ -62,10 +77,15 @@ export function ayahsPerPage(surah: number): number {
   return pages > 0 ? surahLength(surah) / pages : 0;
 }
 
-/** How many ayat a portion of this unit comes to in this surah, never zero. */
+/**
+ * How many ayat a portion of this unit comes to in this surah. It stays a
+ * fraction on purpose: a quarter of a page is often 1.5 ayat, and rounding it up
+ * to 2 would halve the plan. The day builder carries the fraction from one day
+ * to the next, and `daysForSurah` divides by it.
+ */
 export function portionAyahs(surah: number, unit: PortionUnit): number {
   const perPage = ayahsPerPage(surah);
-  return Math.max(1, Math.round(PORTION_PAGES[unit] * perPage));
+  return Math.max(0.01, PORTION_PAGES[unit] * perPage);
 }
 
 /**
@@ -95,14 +115,24 @@ function addDays(dayKey: string, days: number): string {
 
 const weekdayOf = (dayKey: string): number => atUtc(dayKey).getUTCDay();
 
-/** One day's portion, never crossing into the next surah. */
-function takePortion(surah: number, fromAyah: number, unit: PortionUnit): { toAyah: number; pages: number } {
+/**
+ * One day's portion, never crossing into the next surah. `consumed` is how many
+ * ayat the plan has already taken from this surah, kept as a fraction so a
+ * quarter-page plan alternates two and three ayat instead of rounding every day
+ * up and finishing the surah early.
+ */
+function takePortion(
+  surah: number,
+  consumed: number,
+  perDay: number,
+): { fromAyah: number; toAyah: number; pages: number; nextConsumed: number } {
   const length = surahLength(surah);
-  const start = Math.max(1, Math.min(fromAyah, length));
-  const count = portionAyahs(surah, unit);
-  const toAyah = Math.max(start, Math.min(length, start + count - 1));
-  const pages = Math.max(0, pageOf(surah, toAyah) - pageOf(surah, start) + 1);
-  return { toAyah, pages };
+  const start = Math.max(0, Math.min(consumed, length));
+  const fromAyah = Math.min(length, Math.floor(start) + 1);
+  const nextConsumed = start + Math.max(1, perDay);
+  const toAyah = Math.max(fromAyah, Math.min(length, Math.floor(nextConsumed)));
+  const pages = Math.max(0, pageOf(surah, toAyah) - pageOf(surah, fromAyah) + 1);
+  return { fromAyah, toAyah, pages, nextConsumed };
 }
 
 /**
@@ -116,7 +146,8 @@ export function memoPlanDays(plan: MemoPlan, count: number): MemoPlanDay[] {
   const out: MemoPlanDay[] = [];
   let date = plan.startDate;
   let surah = Math.max(1, Math.min(114, plan.surah));
-  let fromAyah = Math.max(1, plan.fromAyah);
+  // Ayat already taken from the current surah, as a fraction of a day's portion.
+  let consumed = Math.max(0, plan.fromAyah - 1);
   let guard = 0;
   while (out.length < Math.max(0, count) && guard < 4000) {
     guard += 1;
@@ -125,25 +156,36 @@ export function memoPlanDays(plan: MemoPlan, count: number): MemoPlanDay[] {
       continue;
     }
     if (surah > 114 || !surahLength(surah)) break;
-    const { toAyah, pages } = takePortion(surah, fromAyah, plan.unit);
+    const { fromAyah, toAyah, pages, nextConsumed } = takePortion(surah, consumed, perDayAyahs(surah, plan));
     const endsSurah = toAyah >= surahLength(surah);
     out.push({ date, surah, fromAyah, toAyah, pages, endsSurah });
     if (endsSurah) {
       surah += 1;
-      fromAyah = 1;
+      consumed = 0;
     } else {
-      fromAyah = toAyah + 1;
+      consumed = nextConsumed;
     }
     date = addDays(date, 1);
   }
   return out;
 }
 
-/** Days the plan needs to finish one surah, from the ayah he is at. */
-export function daysForSurah(surah: number, fromAyah: number, unit: PortionUnit): number {
+/**
+ * Days the plan needs to finish one surah, from the ayah he is at. It divides the
+ * remaining ayat by the day's portion, so it answers in page terms: a two-page
+ * surah at a quarter page a day is eight days, not two.
+ */
+export function daysForSurah(
+  surah: number,
+  fromAyah: number,
+  unit: PortionUnit,
+  ayahsPerDay?: number,
+): number {
   const length = surahLength(surah);
   if (!length) return 0;
-  const perDay = portionAyahs(surah, unit);
+  const perDay = ayahsPerDay == null
+    ? portionAyahs(surah, unit)
+    : perDayAyahs(surah, { unit, mode: 'ayahs', ayahsPerDay });
   return Math.max(1, Math.ceil((length - Math.max(1, Math.min(fromAyah, length)) + 1) / perDay));
 }
 
@@ -165,11 +207,17 @@ export function sanitizeMemoPlan(value: unknown): MemoPlan | null {
   if (!Number.isFinite(surah) || surah < 1 || surah > 114) return null;
   const length = surahLength(Math.round(surah));
   if (!length) return null;
+  const mode = raw.mode === 'ayahs' ? 'ayahs' : 'portion';
+  const wantedPerDay = Number(raw.ayahsPerDay);
   return {
     startDate,
     daysPerWeek: Math.max(1, Math.min(7, Math.round(Number.isFinite(daysPerWeek) ? daysPerWeek : 7))),
     unit,
     surah: Math.round(surah),
     fromAyah: Math.max(1, Math.min(length, Math.round(Number.isFinite(fromAyah) ? fromAyah : 1))),
+    mode,
+    ayahsPerDay: mode === 'ayahs'
+      ? Math.max(1, Math.min(length, Math.round(Number.isFinite(wantedPerDay) ? wantedPerDay : 1)))
+      : undefined,
   };
 }

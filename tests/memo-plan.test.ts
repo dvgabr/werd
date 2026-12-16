@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   PORTION_PAGES,
+  perDayAyahs,
+  sanitizeMemoPlan,
   ayahsPerPage,
   daysForSurah,
   memoPlanDays,
@@ -21,12 +23,55 @@ const plan = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-test('M1: a hizb is ten pages, so its halves and quarters follow', () => {
-  assert.equal(PORTION_PAGES.hizb, 10);
-  assert.equal(PORTION_PAGES.half, 5);
-  assert.equal(PORTION_PAGES.quarter, 2.5);
+test('M1: every portion is a share of one page, and a hizb is ten of them', () => {
+  // The labels are page fractions: a quarter of a page, half a page, a page.
+  assert.equal(PORTION_PAGES.quarter, 0.25);
+  assert.equal(PORTION_PAGES.half, 0.5);
   assert.equal(PORTION_PAGES.page, 1);
   assert.equal(PORTION_PAGES.twoPages, 2);
+  assert.equal(PORTION_PAGES.hizb, 10);
+  // A quarter page must not be read as a quarter hizb, which was 2.5 pages.
+  assert.ok(PORTION_PAGES.quarter < PORTION_PAGES.page);
+  assert.ok(PORTION_PAGES.half < PORTION_PAGES.page);
+});
+
+test('M1b: each portion needs the days its pages take, in Al-Mulk and Al-Baqarah', () => {
+  // Al-Mulk spans three mushaf pages and Al-Baqarah forty-eight, so the days a
+  // surah needs are its pages divided by the portion, never fewer.
+  const mulk = surahPages(67);
+  const baqarah = surahPages(2);
+  assert.equal(mulk, 3);
+  assert.equal(baqarah, 48);
+  const expected: [Parameters<typeof daysForSurah>[2], number, number][] = [
+    ['quarter', 12, 192],
+    ['half', 6, 96],
+    ['page', 3, 48],
+    ['twoPages', 2, 24],
+    ['hizb', 1, 5],
+  ];
+  for (const [unit, mulkDays, baqarahDays] of expected) {
+    assert.equal(daysForSurah(67, 1, unit), mulkDays, `Al-Mulk at ${unit}`);
+    assert.equal(daysForSurah(2, 1, unit), baqarahDays, `Al-Baqarah at ${unit}`);
+    // The rule behind the numbers: pages divided by the portion, rounded up.
+    assert.equal(mulkDays, Math.ceil(mulk / PORTION_PAGES[unit]), `Al-Mulk pages at ${unit}`);
+    assert.equal(baqarahDays, Math.ceil(baqarah / PORTION_PAGES[unit]), `Al-Baqarah pages at ${unit}`);
+  }
+});
+
+test('M1c: a quarter-page day covers a quarter of a page, not a whole one', () => {
+  // Ten ayat to a page in Al-Mulk: a quarter page is two and a half ayat, so the
+  // days alternate two and three ayat instead of taking ten a day.
+  const days = memoPlanDays(plan({ surah: 67, unit: 'quarter' }), 4);
+  assert.deepEqual(
+    days.map((d) => d.toAyah - d.fromAyah + 1),
+    [2, 3, 2, 3],
+  );
+  // And the plan finishes the surah in twelve days, not two.
+  let taken = 0;
+  const all = memoPlanDays(plan({ surah: 67, unit: 'quarter' }), 12);
+  for (const d of all) taken += d.toAyah - d.fromAyah + 1;
+  assert.equal(taken, surahLength(67));
+  assert.equal(all[all.length - 1].endsSurah, true);
 });
 
 test('M2: study days are spread across the week, never piled at its start', () => {
@@ -108,4 +153,28 @@ test('M8: days for a surah match the portion he chose', () => {
   assert.equal(pages, Math.ceil(surahLength(2) / perDay));
   assert.ok(daysForSurah(2, 1, 'hizb') < pages, 'a hizb a day needs fewer days than a page a day');
   assert.equal(daysForSurah(114, 1, 'page'), 1);
+});
+
+test('M9: a plan can be set by a count of ayat a day instead of a portion', () => {
+  // Five ayat a day finishes Al-Mulk (30 ayat) in six days, and Al-Baqarah in 58.
+  assert.equal(daysForSurah(67, 1, 'page', 5), 6);
+  assert.equal(daysForSurah(2, 1, 'page', 5), Math.ceil(surahLength(2) / 5));
+  const days = memoPlanDays(plan({ surah: 67, mode: 'ayahs', ayahsPerDay: 5 }), 6);
+  assert.deepEqual(days.map((d) => d.toAyah - d.fromAyah + 1), [5, 5, 5, 5, 5, 5]);
+  assert.equal(days[days.length - 1].endsSurah, true);
+  // The ayah count wins over the portion while that mode is on.
+  assert.equal(perDayAyahs(67, { unit: 'hizb', mode: 'ayahs', ayahsPerDay: 4 }), 4);
+  assert.equal(perDayAyahs(67, { unit: 'hizb' }), 100);
+});
+
+test('M10: the chosen way of setting the portion survives a reload', () => {
+  const byAyahs = sanitizeMemoPlan({ startDate: '2026-12-16', daysPerWeek: 5, unit: 'page', surah: 67, fromAyah: 1, mode: 'ayahs', ayahsPerDay: 7 });
+  assert.equal(byAyahs?.mode, 'ayahs');
+  assert.equal(byAyahs?.ayahsPerDay, 7);
+  const byPortion = sanitizeMemoPlan({ startDate: '2026-12-16', daysPerWeek: 5, unit: 'quarter', surah: 67, fromAyah: 1 });
+  assert.equal(byPortion?.mode, 'portion');
+  assert.equal(byPortion?.ayahsPerDay, undefined);
+  // An out-of-range count is clamped to the surah, never trusted as typed.
+  const clamped = sanitizeMemoPlan({ startDate: '2026-12-16', daysPerWeek: 7, unit: 'page', surah: 67, fromAyah: 1, mode: 'ayahs', ayahsPerDay: 9999 });
+  assert.equal(clamped?.ayahsPerDay, surahLength(67));
 });
