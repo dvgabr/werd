@@ -292,7 +292,7 @@ export default function HifzScreen() {
                     style={[styles.dropdown, { borderColor: colors.border, backgroundColor: colors.surface, flexDirection: rtl ? 'row-reverse' : 'row' }]}
                   >
                     <T variant="small" style={{ flex: 1 }}>{`${num(planSurah, lang)}. ${surahLabel(planSurah)}`}</T>
-                    <Icon name="chevron" size={15} color={colors.textMuted} flip={!rtl} />
+                    <Icon name="chevronDown" size={16} color={colors.textMuted} />
                   </Pressable>
                 </View>
                 <View style={[styles.planRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>

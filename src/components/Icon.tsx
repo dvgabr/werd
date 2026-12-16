@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 export type IconName =
   | 'sun'
@@ -9,6 +9,7 @@ export type IconName =
   | 'user'
   | 'back'
   | 'chevron'
+  | 'chevronDown'
   | 'check'
   | 'plus'
   | 'minus'
@@ -59,9 +60,23 @@ export type IconName =
   | 'night'
   | 'menu';
 
-type Props = { name: IconName; size?: number; color: string; strokeWidth?: number; flip?: boolean };
+type Props = {
+  name: IconName;
+  size?: number;
+  color: string;
+  strokeWidth?: number;
+  /**
+   * Mirror the glyph horizontally. The mirror is drawn inside the SVG rather than
+   * applied as a style transform: React Native mirrors style transforms itself on
+   * a right-to-left device, so a transform flip cancelled out there and every
+   * arrow came out pointing the wrong way.
+   */
+  flip?: boolean;
+  /** Turn the glyph clockwise, for a chevron that opens a list. */
+  rotate?: number;
+};
 
-export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props) {
+export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip, rotate = 0 }: Props) {
   const common = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const body = (() => {
     switch (name) {
@@ -162,6 +177,8 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
             <Path d="M4 6.5h16M4 12h14M4 17.5h16" {...common} />
           </>
         );
+      case 'chevronDown':
+        return <Path d="m6 9.5 6 6 6-6" {...common} />;
       case 'check':
         return <Path d="M5 12.6 9.4 17 19 7.2" {...common} />;
       case 'plus':
@@ -416,9 +433,15 @@ export function Icon({ name, size = 22, color, strokeWidth = 1.7, flip }: Props)
     }
   })();
 
+  // Both the mirror and the turn happen in SVG coordinates, so the layout
+  // direction of the device cannot flip them a second time.
+  const turns = [rotate ? `rotate(${rotate} 12 12)` : '', flip ? 'translate(24 0) scale(-1 1)' : '']
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" style={flip ? { transform: [{ scaleX: -1 }] } : undefined}>
-      {body}
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {turns ? <G transform={turns}>{body}</G> : body}
     </Svg>
   );
 }

@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useStore } from '../../store';
 import { useTheme } from '../../theme/useTheme';
 import { useI18n } from '../../i18n';
@@ -54,6 +55,10 @@ export function HisnReader({
   const { colors } = useTheme();
   const { t, rtl } = useI18n();
   const insets = useSafeAreaInsets();
+  // Reading adhkar is a stop-and-count activity, so the screen stays awake while
+  // this reader is open and is released the moment it closes. Nothing is stored
+  // and nothing runs in the background, so the battery cost ends with the screen.
+  useKeepAwake('adhkar-reader');
   const date = useStore((s) => s.date);
   const dhikr = useStore((s) => s.dhikr);
   const setDhikrItem = useStore((s) => s.setDhikrItem);
