@@ -60,7 +60,7 @@ export const QURAN_FONT_OPTIONS: { key: QuranFontKey; labelKey: string; family: 
   { key: 'amiriQuran', labelKey: 'fonts.quranAmiri', family: 'AmiriQuran', source: 'Amiri Quran (aliftype)' },
 ];
 
-export const DEFAULT_FONT: FontKey = 'plex';
+export const DEFAULT_FONT: FontKey = 'cairo';
 export const DEFAULT_QURAN_FONT: QuranFontKey = 'hafs';
 
 export function fontOption(key: FontKey | undefined): FontOption {
