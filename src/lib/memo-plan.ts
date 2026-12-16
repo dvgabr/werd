@@ -7,16 +7,28 @@ const SURAHS = (rawQuran as unknown as { surahs: SurahRow[] }).surahs;
 /** The portion a memorisation day covers, in mushaf terms. */
 export type PortionUnit = 'quarter' | 'half' | 'page' | 'twoPages' | 'hizb';
 
+/** The Madani mushaf sets fifteen lines to a page; a hizb is ten such pages. */
+export const LINES_PER_PAGE = 15;
+
 /**
- * Every portion is a share of a single mushaf page: a quarter of a page is 0.25,
- * a half is 0.5, and a hizb is the 10 pages it is made of. The page is the unit
- * the reader sees, so these are page fractions, not hizb fractions. Fractions
- * are kept here and turned into ayat per surah when a day is built, because a
- * page holds a different number of ayat in each surah.
+ * Every portion as the lines it covers: a quarter of a page is four lines, a
+ * half is seven and a half, a page is fifteen, and a hizb is a hundred and fifty.
+ * Lines are what the reader sees on the page, so they are the unit the plan is
+ * measured in; a page fraction would hide that a surah rarely starts or ends on a
+ * page boundary.
  */
+export const PORTION_LINES: Record<PortionUnit, number> = {
+  quarter: 4,
+  half: 7.5,
+  page: 15,
+  twoPages: 30,
+  hizb: 150,
+};
+
+/** The same portions expressed as pages, kept for callers that speak in pages. */
 export const PORTION_PAGES: Record<PortionUnit, number> = {
-  quarter: 0.25,
-  half: 0.5,
+  quarter: PORTION_LINES.quarter / LINES_PER_PAGE,
+  half: PORTION_LINES.half / LINES_PER_PAGE,
   page: 1,
   twoPages: 2,
   hizb: 10,
@@ -72,6 +84,45 @@ export function surahPages(surah: number): number {
   return pageOf(surah, length) - pageOf(surah, 1) + 1;
 }
 
+/**
+ * The line an ayah sits on, as a position in the whole mushaf. The bundled data
+ * carries the page of every ayah but not its line, so a line is placed inside the
+ * page by how much of that page's text comes before it: a long ayah pushes the
+ * ones after it further down. Fifteen lines to a page, the Madani setting.
+ */
+export function ayahLine(surah: number, ayah: number): number {
+  const surahRow = row(surah);
+  const target = surahRow?.ayahs[ayah - 1];
+  if (!surahRow || !target) return 0;
+  const page = target[1];
+  const onPage = surahRow.ayahs.filter((a) => a[1] === page);
+  const total = onPage.reduce((n, a) => n + a[0].length, 0) || 1;
+  let before = 0;
+  for (const a of onPage) {
+    if (a === target) break;
+    before += a[0].length;
+  }
+  const lineInPage = Math.min(LINES_PER_PAGE, Math.floor((before / total) * LINES_PER_PAGE) + 1);
+  return (page - 1) * LINES_PER_PAGE + lineInPage;
+}
+
+/** The lines a surah actually covers, from its first ayah to its last. */
+export function surahLines(surah: number): number {
+  const length = surahLength(surah);
+  if (!length) return 0;
+  const first = ayahLine(surah, 1);
+  const last = ayahLine(surah, length);
+  return Math.max(1, last - first + 1);
+}
+
+/** The lines left in a surah from an ayah to its end, inclusive. */
+export function linesFrom(surah: number, fromAyah: number): number {
+  const length = surahLength(surah);
+  if (!length) return 0;
+  const start = Math.max(1, Math.min(fromAyah, length));
+  return Math.max(1, ayahLine(surah, length) - ayahLine(surah, start) + 1);
+}
+
 export function ayahsPerPage(surah: number): number {
   const pages = surahPages(surah);
   return pages > 0 ? surahLength(surah) / pages : 0;
@@ -84,8 +135,12 @@ export function ayahsPerPage(surah: number): number {
  * to the next, and `daysForSurah` divides by it.
  */
 export function portionAyahs(surah: number, unit: PortionUnit): number {
-  const perPage = ayahsPerPage(surah);
-  return Math.max(0.01, PORTION_PAGES[unit] * perPage);
+  const lines = surahLines(surah);
+  const length = surahLength(surah);
+  if (!lines || !length) return 1;
+  // The portion's lines, taken as a share of the surah's own lines, give the ayat
+  // a day covers in this surah.
+  return Math.max(0.01, (PORTION_LINES[unit] / lines) * length);
 }
 
 /**
@@ -183,10 +238,12 @@ export function daysForSurah(
 ): number {
   const length = surahLength(surah);
   if (!length) return 0;
-  const perDay = ayahsPerDay == null
-    ? portionAyahs(surah, unit)
-    : perDayAyahs(surah, { unit, mode: 'ayahs', ayahsPerDay });
-  return Math.max(1, Math.ceil((length - Math.max(1, Math.min(fromAyah, length)) + 1) / perDay));
+  if (ayahsPerDay != null) {
+    const perDay = perDayAyahs(surah, { unit, mode: 'ayahs', ayahsPerDay });
+    return Math.max(1, Math.ceil((length - Math.max(1, Math.min(fromAyah, length)) + 1) / perDay));
+  }
+  // By portion the answer is in lines: the lines left divided by the lines a day.
+  return Math.max(1, Math.ceil(linesFrom(surah, fromAyah) / PORTION_LINES[unit]));
 }
 
 const UNITS: PortionUnit[] = ['quarter', 'half', 'page', 'twoPages', 'hizb'];

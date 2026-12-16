@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useRouter } from 'expo-router';
 import { useStore } from '../../src/store';
 import { buildMemorizationEntries, memoOverview, type PickedSurah } from '../../src/lib/memorization';
-import { daysForSurah, memoPlanDays, surahLength, type MemoPlanDay, type PortionUnit } from '../../src/lib/memo-plan';
+import { PORTION_LINES, daysForSurah, memoPlanDays, surahLength, surahLines, type MemoPlanDay, type PortionUnit } from '../../src/lib/memo-plan';
 import { quranProvider, surahDisplayName, surahLabel } from '../../src/content';
 import { useTheme } from '../../src/theme/useTheme';
 import { useI18n } from '../../src/i18n';
@@ -75,6 +75,7 @@ export default function HifzScreen() {
 
   // The typed count, read back as a number the plan can use.
   const planAyahsCount = Math.max(1, Math.min(surahLength(planSurah) || 1, Number(planAyahsText) || 1));
+  const planSurahLines = surahLines(planSurah);
   const planDaysNeeded = daysForSurah(
     planSurah,
     planAyah,
@@ -304,7 +305,11 @@ export default function HifzScreen() {
                   />
                 </View>
                 <T variant="tiny" color={colors.textFaint}>
-                  {t('hifz.planDaysNeeded').replace('{days}', num(planDaysNeeded, lang))}
+                  {`${t('hifz.planSurahLines').replace('{lines}', num(planSurahLines, lang))} · ${
+                    planMode === 'portion'
+                      ? t('hifz.planLinesPerDay').replace('{lines}', num(PORTION_LINES[planUnit], lang))
+                      : t('hifz.planAyahsPerDayShort').replace('{count}', num(planAyahsCount, lang))
+                  } · ${t('hifz.planDaysNeeded').replace('{days}', num(planDaysNeeded, lang))}`}
                 </T>
                 <Button
                   label={t('hifz.planStart')}
