@@ -86,8 +86,8 @@ export default function WorshipScreen() {
 
   const percent = dayPercent(items);
   const dueActivities = useMemo(
-    () => activities.filter((a) => activityDue(a, now, settings.hijriOffset)),
-    [activities, now, settings.hijriOffset],
+    () => activities.filter((a) => activityDue(a, now, settings.hijriOffset, settings)),
+    [activities, now, settings],
   );
   // Quran, hadith and tafsir are shown once, in the reading card below: repeating
   // them in the activity list would show the same activity twice (Stage 3 §6).
@@ -107,7 +107,7 @@ export default function WorshipScreen() {
     [lang],
   );
 
-  const sunnahActivities = useMemo(() => activities.filter((a) => a.category === 'sunnah' && a.enabled && !a.archived), [activities]);
+  const sunnahActivities = useMemo(() => dueActivities.filter((a) => a.category === 'sunnah'), [dueActivities]);
   const sunnahDone = sunnahActivities.filter((a) => (records[a.id]?.value ?? 0) >= (a.tracking === 'boolean' ? 1 : a.target)).length;
   const sunnahTotal = sunnahActivities.length;
   const sunnahPercent = sunnahTotal ? Math.round((sunnahDone / sunnahTotal) * 100) : 0;

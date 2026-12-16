@@ -11,6 +11,7 @@ import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
 import { uid } from '../../src/lib/format';
 import { reminderDaysLabel } from '../../src/lib/notifications';
+import { isOfferedNow } from '../../src/lib/sunnah';
 import type { Reminder } from '../../src/types';
 
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5]; // Saturday first, as the Arabic week reads
@@ -19,6 +20,7 @@ export default function RemindersSettings() {
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
   const activities = useStore((s) => s.activities);
+  const settings = useStore((s) => s.settings);
   const reminders = useStore((s) => s.reminders);
   const saveReminder = useStore((s) => s.saveReminder);
   const removeReminder = useStore((s) => s.removeReminder);
@@ -29,7 +31,10 @@ export default function RemindersSettings() {
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState('');
 
-  const list = useMemo(() => activities.filter((a) => !a.archived && a.enabled), [activities]);
+  const list = useMemo(
+    () => activities.filter((a) => !a.archived && a.enabled && isOfferedNow(a, new Date(), settings)),
+    [activities, settings],
+  );
   const byActivity = useMemo(() => {
     const map = new Map<string, Reminder[]>();
     for (const r of reminders) {

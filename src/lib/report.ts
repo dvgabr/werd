@@ -2,6 +2,7 @@ import type { Activity, Category, DailyRecord, PrayerKey, PrayerRecord, Settings
 import { PRAYER_KEYS, type PrayerSchedule } from './prayer';
 import { fastingKind } from './fasting';
 import { isScheduledOn } from './habits';
+import { isOfferedNow, type RamadanClock } from './sunnah';
 
 export type DayItem = {
   key: string;
@@ -26,8 +27,10 @@ function weekdayMatches(days: string | null, weekday: number): boolean {
  * one-time activities and per-period targets all pass through it. Fasting
  * activities keep their own rule, since they follow the Hijri calendar.
  */
-export function activityDue(a: Activity, date: Date, hijriOffset = 0): boolean {
+export function activityDue(a: Activity, date: Date, hijriOffset = 0, clock: RamadanClock = {}): boolean {
   if (!a.enabled || a.archived) return false;
+  // Ramadan-only worship is due on Ramadan's nights and at no other time.
+  if (!isOfferedNow(a, date, { ...clock, hijriOffset })) return false;
   if (a.category === 'fasting') return fastingKind(date, hijriOffset) !== 'none';
   const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   if (a.scheduleConfig || a.startDate || a.endDate || a.paused) return isScheduledOn(a, key);

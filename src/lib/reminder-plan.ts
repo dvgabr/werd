@@ -3,6 +3,7 @@ import { addDays } from './format';
 import { fastingKind } from './fasting';
 import { routineActiveDays } from './routines';
 import { PRAYER_KEYS, scheduleFor } from './prayer';
+import { isOfferedNow, type RamadanClock } from './sunnah';
 
 /**
  * Reminder planning (Stage 4 §8), kept pure so it can be tested without the OS
@@ -52,8 +53,9 @@ export function planHabitReminders(args: {
   lang: 'ar' | 'en';
   from: Date;
   days?: number;
+  clock?: RamadanClock;
 }): PlannedReminder[] {
-  const { activities, reminderTimes, lang, from, days = 7 } = args;
+  const { activities, reminderTimes, lang, from, days = 7, clock = {} } = args;
   const out: PlannedReminder[] = [];
   for (const activity of activities) {
     if (activity.archived || !activity.enabled) continue;
@@ -63,6 +65,7 @@ export function planHabitReminders(args: {
       const day = addDays(from, d);
       const at = atTime(day, time);
       if (!at || at.getTime() <= from.getTime()) continue;
+      if (!isOfferedNow(activity, at, clock)) continue;
       out.push({
         key: `habit:${activity.id}:${d}`,
         kind: 'habit',
@@ -258,6 +261,7 @@ export function planAllReminders(args: {
       if (days && days.length && !days.includes(day.getDay())) continue;
       const at = new Date(day);
       at.setHours(hh, mm, 0, 0);
+      if (!isOfferedNow(activity, at, settings)) continue;
       items.push({
         key: `habit:${activity.id}:${d}`,
         kind: 'habit',

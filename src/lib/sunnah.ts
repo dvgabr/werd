@@ -1,5 +1,7 @@
 import type { Activity, DailyRecord } from '../types';
 import { completionPercent } from './habits';
+import { fromHijri, toHijri } from './hijri';
+import { scheduleFor, type PrayerConfig } from './prayer';
 
 /**
  * Voluntary prayers (Stage 4 §4). They are tracked through ordinary activities
@@ -43,13 +45,84 @@ export function isRamadanOnly(activity: Pick<Activity, 'key'>): boolean {
   return (activity.key ?? '').includes('tarawih');
 }
 
+/** The settings the Ramadan nights are read from: the same prayer settings the rest of the app uses. */
+export type RamadanClock = Partial<PrayerConfig> & { hijriOffset?: number };
+
+/** A place is usable when it has real coordinates; 0,0 is the default, not a place. */
+function hasPlace(cfg: RamadanClock): boolean {
+  const { lat, lon } = cfg;
+  return Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+}
+
 /**
- * The voluntary prayers to offer in a given Hijri month: everything, except the
- * Ramadan-only ones outside Ramadan.
+ * Maghrib or fajr on a local day, from the app's own prayer calculation. Without a
+ * location there is nothing to calculate from, so the night falls back to 6pm–5am:
+ * the gate still works, it is just not to the minute.
  */
-export function sunnahForMonth<T extends Pick<Activity, 'key'>>(activities: T[], hijriMonth: number): T[] {
-  if (hijriMonth === RAMADAN) return activities;
-  return activities.filter((a) => !isRamadanOnly(a));
+function prayerTimeOn(date: Date, cfg: RamadanClock, which: 'maghrib' | 'fajr'): Date {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  if (hasPlace(cfg)) {
+    const times = scheduleFor(day, {
+      lat: cfg.lat as number,
+      lon: cfg.lon as number,
+      method: cfg.method ?? 'egyptian',
+      madhab: cfg.madhab ?? 'shafi',
+      highLat: cfg.highLat ?? 'none',
+    });
+    return times[which];
+  }
+  const fallback = new Date(day);
+  fallback.setHours(which === 'maghrib' ? 18 : 5, 0, 0, 0);
+  return fallback;
+}
+
+/**
+ * The nights of one Ramadan: from the maghrib that opens the 1st of Ramadan (the
+ * evening of the last day of Sha'ban) to the fajr that ends the last night (the
+ * fajr of the last day of Ramadan). The night before Eid is not one of them.
+ */
+export function tarawihWindow(hijriYear: number, cfg: RamadanClock = {}): { start: Date; end: Date } | null {
+  const firstDay = fromHijri({ year: hijriYear, month: RAMADAN, day: 1 });
+  const eid = fromHijri({ year: hijriYear, month: RAMADAN + 1, day: 1 });
+  if (!firstDay || !eid) return null;
+  const eveningBefore = new Date(firstDay);
+  eveningBefore.setDate(eveningBefore.getDate() - 1);
+  const lastDay = new Date(eid);
+  lastDay.setDate(lastDay.getDate() - 1);
+  return { start: prayerTimeOn(eveningBefore, cfg, 'maghrib'), end: prayerTimeOn(lastDay, cfg, 'fajr') };
+}
+
+/**
+ * Whether this moment is one of Ramadan's nights, so Tarawih is offered now. The
+ * year is taken from the app's own Hijri calendar plus the user's offset, and the
+ * neighbours are checked too: on the evening that opens Ramadan the Hijri date has
+ * not rolled over yet.
+ */
+export function isTarawihTime(now: Date, cfg: RamadanClock = {}): boolean {
+  const offset = cfg.hijriOffset ?? 0;
+  const year = toHijri(now, offset).year;
+  let window: { start: Date; end: Date } | null = null;
+  for (const y of [year - 1, year, year + 1]) {
+    const w = tarawihWindow(y, cfg);
+    if (!w) continue;
+    window = window ?? w;
+    if (now >= w.start && now < w.end) return true;
+  }
+  // A year the bundled table does not reach: the month itself is still known.
+  if (!window) return toHijri(now, offset).month === RAMADAN;
+  return false;
+}
+
+/** Whether this activity is offered at this moment: everything, except Tarawih outside Ramadan's nights. */
+export function isOfferedNow(activity: Pick<Activity, 'key'>, now: Date, cfg: RamadanClock = {}): boolean {
+  if (!isRamadanOnly(activity)) return true;
+  return isTarawihTime(now, cfg);
+}
+
+/** The voluntary prayers to offer at this moment. */
+export function sunnahForToday<T extends Pick<Activity, 'key'>>(activities: T[], now: Date, cfg: RamadanClock = {}): T[] {
+  return activities.filter((a) => isOfferedNow(a, now, cfg));
 }
 
 export type SunnahSummary = {

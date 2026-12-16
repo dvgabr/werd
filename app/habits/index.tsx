@@ -12,6 +12,7 @@ import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
 import type { Activity, Category, Frequency, ScheduleKind, TrackingType, Verification } from '../../src/types';
 import { parseSchedule } from '../../src/lib/habits';
+import { isOfferedNow } from '../../src/lib/sunnah';
 import { dayKey } from '../../src/lib/format';
 import { buildHabitsReport } from '../../src/lib/habit-report';
 import * as Sharing from 'expo-sharing';
@@ -71,6 +72,7 @@ export default function HabitsScreen() {
   const { colors } = useTheme();
   const { t, rtl, lang } = useI18n();
   const activities = useStore((s) => s.activities);
+  const settings = useStore((s) => s.settings);
   const addActivity = useStore((s) => s.addActivity);
   const saveActivity = useStore((s) => s.saveActivity);
   const archiveActivity = useStore((s) => s.archiveActivity);
@@ -83,7 +85,10 @@ export default function HabitsScreen() {
   const [exporting, setExporting] = useState(false);
 
   const mine = useMemo(() => activities.filter((a) => a.key === null && !a.archived), [activities]);
-  const builtin = useMemo(() => activities.filter((a) => a.key !== null && !a.archived), [activities]);
+  const builtin = useMemo(
+    () => activities.filter((a) => a.key !== null && !a.archived && isOfferedNow(a, new Date(), settings)),
+    [activities, settings],
+  );
 
   const label = (a: Activity) => (lang === 'ar' ? a.titleAr : a.titleEn || a.titleAr);
   const unitOf = (a: Activity) => (lang === 'ar' ? a.unitAr : a.unitEn) ?? t('unit.timesShort');

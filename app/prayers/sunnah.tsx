@@ -10,9 +10,8 @@ import { Meter } from '../../src/components/Bars';
 import { Stat } from '../../src/components/Stat';
 import { space } from '../../src/theme';
 import { recordsBetween } from '../../src/db/repositories';
-import { toHijri } from '../../src/lib/hijri';
 import { addDays, dayKey, latinDigits, num, percentLabel } from '../../src/lib/format';
-import { RAWATIB, sunnahForMonth, sunnahGroupOf, sunnahSummary } from '../../src/lib/sunnah';
+import { RAWATIB, sunnahForToday, sunnahGroupOf, sunnahSummary } from '../../src/lib/sunnah';
 import { completionPercent } from '../../src/lib/habits';
 import type { DailyRecord } from '../../src/types';
 
@@ -44,11 +43,10 @@ export default function SunnahScreen() {
     };
   }, [todayKey]);
 
-  const hijriOffset = useStore((s) => s.settings.hijriOffset);
-  const hijriMonth = useMemo(() => toHijri(new Date(), hijriOffset).month, [hijriOffset]);
+  const settings = useStore((s) => s.settings);
   const sunnah = useMemo(
-    () => sunnahForMonth(activities.filter((a) => a.category === 'sunnah' && !a.archived && a.enabled), hijriMonth),
-    [activities, hijriMonth],
+    () => sunnahForToday(activities.filter((a) => a.category === 'sunnah' && !a.archived && a.enabled), new Date(), settings),
+    [activities, settings],
   );
 
   const weekKeys = useMemo(() => Array.from({ length: 7 }, (_, i) => dayKey(addDays(new Date(), -(6 - i)))), []);

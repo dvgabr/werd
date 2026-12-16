@@ -1409,7 +1409,7 @@ async function freezeDaySnapshot(date: string): Promise<void> {
     const { activities, settings } = useStore.getState();
     const day = new Date(`${date}T12:00:00`);
     const rows = activities
-      .filter((a) => activityDue(a, day, settings.hijriOffset))
+      .filter((a) => activityDue(a, day, settings.hijriOffset, settings))
       .map((a) => ({
         date,
         activityId: a.id,

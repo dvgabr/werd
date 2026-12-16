@@ -50,7 +50,7 @@ export default function DayRecordsScreen() {
       } else {
         const day = new Date(`${date}T12:00:00`);
         base = (activities as Activity[])
-          .filter((a) => activityDue(a, day, settings.hijriOffset))
+          .filter((a) => activityDue(a, day, settings.hijriOffset, settings))
           .map((a) => ({ id: a.id, titleAr: a.titleAr, titleEn: a.titleEn, target: a.target }));
       }
       if (alive) setLoaded({ date, rows: base.map((b) => ({ ...b, value: recMap[b.id]?.value ?? 0 })) });
