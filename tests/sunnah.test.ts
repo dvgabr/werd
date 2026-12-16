@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RAWATIB, sunnahGroupOf, sunnahSummary } from '../src/lib/sunnah';
+import { RAMADAN, isRamadanOnly, sunnahForMonth, RAWATIB, sunnahGroupOf, sunnahSummary } from '../src/lib/sunnah';
 import type { Activity, DailyRecord } from '../src/types';
 
 function activity(key: string, category: Activity['category'] = 'sunnah'): Activity {
@@ -66,4 +66,28 @@ test('an archived sunnah activity stops counting', () => {
   const summary = sunnahSummary({ activities: [archived], records: [record('act_witr', '2026-12-11')], keys: ['2026-12-11'] });
   assert.equal(summary.total, 0);
   assert.equal(summary.byGroup.every((b) => b.scheduled === 0), true);
+});
+
+test('S-tarawih: the night prayer of Ramadan is offered only in Ramadan', () => {
+  const acts = [
+    { key: 'witr' },
+    { key: 'qiyam' },
+    { key: 'tarawih' },
+    { key: 'rawatib_fajr' },
+  ];
+  // In Ramadan it is there, next to the rest.
+  assert.deepEqual(sunnahForMonth(acts, RAMADAN).map((a) => a.key), ['witr', 'qiyam', 'tarawih', 'rawatib_fajr']);
+  // Outside Ramadan the other nawafil stay and tarawih is not offered.
+  for (const month of [1, 7, 8, 10, 12]) {
+    const keys = sunnahForMonth(acts, month).map((a) => a.key);
+    assert.equal(keys.includes('tarawih'), false, `month ${month}`);
+    assert.equal(keys.includes('witr'), true, `month ${month} keeps witr`);
+  }
+  assert.equal(isRamadanOnly({ key: 'tarawih' }), true);
+  assert.equal(isRamadanOnly({ key: 'qiyam' }), false);
+});
+
+test('S-tarawih: it counts with the night prayer, not as an unnamed other', () => {
+  assert.equal(sunnahGroupOf({ key: 'tarawih', category: 'sunnah' }), 'qiyam');
+  assert.equal(sunnahGroupOf({ key: 'witr', category: 'sunnah' }), 'witr');
 });

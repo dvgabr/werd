@@ -78,6 +78,12 @@ export function defaultActivities(settings: Settings): Activity[] {
       descAr: 'ما تيسر من الليل',
       descEn: 'Whatever is easy of the night prayer',
     }),
+    // Tarawih is the night prayer of Ramadan, so it exists all year in the data
+    // and is shown only while the Hijri month is Ramadan.
+    base('tarawih', 'sunnah', 'التراويح', 'Tarawih', 'boolean', 1, 13.5, {
+      descAr: 'قيام رمضان بعد العشاء',
+      descEn: 'The night prayer of Ramadan, after Isha',
+    }),
     base('adhkar_morning', 'adhkar', 'أذكار الصباح والمساء', 'Morning & evening adhkar', 'counter', morningCount, 20, {
       unitAr: 'ذكر',
       unitEn: 'adhkar',

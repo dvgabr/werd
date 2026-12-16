@@ -26,8 +26,30 @@ export function sunnahGroupOf(activity: Pick<Activity, 'key' | 'category'>): Sun
   if (key.includes('witr')) return 'witr';
   if (key.includes('duha')) return 'duha';
   if (key.includes('tahajjud')) return 'tahajjud';
-  if (key.includes('qiyam')) return 'qiyam';
+  // Tarawih is the qiyam of Ramadan, so it counts with the night prayer.
+  if (key.includes('qiyam') || key.includes('tarawih')) return 'qiyam';
   return 'other';
+}
+
+/** The Ramadan month number in the Hijri calendar. */
+export const RAMADAN = 9;
+
+/**
+ * Tarawih is the only voluntary prayer tied to a month: it is prayed in Ramadan
+ * and not outside it. The activity stays in the database all year so its records
+ * survive, and this decides whether it is offered today.
+ */
+export function isRamadanOnly(activity: Pick<Activity, 'key'>): boolean {
+  return (activity.key ?? '').includes('tarawih');
+}
+
+/**
+ * The voluntary prayers to offer in a given Hijri month: everything, except the
+ * Ramadan-only ones outside Ramadan.
+ */
+export function sunnahForMonth<T extends Pick<Activity, 'key'>>(activities: T[], hijriMonth: number): T[] {
+  if (hijriMonth === RAMADAN) return activities;
+  return activities.filter((a) => !isRamadanOnly(a));
 }
 
 export type SunnahSummary = {
