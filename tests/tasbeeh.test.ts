@@ -207,3 +207,25 @@ test('T16: every completion sound and pattern has a name in both languages', asy
     assert.equal(hits, 2, `${v} is named in both languages`);
   }
 });
+
+test('T17: one completion config feeds both counters', async () => {
+  const { completionFeedback } = await import('../src/lib/tasbeeh');
+  // Nothing stored yet: both switches on, the first tone and the first pattern.
+  assert.deepEqual(completionFeedback({}), { vibrate: true, sound: true, soundId: 'complete', vibe: 'long' });
+  assert.deepEqual(completionFeedback({ tasbeehCompletion: 'vibrate', tasbeehCompletionSound: 'bell', tasbeehCompletionVibe: 'double' }), {
+    vibrate: true,
+    sound: false,
+    soundId: 'bell',
+    vibe: 'double',
+  });
+  assert.deepEqual(completionFeedback({ tasbeehCompletion: 'off' }), { vibrate: false, sound: false, soundId: 'complete', vibe: 'long' });
+  // The adhkar reader derives its completion mode from the same object, so the
+  // two screens can never disagree.
+  for (const c of ['both', 'vibrate', 'sound', 'off'] as const) {
+    const f = completionFeedback({ tasbeehCompletion: c });
+    assert.deepEqual({ vibrate: f.vibrate, sound: f.sound }, completionTogglesOf(c));
+  }
+  function completionTogglesOf(c: 'both' | 'vibrate' | 'sound' | 'off') {
+    return { vibrate: c === 'both' || c === 'vibrate', sound: c === 'both' || c === 'sound' };
+  }
+});

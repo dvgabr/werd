@@ -18,9 +18,10 @@ import { WeekBars } from '../src/components/Bars';
 import { Stat } from '../src/components/Stat';
 import { minTouch, radius, space } from '../src/theme';
 import { useAudioPlayer } from 'expo-audio';
-import { COMPLETION_SOUNDS, COMPLETION_VIBES, completionToggles, roundState, tapCue, tasbeehPhrases, withCompletionToggle, type TasbeehPhrase } from '../src/lib/tasbeeh';
+import { completionFeedback, roundState, tapCue, tasbeehPhrases, type TasbeehPhrase } from '../src/lib/tasbeeh';
 import { buzz, buzzDone } from '../src/lib/feedback';
-import type { TasbeehCompletion, TasbeehCompletionSound, TasbeehCompletionVibe } from '../src/types';
+import { CompletionFeedback } from '../src/components/CompletionFeedback';
+import type { TasbeehCompletion, TasbeehCompletionSound } from '../src/types';
 
 const TARGETS = [33, 99, 100, 1000];
 
@@ -83,9 +84,8 @@ export default function Tasbeeh() {
   const completion: TasbeehCompletion = settings.tasbeehCompletion ?? 'both';
   // Two switches over one stored value: each one is on its own, and turning both
   // off is a real state ('off') rather than a disabled control.
-  const toggles = completionToggles(completion);
-  const completionSound: TasbeehCompletionSound = settings.tasbeehCompletionSound ?? 'complete';
-  const completionVibe: TasbeehCompletionVibe = settings.tasbeehCompletionVibe ?? 'long';
+  const feedback = completionFeedback(settings);
+  const completionSound: TasbeehCompletionSound = feedback.soundId;
   const feedbackWhen = settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each';
 
   const refreshWeek = async () => {
@@ -128,7 +128,7 @@ export default function Tasbeeh() {
       // The same timing choice the adhkar use, so the app has one model.
       when: settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each',
     });
-    if (cue.haptic === 'done') buzzDone(completionVibe);
+    if (cue.haptic === 'done') buzzDone(feedback.vibe);
     else if (cue.haptic) buzz(cue.haptic);
     if (cue.sound) playSound(cue.sound === 'complete' ? completionSound : 'tick');
     setTasbeehCount(phrase.id, next, target);
@@ -136,8 +136,8 @@ export default function Tasbeeh() {
   };
 
   const previewFeedback = () => {
-    if (toggles.vibrate) buzzDone(completionVibe);
-    if (toggles.sound) playSound(completionSound);
+    if (feedback.vibrate) buzzDone(feedback.vibe);
+    if (feedback.sound) playSound(feedback.soundId);
   };
 
   const applyTarget = (n: number) => {
@@ -382,56 +382,7 @@ export default function Tasbeeh() {
             {t('tasbeeh.perTapHint')}
           </T>
 
-          <SectionHeader title={t('tasbeeh.completionSection')} />
-          <Card>
-            <SwitchRow
-              label={t('tasbeeh.completionVibe')}
-              sub={t('tasbeeh.completionVibeSub')}
-              value={toggles.vibrate}
-              onValueChange={(v) =>
-                updateSettings({ tasbeehCompletion: withCompletionToggle(completion, { vibrate: v }) }).catch(() => {})
-              }
-            />
-            {toggles.vibrate ? (
-              <View style={{ marginTop: space(2) }}>
-                <Segmented<TasbeehCompletionVibe>
-                  options={COMPLETION_VIBES.map((v) => ({ key: v, label: t(`tasbeeh.vibe.${v}`) }))}
-                  value={completionVibe}
-                  onChange={(v) => {
-                    updateSettings({ tasbeehCompletionVibe: v }).catch(() => {});
-                    buzzDone(v);
-                  }}
-                />
-              </View>
-            ) : null}
-            <SwitchRow
-              label={t('tasbeeh.completionSound2')}
-              sub={t('tasbeeh.completionSoundSub')}
-              value={toggles.sound}
-              onValueChange={(v) =>
-                updateSettings({ tasbeehCompletion: withCompletionToggle(completion, { sound: v }) }).catch(() => {})
-              }
-            />
-            {toggles.sound ? (
-              <View style={{ marginTop: space(2) }}>
-                <Segmented<TasbeehCompletionSound>
-                  options={COMPLETION_SOUNDS.map((s) => ({ key: s, label: t(`tasbeeh.sound.${s}`) }))}
-                  value={completionSound}
-                  onChange={(s) => {
-                    updateSettings({ tasbeehCompletionSound: s }).catch(() => {});
-                    playSound(s);
-                  }}
-                />
-              </View>
-            ) : null}
-            <Button
-              label={t('tasbeeh.tryFeedback')}
-              icon="bell"
-              variant="secondary"
-              onPress={previewFeedback}
-              style={{ marginTop: space(3) }}
-            />
-          </Card>
+          <CompletionFeedback />
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">

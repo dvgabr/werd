@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 
-export type FeedbackSound = 'tick' | 'complete';
+export type FeedbackSound = 'tick' | 'complete' | 'bell' | 'chime' | 'soft';
 
 /**
  * The two bundled feedback sounds. Re-seeking to 0 lets rapid taps restart the
@@ -10,6 +10,9 @@ export type FeedbackSound = 'tick' | 'complete';
 export function useFeedbackSounds(): (sound: FeedbackSound) => Promise<void> {
   const tick = useAudioPlayer(require('../../assets/sounds/tick.wav'));
   const complete = useAudioPlayer(require('../../assets/sounds/complete.wav'));
+  const bell = useAudioPlayer(require('../../assets/sounds/bell.wav'));
+  const chime = useAudioPlayer(require('../../assets/sounds/chime.wav'));
+  const soft = useAudioPlayer(require('../../assets/sounds/soft.wav'));
 
   // The ring/silent switch on iOS mutes anything played under the default audio
   // session, which made the tick and the completion chime silent for anyone with
@@ -21,7 +24,8 @@ export function useFeedbackSounds(): (sound: FeedbackSound) => Promise<void> {
 
   return async (sound) => {
     try {
-      const player = sound === 'complete' ? complete : tick;
+      const player =
+        sound === 'bell' ? bell : sound === 'chime' ? chime : sound === 'soft' ? soft : sound === 'complete' ? complete : tick;
       await player.seekTo(0);
       player.play();
     } catch {

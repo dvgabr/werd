@@ -146,6 +146,19 @@ export function withCompletionToggle(completion: TasbeehCompletion, patch: Parti
   return 'off';
 }
 
+/** Everything the completion alert needs, read from the one set of stored settings. */
+export function completionFeedback(s: {
+  tasbeehCompletion?: TasbeehCompletion;
+  tasbeehCompletionSound?: TasbeehCompletionSound;
+  tasbeehCompletionVibe?: TasbeehCompletionVibe;
+}): { vibrate: boolean; sound: boolean; soundId: TasbeehCompletionSound; vibe: TasbeehCompletionVibe } {
+  return {
+    ...completionToggles(s.tasbeehCompletion ?? 'both'),
+    soundId: s.tasbeehCompletionSound ?? 'complete',
+    vibe: s.tasbeehCompletionVibe ?? 'long',
+  };
+}
+
 export const COMPLETION_SOUNDS: TasbeehCompletionSound[] = ['complete', 'bell', 'chime', 'soft'];
 export const COMPLETION_VIBES: TasbeehCompletionVibe[] = ['long', 'success', 'strong', 'double'];
 

@@ -17,17 +17,17 @@ import { Meter } from '../../components/Bars';
 import { Card, PageHeader, SectionHeader } from '../../components/layout';
 import { Button, Segmented, SwitchRow } from '../../components/controls';
 import { Sheet } from '../../components/Sheet';
+import { CompletionFeedback } from '../../components/CompletionFeedback';
 import { minTouch, radius, space } from '../../theme';
 import { type HisnChapter } from '../../data/hisn';
 import { adhkarCards, adhkarCardsProgress, type AdhkarCard } from '../../lib/adhkar-cards';
 import { PRAYER_KEYS, lastPrayerKey } from '../../lib/prayer';
 import {
   adhkarLineHeight,
-  resolveAdhkarCompletion,
 } from '../../lib/adhkar';
-import { buzz } from '../../lib/feedback';
+import { buzz, buzzDone } from '../../lib/feedback';
 import { useFeedbackSounds } from '../../hooks/useFeedbackSounds';
-import { tapCue } from '../../lib/tasbeeh';
+import { completionFeedback, tapCue } from '../../lib/tasbeeh';
 import type { PrayerKey, TasbeehCompletion } from '../../types';
 
 /** The bundled text is Arabic, so it keeps RTL even when the UI is English. */
@@ -82,7 +82,16 @@ export function HisnReader({
   const reading = useReaderText();
   const fontSize = reading.size;
   const align = reading.align;
-  const completion: TasbeehCompletion = resolveAdhkarCompletion(settings.adhkarCompletion);
+  // The same completion settings the tasbeeh screen writes: one alert for every
+  // counter in the app, chosen once.
+  const feedback = completionFeedback(settings);
+  const completion: TasbeehCompletion = feedback.vibrate
+    ? feedback.sound
+      ? 'both'
+      : 'vibrate'
+    : feedback.sound
+      ? 'sound'
+      : 'off';
   const feedbackWhen = settings.adhkarFeedbackWhen === 'complete' ? 'complete' : 'each';
 
   useEffect(() => () => {
@@ -159,8 +168,9 @@ export function HisnReader({
       completion,
       when: feedbackWhen,
     });
-    if (cue.haptic) buzz(cue.haptic);
-    if (cue.sound) playSound(cue.sound).catch(() => {});
+    if (cue.haptic === 'done') buzzDone(feedback.vibe);
+    else if (cue.haptic) buzz(cue.haptic);
+    if (cue.sound) playSound(cue.sound === 'complete' ? feedback.soundId : 'tick').catch(() => {});
     setDhikrItem(card.key, nextCount, card.count);
     if (nextCount >= card.count) {
       const next = nextCard(card.key);
@@ -176,8 +186,8 @@ export function HisnReader({
   }, (row) => setDhikrItem(row.dhikrId, 0, row.target), dhikrForDate);
 
   const previewFeedback = () => {
-    if (completion === 'both' || completion === 'vibrate') buzz('done');
-    if (completion === 'both' || completion === 'sound') playSound('complete').catch(() => {});
+    if (feedback.vibrate) buzzDone(feedback.vibe);
+    if (feedback.sound) playSound(feedback.soundId).catch(() => {});
   };
 
   const progress = adhkarCardsProgress(cardsByChapter.flatMap(({ cards }) => cards), dhikr);
@@ -388,22 +398,20 @@ export function HisnReader({
               label={t('adhkar.haptics')}
               sub={Platform.OS === 'web' ? t('adhkar.hapticsWeb') : t('adhkar.hapticsSub')}
               value={settings.adhkarHaptics}
-              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ adhkarHaptics: v }).catch(() => {})}
             />
             <SwitchRow
               label={t('adhkar.sound')}
               sub={t('adhkar.soundSub')}
               value={settings.adhkarSound}
-              disabled={feedbackWhen === 'complete'}
               onValueChange={(v) => updateSettings({ adhkarSound: v }).catch(() => {})}
             />
           </Card>
-          {feedbackWhen === 'complete' ? (
-            <T variant="tiny" color={colors.textFaint}>
-              {t('feedback.perTapOnly')}
-            </T>
-          ) : null}
+          <T variant="tiny" color={colors.textFaint}>
+            {t('adhkar.perTapHint')}
+          </T>
+
+          <CompletionFeedback />
 
           <View style={{ gap: space(2) }}>
             <T variant="body" weight="medium">
