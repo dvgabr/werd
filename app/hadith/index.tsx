@@ -10,14 +10,14 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
 import { hadithProvider } from '../../src/content/hadith';
+import { useNawawi } from '../../src/content/use-nawawi';
+import { ensureNawawiLoaded } from '../../src/content/nawawi';
 import { recordsBetween } from '../../src/db/repositories';
 import { latinDigits } from '../../src/lib/format';
 import { addDaysKey } from '../../src/lib/habits';
 import { installedHadithEditions } from '../../src/lib/hadith-data';
 import { libraryItem } from '../../src/data/library';
 import type { HadithItem } from '../../src/data/content';
-
-const hadith = hadithProvider.all();
 
 const LOG_DAYS = 14;
 
@@ -35,6 +35,10 @@ export default function HadithScreen() {
   const updateSettings = useStore((s) => s.updateSettings);
   const toggleBookmark = useStore((s) => s.toggleBookmark);
   const setBookmarkNotes = useStore((s) => s.setBookmarkNotes);
+
+  // The Forty Hadith are downloaded, so the list fills in when the text arrives.
+  const nawawi = useNawawi();
+  const hadith = nawawi.items;
 
   const activity = activities.find((a) => a.key === 'hadith');
   const done = activity ? Boolean(records[activity.id]?.completed) : false;
@@ -90,7 +94,7 @@ export default function HadithScreen() {
       ).filter(
         (h) => collection === 'all' || hadithProvider.byCollection(collection).some((x) => x.id === h.id),
       ),
-    [filter, bookmarks, collection],
+    [filter, bookmarks, collection, hadith],
   );
 
   const readDays = log.filter((d) => d.done).length;
@@ -247,6 +251,23 @@ export default function HadithScreen() {
             ) : null}
           </Card>
         </View>
+
+        {nawawi.status === 'ready' ? null : (
+          <Card>
+            <View style={{ gap: space(2) }}>
+              <T variant="body" weight="medium">
+                {nawawi.status === 'loading' ? t('hadith.loadingText') : t('hadith.needsConnection')}
+              </T>
+              {nawawi.status === 'missing' ? (
+                <Pressable onPress={() => void ensureNawawiLoaded()} hitSlop={8} accessibilityRole="button">
+                  <T variant="small" weight="semibold" color={colors.primary}>
+                    {t('works.retry')}
+                  </T>
+                </Pressable>
+              ) : null}
+            </View>
+          </Card>
+        )}
 
         <Card>
           <Pressable

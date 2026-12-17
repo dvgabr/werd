@@ -23,7 +23,8 @@ import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../
 import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPercent, prayersDue } from '../../src/lib/report';
 import { fastingKind, FASTING_LABELS } from '../../src/lib/fasting';
 import { useRangeStats } from '../../src/hooks/useRangeStats';
-import { hadiths, tafsirs } from '../../src/data/content';
+import { tafsirs } from '../../src/data/content';
+import { useNawawi } from '../../src/content/use-nawawi';
 import { hisnGroupChapters } from '../../src/data/hisn';
 import { adhkarChaptersProgress, adhkarSessionsByCard } from '../../src/lib/adhkar-cards';
 import { tasbeehPhrases } from '../../src/lib/tasbeeh';
@@ -49,9 +50,14 @@ export default function TodayScreen() {
   // The page only needs to refresh twice a minute; the countdown ticks by the second.
   const [tick, setTick] = useState(() => new Date());
   const [prayerSheet, setPrayerSheet] = useState<PrayerKey | null>(null);
+  const markHadithRead = useStore((s) => s.markHadithRead);
+  const markTafsirRead = useStore((s) => s.markTafsirRead);
   const [contentSheet, setContentSheet] = useState<null | 'hadith' | 'tafsir'>(null);
   const [drawer, setDrawer] = useState(false);
   const [copiedContent, setCopiedContent] = useState<null | 'hadith' | 'tafsir'>(null);
+  // Marking the daily hadith or tafsir read from here is the same record the
+  // reader writes, so the day counts once whichever screen he used.
+  const [markedContent, setMarkedContent] = useState<null | 'hadith' | 'tafsir'>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const edgeTouch = useRef<{ x: number; y: number } | null>(null);
@@ -107,7 +113,9 @@ export default function TodayScreen() {
   const tomorrowFast = fastingKind(new Date(now.getTime() + 86400000), settings.hijriOffset);
 
   const dayIndex = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000);
-  const hadith = hadiths[dayIndex % hadiths.length];
+  // The hadith text is downloaded, so the card fills in when it arrives.
+  const nawawi = useNawawi();
+  const hadith = nawawi.items.length ? nawawi.items[dayIndex % nawawi.items.length] : undefined;
   const tafsir = tafsirs[dayIndex % tafsirs.length];
 
   // The same text is copied and shared, with the source under it. Sharing adds
@@ -125,6 +133,21 @@ export default function TodayScreen() {
       ].join('\n\n');
     }
     return '';
+  };
+
+  const markContentRead = () => {
+    if (!contentSheet) return;
+    const sheet = contentSheet;
+    const write =
+      sheet === 'hadith' && hadith
+        ? markHadithRead(hadith.id)
+        : sheet === 'tafsir' && tafsir
+          ? markTafsirRead(tafsir.id)
+          : null;
+    if (!write) return;
+    void write
+      .then(() => setMarkedContent(sheet))
+      .catch(() => {});
   };
 
   const copyContent = async () => {
@@ -678,6 +701,7 @@ export default function TodayScreen() {
         onClose={() => {
           setContentSheet(null);
           setCopiedContent(null);
+          setMarkedContent(null);
         }}
         title={contentSheet === 'hadith' ? t('today.hadith') : t('today.tafsir')}
         footer={
@@ -703,6 +727,32 @@ export default function TodayScreen() {
                 />
                 <T variant="small" weight="medium" color={copiedContent === contentSheet ? colors.primary : colors.text}>
                   {t('adhkar.copy')}
+                </T>
+              </Pressable>
+              <Pressable
+                onPress={markContentRead}
+                style={[
+                  styles.contentAction,
+                  {
+                    borderColor: markedContent === contentSheet ? colors.primary : colors.border,
+                    backgroundColor: markedContent === contentSheet ? colors.primarySoft : colors.surfaceAlt,
+                    flexDirection: rtl ? 'row-reverse' : 'row',
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('today.markRead')}
+              >
+                <Icon
+                  name="check"
+                  size={15}
+                  color={markedContent === contentSheet ? colors.primary : colors.textMuted}
+                />
+                <T
+                  variant="small"
+                  weight="medium"
+                  color={markedContent === contentSheet ? colors.primary : colors.text}
+                >
+                  {t('today.markRead')}
                 </T>
               </Pressable>
               <Pressable

@@ -25,7 +25,6 @@ export type SunnahItem = { id: string; title: string; detail: string; source: st
 
 type Content = {
   adhkar: DhikrItem[];
-  hadith: HadithItem[];
   tafsir: TafsirItem[];
   sunan: SunnahItem[];
   fastSources: Record<string, string>;
@@ -34,7 +33,6 @@ type Content = {
 const content = raw as unknown as Content;
 
 export const adhkar = content.adhkar;
-export const hadiths = content.hadith;
 export const tafsirs = content.tafsir;
 export const sunan = content.sunan;
 

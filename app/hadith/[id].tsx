@@ -13,7 +13,8 @@ import { HadithReaderCard } from '../../src/features/hadith/HadithReaderCard';
 import { ReaderPager, ReaderSwipe } from '../../src/components/ReaderPager';
 import { ReaderTextControls, useReaderText } from '../../src/components/ReaderTextControls';
 import { minTouch, radius, space } from '../../src/theme';
-import { hadithProvider } from '../../src/content';
+import { useNawawi } from '../../src/content/use-nawawi';
+import { ensureNawawiLoaded } from '../../src/content/nawawi';
 import { latinDigits } from '../../src/lib/format';
 
 export default function HadithDetailScreen() {
@@ -30,19 +31,33 @@ export default function HadithDetailScreen() {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const all = hadithProvider.all();
+  // The text is downloaded, so a direct link opens as soon as it is on the device.
+  const nawawi = useNawawi();
+  const all = nawawi.items;
   const index = all.findIndex((h) => h.id === params.id);
   const item = index >= 0 ? all[index] : null;
   const read = useMemo(() => hadithReads.filter((r) => r.hadithId === params.id).length, [hadithReads, params.id]);
 
   if (!item) {
+    const pending = nawawi.status !== 'missing';
     return (
       <Screen scroll={false}>
         <PageHeader title={t('hadith.title')} subtitle={t('hadith.subtitle')} />
-        <View style={{ paddingHorizontal: space(5), paddingTop: space(8) }}>
+        <View style={{ paddingHorizontal: space(5), paddingTop: space(8), gap: space(4) }}>
           <T variant="body" color={colors.textMuted} align="center">
-            {lang === 'ar' ? 'هذا الحديث غير متاح.' : 'This hadith is not available.'}
+            {pending
+              ? t('hadith.loadingText')
+              : lang === 'ar'
+                ? 'هذا الحديث يحتاج تحميل الأربعين النووية أولًا.'
+                : 'This hadith needs the Forty Hadith downloaded first.'}
           </T>
+          {pending ? null : (
+            <Pressable onPress={() => void ensureNawawiLoaded()} accessibilityRole="button">
+              <T variant="body" weight="semibold" color={colors.primary} align="center">
+                {t('works.retry')}
+              </T>
+            </Pressable>
+          )}
         </View>
       </Screen>
     );

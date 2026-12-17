@@ -18,6 +18,7 @@ import { addDays, countdownClock, dayKey, diffDays, latinDigits, percentLabel, p
 import { MIGRATIONS } from '../src/db/schema';
 import { canResume, completeSession, pageSpan, resumeSession } from '../src/lib/reading-session';
 import { hadithProvider, quranProvider, tafsirProvider } from '../src/content';
+import { seedNawawi } from './support/nawawi-fixture';
 import { memoOverview, memorizedAyahs, needsRevision, surahMemo } from '../src/lib/memorization';
 import type { HadithRead, Memorization, MemorizationReview, QuranRecord, TafsirRead , Activity, PrayerRecord , DailyRecord, Settings } from '../src/types';
 import {
@@ -470,8 +471,9 @@ test('content providers expose the bundled data and never invent missing structu
   const ayah = quranProvider.ayah(2, 255);
   assert.ok(ayah && ayah.text.length > 10);
   assert.equal(quranProvider.search('الكهف')[0]?.n, 18);
-  // Collections are derived from the references that are actually bundled: no
-  // collection is invented, and the counts add up to the bundled hadith count.
+  // Collections are derived from the references of the downloaded book: no
+  // collection is invented, and the counts add up to the loaded hadith count.
+  seedNawawi();
   const collections = hadithProvider.collections;
   assert.ok(collections.length > 0, 'collections come from the bundled references');
   const ids = collections.map((c) => c.id);
@@ -596,7 +598,8 @@ test('memorization analytics reports real pages, quality spread and overdue revi
   ]);
 });
 
-test('hadith analytics measures collection progress from the bundled references', () => {
+test('hadith analytics measures collection progress from the downloaded references', () => {
+  seedNawawi();
   const reads: HadithRead[] = [
     { id: '1', hadithId: hadithProvider.all()[0].id, readAt: `${TODAY}T08:00:00.000Z`, notes: null },
     { id: '2', hadithId: hadithProvider.all()[0].id, readAt: `${TODAY}T09:00:00.000Z`, notes: null },

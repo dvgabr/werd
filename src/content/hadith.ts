@@ -1,7 +1,7 @@
-import { hadiths as raw } from '../data/content';
-import { AVAILABLE, type Provider } from './types';
-
-export type HadithItem = { id: string; source: string; text: string };
+import type { Provider } from './types';
+import { AVAILABLE } from './types';
+import { getNawawiSnapshot } from './nawawi-store';
+import type { HadithItem } from '../data/content';
 
 export type HadithCollection = { id: string; nameAr: string; nameEn: string; count: number };
 
@@ -20,10 +20,28 @@ export function collectionIdOf(name: string): string {
   return name.trim().replace(/\s+/g, '-');
 }
 
+/** Collections derived from the current records, in the order they appear. */
+export function hadithCollections(items: HadithItem[] = hadithItems()): HadithCollection[] {
+  const map = new Map<string, HadithCollection>();
+  for (const item of items) {
+    const { collection } = splitReference(item.source);
+    const id = collectionIdOf(collection);
+    const found = map.get(id);
+    if (found) found.count += 1;
+    else map.set(id, { id, nameAr: collection, nameEn: collection, count: 1 });
+  }
+  return [...map.values()];
+}
+
+/** The records loaded right now; empty until the downloaded edition is read. */
+export function hadithItems(): HadithItem[] {
+  return getNawawiSnapshot().items;
+}
+
 /**
- * The bundled hadith set: the Forty Hadith of Imam al-Nawawi. The text comes from
- * the nawawi40.json book in AhmedBaset/hadith-json, and every record is in the
- * same collection, so the browse screen derives one filter from the references.
+ * The Forty Hadith of Imam al-Nawawi. The text comes from the downloaded
+ * `book-nawawi40` edition (AhmedBaset/hadith-json, pinned commit), not from the
+ * bundle, and every record is in the same collection.
  */
 export const hadithProvider: Provider<HadithItem> & {
   collections: HadithCollection[];
@@ -34,31 +52,23 @@ export const hadithProvider: Provider<HadithItem> & {
   readMinutes(hadithId: string): number;
 } = {
   source: {
-    id: 'bundled-nawawi40',
+    id: 'downloaded-book-nawawi40',
     nameAr: 'الأربعون النووية',
     nameEn: 'The Forty Hadith of Imam Nawawi',
-    attribution: 'الأربعون النووية للإمام يحيى بن شرف النووي، النص من مشروع hadith-json (github.com/AhmedBaset/hadith-json)',
+    attribution:
+      'الأربعون النووية للإمام يحيى بن شرف النووي، النص من مشروع hadith-json (github.com/AhmedBaset/hadith-json)',
     version: '1',
   },
   availability: AVAILABLE,
-  all: () => raw as HadithItem[],
-  /** Collections derived from the bundled references; chapters are not modelled. */
-  collections: (() => {
-    const map = new Map<string, HadithCollection>();
-    for (const item of raw as HadithItem[]) {
-      const { collection } = splitReference(item.source);
-      const id = collectionIdOf(collection);
-      const found = map.get(id);
-      if (found) found.count += 1;
-      else map.set(id, { id, nameAr: collection, nameEn: collection, count: 1 });
-    }
-    return [...map.values()];
-  })(),
+  all: () => hadithItems(),
+  get collections() {
+    return hadithCollections();
+  },
   byId(id) {
-    return (raw as HadithItem[]).find((h) => h.id === id) ?? null;
+    return hadithItems().find((h) => h.id === id) ?? null;
   },
   collectionId(hadithId) {
-    const item = (raw as HadithItem[]).find((h) => h.id === hadithId);
+    const item = hadithItems().find((h) => h.id === hadithId);
     if (!item) return null;
     const { collection } = splitReference(item.source);
     return collection ? collectionIdOf(collection) : null;
@@ -67,6 +77,6 @@ export const hadithProvider: Provider<HadithItem> & {
     return 0;
   },
   byCollection(id: string) {
-    return (raw as HadithItem[]).filter((h) => collectionIdOf(splitReference(h.source).collection) === id);
+    return hadithItems().filter((h) => collectionIdOf(splitReference(h.source).collection) === id);
   },
 };

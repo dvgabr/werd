@@ -12,6 +12,7 @@ import { UndoBar } from '../src/components/UndoBar';
 import { WriteErrorBar } from '../src/components/WriteErrorBar';
 import { WorksDownloadBar } from '../src/components/WorksDownloadBar';
 import { ensureWorksDownloaded } from '../src/lib/works-download';
+import { ensureNawawiLoaded } from '../src/content/nawawi';
 import { useDayRollover } from '../src/hooks/useDayRollover';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ListeningHost } from '../src/features/listening/player';
@@ -47,6 +48,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     void ensureWorksDownloaded();
+    void ensureNawawiLoaded();
   }, [ready]);
 
   // Keep the splash up briefly even when everything loads instantly, so it reads as a
