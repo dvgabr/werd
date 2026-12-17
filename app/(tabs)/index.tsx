@@ -23,8 +23,10 @@ import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../
 import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPercent, prayersDue } from '../../src/lib/report';
 import { fastingKind, FASTING_LABELS } from '../../src/lib/fasting';
 import { useRangeStats } from '../../src/hooks/useRangeStats';
-import { tafsirs } from '../../src/data/content';
-import { useNawawi } from '../../src/content/use-nawawi';
+import { useHomePool } from '../../src/content/home-pool';
+import { markRead } from '../../src/lib/hadith-progress';
+import { NAWAWI_EDITION } from '../../src/content/nawawi';
+import { surahLabel } from '../../src/content';
 import { hisnGroupChapters } from '../../src/data/hisn';
 import { adhkarChaptersProgress, adhkarSessionsByCard } from '../../src/lib/adhkar-cards';
 import { tasbeehPhrases } from '../../src/lib/tasbeeh';
@@ -113,10 +115,11 @@ export default function TodayScreen() {
   const tomorrowFast = fastingKind(new Date(now.getTime() + 86400000), settings.hijriOffset);
 
   const dayIndex = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000);
-  // The hadith text is downloaded, so the card fills in when it arrives.
-  const nawawi = useNawawi();
-  const hadith = nawawi.items.length ? nawawi.items[dayIndex % nawawi.items.length] : undefined;
-  const tafsir = tafsirs[dayIndex % tafsirs.length];
+  // Today's texts come from whatever is downloaded: any hadith book, any tafsir
+  // source. The card fills in when the pool has read them.
+  const pool = useHomePool(dayIndex);
+  const hadith = pool.hadith;
+  const tafsir = pool.tafsir;
 
   // The same text is copied and shared, with the source under it. Sharing adds
   // the app name so a forwarded message says where it came from.
@@ -126,9 +129,9 @@ export default function TodayScreen() {
     }
     if (contentSheet === 'tafsir' && tafsir) {
       return [
-        tafsir.ayah,
+        tafsir.ayahText,
         tafsir.text,
-        `— ${tafsir.surah} · ${num(tafsir.numberInSurah, lang)} · ${tafsir.source}`,
+        `— ${surahLabel(tafsir.surah)} · ${num(tafsir.ayah, lang)} · ${tafsir.sourceName}`,
         ...(withApp ? [t('app.name')] : []),
       ].join('\n\n');
     }
@@ -141,7 +144,13 @@ export default function TodayScreen() {
   // twice in the day's total.
   const readToday = (kind: 'hadith' | 'tafsir'): boolean => {
     if (kind === 'hadith') {
-      return !!hadith && hadithReads.some((r) => r.hadithId === hadith.id && r.readAt.slice(0, 10) === todayKeyValue);
+      if (!hadith) return false;
+      // The Nawawi book records reads as reads; every other book records what he
+      // has opened, which is the same thing the book reader writes.
+      if (hadith.editionId === NAWAWI_EDITION) {
+        return hadithReads.some((r) => r.hadithId === hadith.id && r.readAt.slice(0, 10) === todayKeyValue);
+      }
+      return Boolean(settings.hadithReading[hadith.editionId]?.opened.includes(hadith.number));
     }
     return !!tafsir && tafsirReads.some((r) => r.tafsirId === tafsir.id && r.readAt.slice(0, 10) === todayKeyValue);
   };
@@ -159,7 +168,19 @@ export default function TodayScreen() {
     marking.current = key;
     const write =
       contentSheet === 'hadith' && hadith
-        ? markHadithRead(hadith.id)
+        ? hadith.editionId === NAWAWI_EDITION
+          ? markHadithRead(hadith.id)
+          : updateSettings({
+              hadithReading: {
+                ...settings.hadithReading,
+                [hadith.editionId]: markRead(
+                  settings.hadithReading[hadith.editionId],
+                  hadith.chapterIndex,
+                  hadith.rowIndex,
+                  hadith.number,
+                ),
+              },
+            })
         : contentSheet === 'tafsir' && tafsir
           ? markTafsirRead(tafsir.id)
           : null;
@@ -595,7 +616,7 @@ export default function TodayScreen() {
                   {t('today.tafsir')}
                 </T>
                 <T variant="tiny" color={colors.textFaint} numberOfLines={1} style={{ marginTop: 2 }}>
-                  {tafsir ? `${tafsir.surah} · ${num(tafsir.numberInSurah, lang)}` : ''}
+                  {tafsir ? `${surahLabel(tafsir.surah)} · ${num(tafsir.ayah, lang)}` : ''}
                 </T>
               </View>
               <Icon name="chevron" size={16} color={colors.textFaint} flip={rtl} />
@@ -622,7 +643,7 @@ export default function TodayScreen() {
                   weight="medium"
                   color={colors.text}
                   maxFontSizeMultiplier={2}
-                  style={{ fontSize: 18, lineHeight: 30, textAlign: 'center', width: '100%', flexShrink: 1, paddingHorizontal: space(4) }}
+                  style={{ fontSize: 16, lineHeight: 30, textAlign: 'center', width: '100%', flexShrink: 1, paddingHorizontal: space(12), }}
                 >
                   {dhikrItem.title}
                 </T>
@@ -811,13 +832,13 @@ export default function TodayScreen() {
         {contentSheet === 'tafsir' && tafsir ? (
           <View>
             <T variant="quran" style={{ marginBottom: space(3) }}>
-              {tafsir.ayah}
+              {tafsir.ayahText}
             </T>
             <T variant="body" style={{ lineHeight: 28 }}>
               {tafsir.text}
             </T>
             <T variant="tiny" color={colors.textFaint} style={{ marginTop: space(3) }}>
-              {`${tafsir.surah} · ${num(tafsir.numberInSurah, lang)} · ${tafsir.source}`}
+              {`${surahLabel(tafsir.surah)} · ${num(tafsir.ayah, lang)} · ${tafsir.sourceName}`}
             </T>
           </View>
         ) : null}
