@@ -10,7 +10,7 @@ import { Icon } from '../../../src/components/Icon';
 import { Meter } from '../../../src/components/Bars';
 import { Card, Screen, PageHeader } from '../../../src/components/layout';
 import { minTouch, radius, space } from '../../../src/theme';
-import { ReaderPager } from '../../../src/components/ReaderPager';
+import { ReaderPager, ReaderSwipe } from '../../../src/components/ReaderPager';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { quranProvider, surahDisplayName } from '../../../src/content';
 import { latinDigits } from '../../../src/lib/format';
@@ -168,6 +168,12 @@ export default function TafsirSurahScreen() {
           actions={<ReaderTextControls preview={data?.ayahs[String(resume ?? 1)] ?? undefined} />}
         />
       </View>
+      <ReaderSwipe
+        canPrev={ayahNo > 1}
+        canNext={ayahNo < total}
+        onPrev={() => goToAyah(ayahNo - 1)}
+        onNext={() => goToAyah(ayahNo + 1)}
+      >
       <ScrollView style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), gap: space(4) }}
         showsVerticalScrollIndicator={false}
@@ -310,6 +316,7 @@ export default function TafsirSurahScreen() {
           </>
         )}
       </ScrollView>
+      </ReaderSwipe>
       <ReaderPager
         position={ayahNo}
         total={total}

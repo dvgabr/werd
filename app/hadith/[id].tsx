@@ -10,7 +10,7 @@ import { T } from '../../src/components/Text';
 import { Icon } from '../../src/components/Icon';
 import { Screen, PageHeader } from '../../src/components/layout';
 import { HadithReaderCard } from '../../src/features/hadith/HadithReaderCard';
-import { ReaderPager } from '../../src/components/ReaderPager';
+import { ReaderPager, ReaderSwipe } from '../../src/components/ReaderPager';
 import { minTouch, radius, space } from '../../src/theme';
 import { hadithProvider } from '../../src/content';
 import { latinDigits } from '../../src/lib/format';
@@ -66,6 +66,12 @@ export default function HadithDetailScreen() {
   return (
     <Screen scroll={false}>
       <PageHeader title={t('hadith.title')} subtitle={item.source} />
+      <ReaderSwipe
+        canPrev={!!prev}
+        canNext={!!next}
+        onPrev={() => prev && router.replace(`/hadith/${prev.id}`)}
+        onNext={() => next && router.replace(`/hadith/${next.id}`)}
+      >
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(4), gap: space(3) }}
@@ -80,6 +86,7 @@ export default function HadithDetailScreen() {
           lineHeight={42}
         />
       </ScrollView>
+      </ReaderSwipe>
       <ReaderPager
         position={index + 1}
         total={all.length}
