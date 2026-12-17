@@ -323,6 +323,9 @@ export const MIGRATIONS: Migration[] = [
       `INSERT OR IGNORE INTO activities (id, key, category, title_ar, title_en, desc_ar, desc_en, tracking, target, frequency, sort_order, enabled, archived, created_at, verification) VALUES ('act_rawatib_maghrib_after', 'rawatib_maghrib_after', 'sunnah', 'راتبة المغرب', 'Rawatib of Maghrib', 'ركعتان بعد فريضة المغرب', 'Two rakʿahs after Maghrib', 'boolean', 1, 'daily', 10.3, 1, 0, '2026-12-11T00:00:00.000Z', 'sunnah_muakkadah');`,
       `INSERT OR IGNORE INTO activities (id, key, category, title_ar, title_en, desc_ar, desc_en, tracking, target, frequency, sort_order, enabled, archived, created_at, verification) VALUES ('act_rawatib_isha_after', 'rawatib_isha_after', 'sunnah', 'راتبة العشاء', 'Rawatib of Isha', 'ركعتان بعد فريضة العشاء', 'Two rakʿahs after Isha', 'boolean', 1, 'daily', 10.4, 1, 0, '2026-12-11T00:00:00.000Z', 'sunnah_muakkadah');`,
       `UPDATE activities SET archived = 1, enabled = 0 WHERE key = 'rawatib';`,
+      // The one «morning and evening» counter became two, so an existing row keeps
+      // its key, its records and its count, and only the title says which half it is.
+      `UPDATE activities SET title_ar = 'أذكار الصباح', title_en = 'Morning adhkar' WHERE key = 'adhkar_morning';`,
     ],
   },
   {

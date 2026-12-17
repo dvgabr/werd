@@ -14,6 +14,8 @@ import { useRouter } from 'expo-router';
 import { CheckCircle, Stepper } from '../../src/components/controls';
 import { Sheet } from '../../src/components/Sheet';
 import { Meter } from '../../src/components/Bars';
+import { adhkarChaptersProgress, adhkarSessionsByCard } from '../../src/lib/adhkar-cards';
+import { hisnGroupChapters } from '../../src/data/hisn';
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { radius, space } from '../../src/theme';
 import { activityDue, buildDayItems, completedCount, dayPercent } from '../../src/lib/report';
@@ -55,6 +57,7 @@ export default function WorshipScreen() {
   const dueToday = reviews.filter((r) => !r.completedAt && r.scheduledAt.slice(0, 10) <= todayKey).length;
   const overdue = memorization.filter((m) => needsRevision(m, nowIso)).length;
   const activities = useStore((s) => s.activities);
+  const dhikrSessions = useStore((s) => s.dhikr);
   const routines = useStore((s) => s.routines);
   const routineSteps = useStore((s) => s.routineSteps);
   const hadithReads = useStore((s) => s.hadithReads);
@@ -316,7 +319,53 @@ export default function WorshipScreen() {
             onAction={cat === 'sunnah' ? () => router.push('/prayers/sunnah') : cat === 'fasting' ? () => router.push('/fasting') : undefined}
           />
           <View style={{ paddingHorizontal: space(4) }}>
-            <Card padded={false}>
+            {cat === 'adhkar' ? (
+              // The adhkar get their own shape: one tile per counter, so morning
+              // and evening read as two things to finish rather than two rows in
+              // a list. Each tile opens the reader at its own group.
+              <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space(3) }}>
+                {list.map((a) => {
+                  // The reader writes its counts per card in the dhikr sessions, so
+                  // the tile reads those — the activity's own record is only what
+                  // the old stepper wrote, and nothing writes it any more.
+                  const group = (a.key ?? '').replace('adhkar_', '') || 'day';
+                  const progress = adhkarChaptersProgress(hisnGroupChapters(group), adhkarSessionsByCard(dhikrSessions));
+                  const value = progress.done;
+                  const goal = Math.max(1, progress.total);
+                  const percent = progress.percent;
+                  const finished = progress.total > 0 && value >= goal;
+                  return (
+                    <Pressable
+                      key={a.id}
+                      onPress={() => router.push(`/adhkar/${group}` as never)}
+                      accessibilityRole="button"
+                      accessibilityLabel={lang === 'ar' ? a.titleAr : a.titleEn}
+                      style={{
+                        flex: 1,
+                        gap: space(2),
+                        padding: space(3),
+                        borderRadius: radius.md,
+                        borderWidth: StyleSheet.hairlineWidth,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface,
+                      }}
+                    >
+                      <View style={[styles.icon, { backgroundColor: finished ? colors.primary : colors.primarySoft }]}>
+                        <Icon name={finished ? 'check' : 'sun'} size={15} color={finished ? colors.onPrimary : colors.primary} />
+                      </View>
+                      <T variant="tiny" weight="medium" numberOfLines={2} style={{ minHeight: 30 }}>
+                        {lang === 'ar' ? a.titleAr : a.titleEn}
+                      </T>
+                      <T variant="small" weight="semibold" color={finished ? colors.primary : colors.text} style={{ writingDirection: 'ltr' }}>
+                        {`${latinDigits(String(value))} / ${latinDigits(String(goal))}`}
+                      </T>
+                      <Meter percent={percent} height={4} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <Card padded={false}>
               {list.map((a, idx) => {
                 const rec = records[a.id];
                 const value = rec?.value ?? 0;
@@ -389,7 +438,9 @@ export default function WorshipScreen() {
                   </View>
                 );
               })}
-            </Card>
+              </Card>
+            )}
+
           </View>
         </View>
       ))}

@@ -36,6 +36,7 @@ function base(
 
 export function defaultActivities(settings: Settings): Activity[] {
   const morningCount = adhkarByGroup('morning').length;
+  const eveningCount = adhkarByGroup('evening').length;
   const afterCount = adhkarByGroup('after').length;
   return [
     // One activity per rawatib position, so each can be tracked on its own
@@ -84,7 +85,13 @@ export function defaultActivities(settings: Settings): Activity[] {
       descAr: 'قيام رمضان بعد العشاء',
       descEn: 'The night prayer of Ramadan, after Isha',
     }),
-    base('adhkar_morning', 'adhkar', 'أذكار الصباح والمساء', 'Morning & evening adhkar', 'counter', morningCount, 20, {
+    // Morning and evening are two counters now, so each keeps its own progress.
+    // The morning one keeps its old key so what he already counted stays his.
+    base('adhkar_morning', 'adhkar', 'أذكار الصباح', 'Morning adhkar', 'counter', morningCount, 20, {
+      unitAr: 'ذكر',
+      unitEn: 'adhkar',
+    }),
+    base('adhkar_evening', 'adhkar', 'أذكار المساء', 'Evening adhkar', 'counter', eveningCount, 20.5, {
       unitAr: 'ذكر',
       unitEn: 'adhkar',
     }),
