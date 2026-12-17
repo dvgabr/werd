@@ -30,6 +30,8 @@ export const DEFAULT_SETTINGS: Settings = {
   backupLastAt: null,
   backupLastError: null,
   prayerReminders: true,
+  salawatReminders: true,
+  kahfReminder: true,
   adhkarReminders: true,
   wirdReminder: true,
   beforePrayerReminder: true,

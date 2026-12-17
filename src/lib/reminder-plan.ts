@@ -15,12 +15,14 @@ import { isOfferedNow, type RamadanClock } from './sunnah';
 export type PlannedReminder = {
   /** Stable key so the same reminder is never scheduled twice. */
   key: string;
-  kind: 'prayer' | 'before' | 'adhkar' | 'wird' | 'summary' | 'habit' | 'routine' | 'fasting';
+  kind: 'prayer' | 'before' | 'salawat' | 'kahf' | 'adhkar' | 'wird' | 'summary' | 'habit' | 'routine' | 'fasting';
   title: string;
   body: string;
   at: Date;
   /** Set on activity reminders, so the notification's buttons know what to mark. */
   activityId?: string;
+  /** Where a tap on the notification should take him, for reminders that open a screen. */
+  href?: string;
 };
 
 /** True when the clock is inside the quiet window; `start > end` means it wraps midnight. */
@@ -44,6 +46,75 @@ function atTime(day: Date, time: string): Date | null {
   if (hours > 23 || minutes > 59) return null;
   const out = new Date(day);
   out.setHours(hours, minutes, 0, 0);
+  return out;
+}
+
+/** Where the Friday Kahf reminder opens. */
+export const KAHF_HREF = '/tafsir/surah/18';
+/** How long after Friday's Fajr the Kahf reminder lands. */
+export const KAHF_DELAY_MIN = 60;
+
+/**
+ * One reminder a week, on Friday only, to read Surat Al-Kahf. It is planned over
+ * a fortnight so the next Friday is always in the list even late in the week,
+ * and it never lands on any other day.
+ */
+export function planKahfReminders(args: {
+  settings: Settings;
+  lang: 'ar' | 'en';
+  from: Date;
+  days?: number;
+}): PlannedReminder[] {
+  const { settings, lang, from, days = 14 } = args;
+  if (!settings.kahfReminder) return [];
+  const out: PlannedReminder[] = [];
+  for (let d = 0; d < days; d += 1) {
+    const day = addDays(from, d);
+    if (day.getDay() !== 5) continue; // Friday only
+    out.push({
+      key: `kahf:${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}`,
+      kind: 'kahf',
+      at: new Date(scheduleFor(day, settings).fajr.getTime() + KAHF_DELAY_MIN * 60000),
+      href: KAHF_HREF,
+      title: lang === 'ar' ? 'سورة الكهف' : 'Surat Al-Kahf',
+      body: lang === 'ar' ? 'النهاردة جمعة — اقرأ سورة الكهف' : 'It is Friday — read Surat Al-Kahf',
+    });
+  }
+  return out;
+}
+
+/** How long after the adhan the salawat reminder lands. */
+export const SALAWAT_DELAY_MIN = 15;
+
+/**
+ * One salawat reminder after each of the five prayers, on the same prayer times
+ * the rest of the app uses. The setting is the user's: with it off, or with
+ * notifications off (planAllReminders is only reached when they are on), nothing
+ * is planned here at all.
+ */
+export function planSalawatReminders(args: {
+  settings: Settings;
+  lang: 'ar' | 'en';
+  from: Date;
+  days?: number;
+}): PlannedReminder[] {
+  const { settings, lang, from, days = PRAYER_DAYS } = args;
+  if (!settings.salawatReminders) return [];
+  const out: PlannedReminder[] = [];
+  for (let d = 0; d < days; d += 1) {
+    const day = addDays(from, d);
+    const times = scheduleFor(day, settings);
+    for (const key of PRAYER_KEYS) {
+      const name = PRAYER_NAMES[key][lang];
+      out.push({
+        key: `salawat:${key}:${d}`,
+        kind: 'salawat',
+        at: new Date(times[key].getTime() + SALAWAT_DELAY_MIN * 60000),
+        title: lang === 'ar' ? 'اللهم صلِّ على محمد ﷺ' : 'Blessings on the Prophet',
+        body: lang === 'ar' ? `بعد صلاة ${name} — صلِّ على النبي` : `After ${name} — send blessings on the Prophet`,
+      });
+    }
+  }
   return out;
 }
 
@@ -203,6 +274,9 @@ export function planAllReminders(args: {
       }
     }
   }
+
+  items.push(...planSalawatReminders({ settings, lang, from, days: PRAYER_DAYS }));
+  items.push(...planKahfReminders({ settings, lang, from }));
 
   if (settings.adhkarReminders) {
     const times = scheduleFor(from, settings);

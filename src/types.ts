@@ -171,6 +171,10 @@ export interface Settings {
   /** Last automatic backup failure, shown in the backup screen. Null when the last run worked. */
   backupLastError: string | null;
   prayerReminders: boolean;
+  /** A salawat reminder shortly after each of the five prayers. */
+  salawatReminders: boolean;
+  /** One Friday reminder to read Surat Al-Kahf. */
+  kahfReminder: boolean;
   adhkarReminders: boolean;
   wirdReminder: boolean;
   beforePrayerReminder: boolean;

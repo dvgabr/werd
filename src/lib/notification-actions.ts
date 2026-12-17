@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { useStore } from '../store';
 
 const supported = Platform.OS !== 'web';
@@ -23,7 +24,16 @@ export function attachNotificationActions(): () => void {
   });
 
   const sub = Notifications.addNotificationResponseReceivedListener(async (response) => {
-    const data = response.notification.request.content.data as { activityId?: string } | null;
+    const data = response.notification.request.content.data as { activityId?: string; href?: string } | null;
+    // A reminder that opens a screen (the Friday Kahf reminder opens the surah).
+    if (data?.href) {
+      try {
+        router.push(data.href as Parameters<typeof router.push>[0]);
+      } catch {
+        // a dead route must not swallow the tap
+      }
+      return;
+    }
     const activityId = data?.activityId;
     if (!activityId) return;
     const store = useStore.getState();

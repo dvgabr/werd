@@ -196,6 +196,11 @@ export async function rescheduleAll(
         },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: item.at, channelId: CHANNEL },
       });
+    } else if (item.href) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: item.title, body: item.body, data: { href: item.href } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: item.at, channelId: CHANNEL },
+      });
     } else {
       await scheduleAt(item.at, item.title, item.body);
     }

@@ -18,6 +18,63 @@ import {
   type PermState,
 } from '../../src/lib/notifications';
 import { Icon } from '../../src/components/Icon';
+import { clock } from '../../src/lib/format';
+import { PRAYER_KEYS, scheduleFor } from '../../src/lib/prayer';
+import { planKahfReminders, SALAWAT_DELAY_MIN } from '../../src/lib/reminder-plan';
+import { weekdayName } from '../../src/lib/hijri';
+
+/**
+ * The five salawat reminders as they will land today: each prayer's own time
+ * plus the delay the plan uses, so the screen shows the real times rather than a
+ * promise.
+ */
+function SalawatTimes() {
+  const { colors } = useTheme();
+  const { t, rtl, lang } = useI18n();
+  const settings = useStore((s) => s.settings);
+  const times = React.useMemo(() => {
+    const sched = scheduleFor(new Date(), settings);
+    return PRAYER_KEYS.map((key) => ({
+      key,
+      at: new Date(sched[key].getTime() + SALAWAT_DELAY_MIN * 60000),
+    }));
+  }, [settings]);
+  const kahf = React.useMemo(
+    () => (settings.kahfReminder ? planKahfReminders({ settings, lang, from: new Date(), days: 14 })[0] : undefined),
+    [settings, lang],
+  );
+
+  return (
+    <Card style={{ gap: space(2) }}>
+      <T variant="small" weight="semibold">
+        {t('notif.salawatTimes')}
+      </T>
+      <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: space(2) }}>
+        {times.map(({ key, at }) => (
+          <View key={key} style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(1) }}>
+            <T variant="tiny" color={colors.textMuted}>{t(`prayer.${key}`)}</T>
+            <T variant="tiny" weight="medium" style={{ writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>
+              {clock(at, lang)}
+            </T>
+          </View>
+        ))}
+      </View>
+      {kahf ? (
+        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(2) }}>
+          <T variant="tiny" color={colors.textMuted}>{t('notif.kahf')}</T>
+          <T variant="tiny" weight="medium" style={{ fontVariant: ['tabular-nums'] }}>
+            {`${weekdayName(kahf.at, lang)} ${clock(kahf.at, lang)}`}
+          </T>
+        </View>
+      ) : null}
+      {settings.notifications ? null : (
+        <T variant="tiny" color={colors.warning}>
+          {t('notif.salawatOff')}
+        </T>
+      )}
+    </Card>
+  );
+}
 
 
 function PermissionCard() {
@@ -181,6 +238,18 @@ export default function NotificationSettings() {
           <SectionHeader title={t('profile.notifications')} />
           <Card style={{ opacity: settings.notifications ? 1 : 0.5 }}>
             <SwitchRow label={t('notif.prayers')} value={settings.prayerReminders} onValueChange={(v) => save({ prayerReminders: v })} />
+            <SwitchRow
+              label={t('notif.salawat')}
+              sub={t('notif.salawatSub')}
+              value={settings.salawatReminders}
+              onValueChange={(v) => save({ salawatReminders: v })}
+            />
+            <SwitchRow
+              label={t('notif.kahf')}
+              sub={t('notif.kahfSub')}
+              value={settings.kahfReminder}
+              onValueChange={(v) => save({ kahfReminder: v })}
+            />
             <SwitchRow label={t('notif.adhkar')} value={settings.adhkarReminders} onValueChange={(v) => save({ adhkarReminders: v })} />
             <SwitchRow label={t('notif.wird')} value={settings.wirdReminder} onValueChange={(v) => save({ wirdReminder: v })} />
             <SwitchRow
@@ -203,6 +272,13 @@ export default function NotificationSettings() {
             />
           </Card>
         </View>
+
+        {settings.salawatReminders || settings.kahfReminder ? (
+          <View>
+            <SectionHeader title={t('notif.salawat')} />
+            <SalawatTimes />
+          </View>
+        ) : null}
 
         <View>
           <SectionHeader title={t('notif.diagnostics')} />
