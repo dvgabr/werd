@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIBRARY_ITEMS } from '../data/library';
 import { parseHadithEdition, type HadithEdition } from './hadith-parse';
 
@@ -84,7 +85,19 @@ async function readInstalled(edition: string): Promise<HadithEdition | null> {
   const cached = memory.get(edition);
   if (cached) return cached;
   const file = editionFile(edition);
-  if (!file) return null;
+  if (!file) {
+    // No document directory: another screen may have installed it, so the shared
+    // copy is read instead of reporting the book as missing.
+    try {
+      const shared = await AsyncStorage.getItem(payloadKey(edition));
+      if (!shared) return null;
+      const parsed = parseHadithEdition(edition, JSON.parse(shared));
+      memory.set(edition, parsed);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
   try {
     const info = await FileSystem.getInfoAsync(file);
     if (!info.exists) return null;
@@ -110,8 +123,44 @@ export async function installedHadithBytes(edition: string): Promise<number> {
   }
 }
 
+/**
+ * Where the installed books are recorded when there is no document directory.
+ *
+ * On web each route carries its own copy of this module, so the in-memory map
+ * only knows what that screen installed. AsyncStorage is the one store every
+ * copy shares, so the list and the book itself are also written there and read
+ * back by any screen. On a phone the files are the record and this is skipped.
+ */
+const INSTALLED_KEY = 'hadith.installed.v2';
+const payloadKey = (edition: string) => `hadith.payload.v2.${edition}`;
+
+async function rememberInstalled(edition: string, payload: string): Promise<void> {
+  if (hadithStorageIsPersistent()) return;
+  try {
+    const stored = await AsyncStorage.getItem(INSTALLED_KEY);
+    const list: string[] = stored ? JSON.parse(stored) : [];
+    if (!list.includes(edition)) list.push(edition);
+    await AsyncStorage.setItem(INSTALLED_KEY, JSON.stringify(list));
+    await AsyncStorage.setItem(payloadKey(edition), payload);
+  } catch {
+    // Storage can refuse (quota, private mode). The session copy still works.
+  }
+}
+
+async function sharedInstalled(): Promise<string[]> {
+  if (hadithStorageIsPersistent()) return [];
+  try {
+    const stored = await AsyncStorage.getItem(INSTALLED_KEY);
+    const list = stored ? (JSON.parse(stored) as unknown) : [];
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function installedHadithEditions(): Promise<string[]> {
   const found = new Set<string>(memory.keys());
+  for (const id of await sharedInstalled()) found.add(id);
   const dir = editionDirectory();
   if (dir) {
     try {
@@ -191,6 +240,7 @@ export async function installHadithEdition(edition: string): Promise<void> {
       await FileSystem.makeDirectoryAsync(editionDirectory() as string, { intermediates: true });
       await FileSystem.writeAsStringAsync(file, payload, { encoding: FileSystem.EncodingType.UTF8 });
     }
+    await rememberInstalled(edition, payload);
     if (active === token) {
       active = null;
       publish({ edition, received: body.bytes, total: total || body.bytes, running: false, error: null });

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { tafsirSurahFile, tafsirSurahUrls } from '../data/tafsir-sources';
 
 /**
@@ -68,9 +69,50 @@ function cacheDirectory(sourceId: string): string | null {
   return `${FileSystem.documentDirectory}tafsir/${sourceId}`;
 }
 
+/**
+ * Web has no document directory, so a surah cached on one screen is invisible to
+ * the next one. AsyncStorage is the store every screen shares, so the cached
+ * surahs are also listed and kept there; on a phone the files are the cache and
+ * none of this runs.
+ */
+const cachedKey = (sourceId: string) => `tafsir.cached.v1.${sourceId}`;
+const surahKey = (sourceId: string, surah: number) => `tafsir.surah.v1.${sourceId}.${surah}`;
+
+async function sharedSurahs(sourceId: string): Promise<number[]> {
+  if (cacheDirectory(sourceId)) return [];
+  try {
+    const stored = await AsyncStorage.getItem(cachedKey(sourceId));
+    const list = stored ? (JSON.parse(stored) as unknown) : [];
+    return Array.isArray(list) ? list.filter((n): n is number => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberSharedSurah(sourceId: string, surah: number, raw: RawTafsirSurah): Promise<void> {
+  if (cacheDirectory(sourceId)) return;
+  try {
+    const list = await sharedSurahs(sourceId);
+    if (!list.includes(surah)) {
+      list.push(surah);
+      await AsyncStorage.setItem(cachedKey(sourceId), JSON.stringify(list));
+    }
+    await AsyncStorage.setItem(surahKey(sourceId, surah), JSON.stringify(raw));
+  } catch {
+    // Storage can refuse; the session copy still reads.
+  }
+}
+
 async function readCached(sourceId: string, surah: number): Promise<RawTafsirSurah | null> {
   const dir = cacheDirectory(sourceId);
-  if (!dir) return null;
+  if (!dir) {
+    try {
+      const shared = await AsyncStorage.getItem(surahKey(sourceId, surah));
+      return shared ? (JSON.parse(shared) as RawTafsirSurah) : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const file = `${dir}/${tafsirSurahFile(surah)}`;
     const info = await FileSystem.getInfoAsync(file);
@@ -84,7 +126,10 @@ async function readCached(sourceId: string, surah: number): Promise<RawTafsirSur
 
 async function writeCached(sourceId: string, surah: number, raw: RawTafsirSurah): Promise<void> {
   const dir = cacheDirectory(sourceId);
-  if (!dir) return;
+  if (!dir) {
+    await rememberSharedSurah(sourceId, surah, raw);
+    return;
+  }
   try {
     await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
     await FileSystem.writeAsStringAsync(
@@ -176,6 +221,7 @@ export function getTafsirDownloadState(): TafsirDownloadState | null {
 /** Surahs already on disk, or in memory on web where there is no document dir. */
 async function cachedSurahNumbers(sourceId: string): Promise<Set<number>> {
   const found = new Set<number>();
+  for (const surah of await sharedSurahs(sourceId)) found.add(surah);
   for (const key of memory.keys()) {
     const [keySource, keySurah] = key.split(':');
     if (keySource === sourceId) found.add(Number(keySurah));

@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
-import { installedHadithEditions, loadHadithEdition } from '../lib/hadith-data';
-import { tafsirCachedSurahCount, loadTafsirSurah, TAFSIR_SURAH_COUNT } from '../lib/tafsir-data';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, usePathname } from 'expo-router';
+import { installedHadithEditions, loadHadithEdition, subscribeHadithDownload } from '../lib/hadith-data';
+import {
+  subscribeTafsirDownload,
+  tafsirCachedSurahCount,
+  loadTafsirSurah,
+  TAFSIR_SURAH_COUNT,
+} from '../lib/tafsir-data';
 import { TAFSIR_SOURCES } from '../data/tafsir-sources';
 import { libraryItem } from '../data/library';
 import { quranProvider } from './quran';
@@ -75,23 +81,62 @@ export async function loadHomePool(dayIndex: number): Promise<HomePoolState> {
   return { status: hadith || tafsir ? 'ready' : 'empty', hadith, tafsir };
 }
 
-/** The pool for one day, reloaded when the day changes. */
+/**
+ * The pool for one day. It is read again whenever the screen comes back into
+ * view, because a book or a tafsir downloaded in the library changes what the
+ * card should show without changing the day.
+ */
 export function useHomePool(dayIndex: number): HomePoolState {
   const [state, setState] = useState<HomePoolState>(EMPTY);
+  // Coming back to Home is the moment a book installed elsewhere should show up,
+  // so the route is part of what triggers the read.
+  const pathname = usePathname();
+
+  const read = useCallback(
+    (alive: () => boolean) => {
+      void loadHomePool(dayIndex)
+        .then((next) => {
+          if (alive()) setState(next);
+        })
+        .catch(() => {
+          if (alive()) setState({ status: 'empty', hadith: null, tafsir: null });
+        });
+    },
+    [dayIndex],
+  );
 
   useEffect(() => {
-    let alive = true;
-    void loadHomePool(dayIndex)
-      .then((next) => {
-        if (alive) setState(next);
-      })
-      .catch(() => {
-        if (alive) setState({ status: 'empty', hadith: null, tafsir: null });
-      });
+    let live = true;
+    read(() => live);
     return () => {
-      alive = false;
+      live = false;
     };
-  }, [dayIndex]);
+  }, [read, pathname]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      read(() => live);
+      return () => {
+        live = false;
+      };
+    }, [read]),
+  );
+
+  // A book or a tafsir finishing its download changes what the card should show
+  // while the screen is already open, so the pool is read again when either
+  // downloader reports a finished run.
+  useEffect(() => {
+    let live = true;
+    const again = () => read(() => live);
+    const stopHadith = subscribeHadithDownload(again);
+    const stopTafsir = subscribeTafsirDownload(again);
+    return () => {
+      live = false;
+      stopHadith();
+      stopTafsir();
+    };
+  }, [read]);
 
   return state;
 }
