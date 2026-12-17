@@ -52,7 +52,7 @@ const GROUPS: { titleKey: string; entries: Entry[] }[] = [
   },
   {
     titleKey: 'drawer.groupSettings',
-    entries: [{ route: '/settings', labelKey: 'profile.settings', icon: 'sliders' }],
+    entries: [{ route: '/profile', labelKey: 'profile.settings', icon: 'sliders' }],
   },
 ];
 
