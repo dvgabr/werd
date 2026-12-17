@@ -1,23 +1,8 @@
 import test from 'node:test';
+import type { KhatmaPlan } from '../src/types';
 import assert from 'node:assert/strict';
 
-import {
-  KHATMA_PAGES,
-  khatmaMarkDay,
-  khatmaPagesPerDay,
-  khatmaPortionRecords,
-  khatmaPageRecordFrom,
-  khatmaPortionEnds,
-  khatmaPortionRangeLabel,
-  khatmaPortionVerses,
-  khatmaProgress,
-  khatmaSchedule,
-  khatmaSetPage,
-  khatmaStats,
-  khatmaUndoPage,
-  khatmaUnmarkDay,
-  type KhatmaDay,
-} from '../src/lib/khatma';
+import { KHATMA_PAGES, khatmaMarkDay, khatmaPagesPerDay, khatmaPortionRecords, khatmaPageRecordFrom, khatmaPortionEnds, khatmaPortionRangeLabel, khatmaPortionVerses, khatmaProgress, khatmaSchedule, khatmaSetPage, khatmaStats, khatmaUndoPage, khatmaUnmarkDay, type KhatmaDay, khatmaCoveredDays, khatmaPageFromInput, khatmaPosition, khatmaReachPage } from '../src/lib/khatma';
 
 const plan = (days: number, startDate = '2026-12-12', completed: number[] = []) => ({
   id: 'khatma-test',
@@ -175,11 +160,14 @@ test('K8: a marked day can be undone and the target follows', () => {
   assert.deepEqual(khatmaUnmarkDay(undone, 2).completed, [1]);
 });
 
-test('K9: an entered page can be undone, and never goes backwards on its own', () => {
+test('K9: an entered page can be undone, and a smaller page is an explicit correction', () => {
   const base = plan(30);
   const entered = khatmaSetPage(base, 120);
   assert.equal(entered.page, 120);
-  assert.equal(khatmaSetPage(entered, 90).page, 120, 'a smaller page is not a regression');
+  // The user correcting a typo is the only way the page moves down; nothing else
+  // lowers it on its own.
+  assert.equal(khatmaSetPage(entered, 90).page, 90, 'a smaller page is taken as typed');
+  assert.equal(khatmaSetPage(entered, 90).previousPage, 120, 'the page it replaced is kept for undo');
   const undone = khatmaUndoPage(entered);
   assert.equal(undone.page, undefined);
   assert.equal(khatmaProgress(undone, '2026-12-12').position, 0);
@@ -259,4 +247,66 @@ test('K14: a finished khatma reads 100% and no days left', () => {
     khatmaPortionRecords({ fromPage: 1, toPage: KHATMA_PAGES }).reduce((sum, r) => sum + r.pages, 0),
     KHATMA_PAGES,
   );
+});
+
+test('a page entry finishes every day it reaches, and no more', () => {
+  const plan = { startDate: '2026-12-01', days: 30 };
+  // 604 pages over 30 days: the first day ends around page 21.
+  const firstDay = khatmaCoveredDays(plan, 21);
+  assert.deepEqual(firstDay, [1], 'the first day is finished at its last page');
+  assert.deepEqual(khatmaCoveredDays(plan, 20), [], 'one page short leaves the day open');
+  const upToThree = khatmaCoveredDays(plan, 62);
+  assert.deepEqual(upToThree, [1, 2, 3], 'days are listed in order');
+  assert.equal(khatmaCoveredDays(plan, 604).length, 30, 'the last page finishes the whole plan');
+  assert.deepEqual(khatmaCoveredDays(plan, 0), [], 'a page below the first finishes nothing');
+});
+
+test('a typed page is read in Latin or Arabic-Indic digits, and rejected when it is not a page', () => {
+  assert.equal(khatmaPageFromInput('100'), 100);
+  assert.equal(khatmaPageFromInput('١٠٠'), 100, 'Arabic-Indic digits');
+  assert.equal(khatmaPageFromInput('۴۲'), 42, 'Persian digits');
+  assert.equal(khatmaPageFromInput(' 42 '), 42, 'spaces are ignored');
+  assert.equal(khatmaPageFromInput(''), null);
+  assert.equal(khatmaPageFromInput('0'), null, 'page 0 does not exist');
+  assert.equal(khatmaPageFromInput('605'), null, 'past the last page');
+  assert.equal(khatmaPageFromInput('abc'), null);
+});
+
+test('the page reached is read back from the stored plan, not held on the screen', () => {
+  const plan = {
+    id: 'k',
+    startDate: '2026-12-01',
+    days: 30,
+    completed: [] as number[],
+    page: 200,
+  } as unknown as KhatmaPlan;
+  // Round trip through storage: the screen only ever sees what was saved.
+  const stored = JSON.parse(JSON.stringify(plan)) as KhatmaPlan;
+  assert.equal(khatmaPosition(stored), 200, 'the entered page survives a reload');
+  assert.equal(khatmaProgress(stored, '2026-12-05').position, 200);
+  // Marks can carry the position further than the page ever did.
+  const marked = { ...stored, page: 0, completed: [1, 2, 3] } as unknown as KhatmaPlan;
+  assert.equal(khatmaPosition(marked), khatmaSchedule(marked)[2].toPage, 'marks count as reached pages');
+});
+
+test('the page can be corrected downwards, and the days it no longer reaches go back to unread', () => {
+  const plan = { id: 'k', startDate: '2026-12-01', days: 30, completed: [] as number[], page: 0 } as unknown as KhatmaPlan;
+
+  const up = khatmaReachPage(plan, 200);
+  assert.equal(up.page, 200);
+  assert.deepEqual(up.completed, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'ten days finished by page 200');
+
+  const down = khatmaReachPage(up, 100);
+  assert.equal(down.page, 100, 'a lower page is accepted, not ignored');
+  assert.deepEqual(down.completed, [1, 2, 3, 4], 'only the days page 100 finishes stay read');
+  assert.equal(khatmaProgress(down, '2026-12-01').position, 100);
+
+  const back = khatmaReachPage(down, 200);
+  assert.equal(back.page, 200, 'and up again');
+  assert.equal(back.completed.length, 10);
+});
+
+test('setting the same page twice changes nothing', () => {
+  const plan = { id: 'k', startDate: '2026-12-01', days: 30, completed: [] as number[], page: 50 } as unknown as KhatmaPlan;
+  assert.equal(khatmaSetPage(plan, 50), plan);
 });

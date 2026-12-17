@@ -23,15 +23,7 @@ import type { HabitCategory, Routine, RoutineRecord, RoutineStep, ScheduleHistor
 } from '../types';
 import type { KhatmaDay } from '../lib/khatma';
 import { sanitizeMemoPlan } from '../lib/memo-plan';
-import {
-  khatmaPageNote,
-  khatmaPageRecordFrom,
-  khatmaPortionRecords,
-  khatmaSetPage,
-  khatmaUndoPage,
-  khatmaUnmarkDay,
-  normaliseKhatmaDays,
-} from '../lib/khatma';
+import { khatmaPageNote, khatmaPageRecordFrom, khatmaPortionRecords, khatmaReachPage, khatmaSetPage, khatmaUndoPage, khatmaUnmarkDay, normaliseKhatmaDays } from '../lib/khatma';
 import type { UserOccasion } from '../db/repositories';
 import { DEFAULT_SETTINGS } from './defaults';
 import { getDb, resetDatabase } from '../db';
@@ -195,6 +187,8 @@ type State = {
   completeKhatmaDay: (day: KhatmaDay) => Promise<void>;
   unmarkKhatmaDay: (day: number) => Promise<void>;
   setKhatmaPage: (page: number) => Promise<void>;
+  /** Set the page he reached and mark the days that page finishes. */
+  reachKhatmaPage: (page: number) => Promise<void>;
   undoKhatmaPage: () => Promise<void>;
   clearKhatma: () => Promise<void>;
   startSession: (contentType: ReadingSession['contentType'], contentRef: string, startRef: string) => Promise<void>;
@@ -849,6 +843,19 @@ export const useStore = create<State>()((set, get) => ({
       delete patched.pageRecord;
     }
     await get().updateSettings({ khatma: patched });
+  },
+
+  reachKhatmaPage: async (page) => {
+    const plan = get().settings.khatma;
+    if (!plan) return;
+    // The page entry writes (or removes) today's reading record for the pages it
+    // crosses, then the plan is written once with exactly the days that page
+    // finishes — fewer days when he corrects the page downwards.
+    await get().setKhatmaPage(page);
+    const current = get().settings.khatma;
+    if (!current) return;
+    const next = khatmaReachPage(current, page);
+    await get().updateSettings({ khatma: next });
   },
 
   undoKhatmaPage: async () => {

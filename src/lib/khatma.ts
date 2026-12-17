@@ -238,10 +238,62 @@ export function khatmaUnmarkDay(plan: KhatmaPlan, day: number): KhatmaPlan {
 }
 
 /** Record the page actually reached. Reading ahead is progress, not an error. */
+/**
+ * Set the page he reached. It moves in both directions: typing a lower page is
+ * how a mistake is corrected, so nothing here keeps the larger value.
+ */
 export function khatmaSetPage(plan: KhatmaPlan, page: number): KhatmaPlan {
   const target = Math.max(1, Math.min(KHATMA_PAGES, Math.round(page)));
-  if (target <= khatmaPosition(plan)) return plan;
+  if (target === plan.page) return plan;
   return { ...plan, previousPage: plan.page ?? plan.previousPage, page: target };
+}
+
+/**
+ * The plan after he says he has reached a page: the page itself, and exactly the
+ * days that page finishes marked read. Days it no longer reaches go back to
+ * unread, so the plan follows him down as well as up.
+ */
+export function khatmaReachPage(plan: KhatmaPlan, page: number): KhatmaPlan {
+  const target = Math.max(1, Math.min(KHATMA_PAGES, Math.round(page)));
+  return {
+    ...khatmaSetPage(plan, target),
+    completed: khatmaCoveredDays(plan, target),
+  };
+}
+
+/**
+ * The days a page entry has already finished.
+ *
+ * When he types a page past today's portion, the days that page covers are read
+ * in full, so they are marked read instead of leaving the plan behind what he
+ * actually read. A day counts only when the page reaches its last page.
+ */
+export function khatmaCoveredDays(
+  plan: Pick<KhatmaPlan, 'startDate' | 'days'>,
+  page: number,
+): number[] {
+  const target = Math.max(1, Math.min(KHATMA_PAGES, Math.round(page)));
+  return khatmaSchedule(plan)
+    .filter((day) => day.toPage <= target)
+    .map((day) => day.day);
+}
+
+/**
+ * The page a typed entry means, or null when it is not a page.
+ *
+ * Arabic-Indic digits are accepted as well as Latin ones: the app shows Latin
+ * digits in its numbers, but a phone keyboard in Arabic types ٤٢, and a page he
+ * cannot enter is a page he cannot record.
+ */
+export function khatmaPageFromInput(text: string): number | null {
+  const digits = String(text)
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[^0-9]/g, '');
+  if (!digits) return null;
+  const page = Number(digits);
+  if (!Number.isFinite(page) || page < 1 || page > KHATMA_PAGES) return null;
+  return page;
 }
 
 /** The note a page entry's reading records carry: one set per day. */

@@ -11,10 +11,10 @@ import { Card, PageHeader, Screen, SectionHeader } from '../../src/components/la
 import { ProgressRing } from '../../src/components/ProgressRing';
 import { Button, Field, Segmented, Stepper } from '../../src/components/controls';
 import { DatePickerSheet } from '../../src/components/DatePicker';
+import { Sheet } from '../../src/components/Sheet';
 import { radius, space } from '../../src/theme';
 import { dayKey, dayLabel, num } from '../../src/lib/format';
 import { WeekBars } from '../../src/components/Bars';
-import { PageSlider } from '../../src/components/PageSlider';
 import { quranPeriod, quranProgress } from '../../src/lib/quran-progress';
 import { activeWird, unitLabel } from '../../src/lib/quran-wird';
 import { surahLabel } from '../../src/content';
@@ -23,6 +23,7 @@ import {
   khatmaPortionRangeLabel,
   KHATMA_JUZ,
   KHATMA_PAGES,
+  khatmaPageFromInput,
   khatmaPagesPerDay,
   khatmaProgress,
   khatmaStats,
@@ -56,21 +57,18 @@ export default function QuranScreen() {
   const completeKhatmaDay = useStore((s) => s.completeKhatmaDay);
   const clearKhatma = useStore((s) => s.clearKhatma);
   const unmarkKhatmaDay = useStore((s) => s.unmarkKhatmaDay);
-  const setKhatmaPage = useStore((s) => s.setKhatmaPage);
-  const undoKhatmaPage = useStore((s) => s.undoKhatmaPage);
+  const reachKhatmaPage = useStore((s) => s.reachKhatmaPage);
   const listRef = useRef<FlatList>(null);
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const [days, setDays] = useState(30);
   const [startDate, setStartDate] = useState(() => dayKey(new Date()));
   const [pickingDate, setPickingDate] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The "page reached" slider is secondary, so it stays collapsed until asked for.
-  const [showPage, setShowPage] = useState(false);
+  // The exact page is an exception, so it lives in a small sheet.
+  const [pageSheet, setPageSheet] = useState(false);
+  const [pageInput, setPageInput] = useState('');
   // The plan's own options are optional, so they stay folded until asked for.
   const [showOptions, setShowOptions] = useState(false);
-  // While the slider moves the card shows the draft page; the plan keeps the
-  // committed one, so a drag never writes a record until the finger lifts.
-  const [draftPage, setDraftPage] = useState<number | null>(null);
   const [startPageInput, setStartPageInput] = useState('');
   // A khatma can span a year, so the picked date always carries its year.
   const startLabel = `${dayLabel(startDate, lang)} ${startDate.slice(0, 4)}`;
@@ -104,11 +102,17 @@ export default function QuranScreen() {
   const live = useMemo(() => (plan ? khatmaProgress(plan, today) : null), [plan, today]);
   const schedule = stats?.schedule ?? [];
   const pagesPerDay = khatmaPagesPerDay(days);
-  // The slider follows the finger while it moves and the plan once it settles.
-  const sliderValue = Math.max(1, draftPage ?? live?.position ?? 1);
   const focusDay = plan && focus.source === 'khatma' ? schedule.find((d) => d.day === focus.day) ?? null : null;
   const focusDone = !!plan && !!focusDay && plan.completed.includes(focusDay.day);
-  const currentDay = focus.day ?? stats?.today?.day ?? (plan ? (stats?.state === 'upcoming' ? 1 : plan.days) : 1);
+  // The day he is on is the first day not finished yet: a page entry can finish
+  // several days at once, so the calendar day alone would fall behind.
+  const firstOpenDay = plan ? schedule.find((d) => !plan.completed.includes(d.day))?.day : undefined;
+  const currentDay = firstOpenDay ?? focus.day ?? stats?.today?.day ?? (plan ? (stats?.state === 'upcoming' ? 1 : plan.days) : 1);
+  // The portion card follows the day he is on, the same row the schedule
+  // highlights, so a page entry never leaves the card quoting another range.
+  const currentRow = plan ? schedule.find((d) => d.day === currentDay) : undefined;
+  const portionFrom = Math.max((live?.position ?? 0) + 1, currentRow?.fromPage ?? live?.fromPage ?? 1);
+  const portionTo = Math.max(portionFrom, currentRow?.toPage ?? live?.toPage ?? portionFrom);
   const delayText = (focus.source === 'khatma' ? t('quran.behindDays') : t('quran.noReadingDays')).replace(
     '{days}',
     num(focus.delayDays, lang),
@@ -127,24 +131,19 @@ export default function QuranScreen() {
     }
   };
 
-  const commitPage = async (page: number) => {
-    setDraftPage(null);
-    if (busy || !Number.isFinite(page)) return;
-    setBusy(true);
-    try {
-      await setKhatmaPage(page);
-    } catch {
-      // The store reports the failed write.
-    } finally {
-      setBusy(false);
-    }
-  };
+  // The typed page, or null when it is not a page in this mushaf. The save
+  // button follows this, so it is live as soon as the field holds a real page.
+  const pageValue = khatmaPageFromInput(pageInput);
 
-  const undoPage = async () => {
-    if (busy) return;
+  // Saving the page he reached: past today's portion it marks the days that page
+  // finishes, so the plan shows what he actually read.
+  const savePage = async (page: number | null = pageValue) => {
+    if (busy || page === null) return;
     setBusy(true);
     try {
-      await undoKhatmaPage();
+      await reachKhatmaPage(page);
+      setPageSheet(false);
+      setPageInput('');
     } catch {
       // The store reports the failed write.
     } finally {
@@ -432,12 +431,27 @@ export default function QuranScreen() {
                               value={`${num(live.daysDone, lang)}/${num(plan.days, lang)}`}
                               colors={colors}
                             />
-                            <HeroStat label={t('khatma.daysLeft')} value={num(live.daysLeft, lang)} colors={colors} />
+                            {/* Days of the plan still to read: total minus finished, so it
+                                never reads as calendar days next to «4/30 يوم». */}
+                            <HeroStat
+                              label={t('khatma.daysLeft')}
+                              value={num(Math.max(0, plan.days - live.daysDone), lang)}
+                              colors={colors}
+                            />
                           </View>
                         </>
                       ) : null}
 
-                      <T variant="tiny" color={colors.heroMuted} style={{ marginTop: space(3) }}>
+                      {/* The page he reached, read from the stored plan, so it is
+                          still there after leaving the screen or restarting. */}
+                      <T variant="tiny" weight="semibold" color={colors.heroInk} style={{ marginTop: space(3) }}>
+                        {(live?.position ?? 0) > 0
+                          ? t('khatma.reachedPage')
+                              .replace('{page}', num(live?.position ?? 0, lang))
+                              .replace('{total}', num(KHATMA_PAGES, lang))
+                          : t('khatma.noPageYet')}
+                      </T>
+                      <T variant="tiny" color={colors.heroMuted} style={{ marginTop: space(1) }}>
                         {`${dayLabel(plan.startDate, lang)} ${plan.startDate.slice(0, 4)} · ${plan.days} ${t('khatma.daysUnit')}`}
                       </T>
                     </View>
@@ -474,23 +488,13 @@ export default function QuranScreen() {
                       <Card>
                         <View style={[styles.chips, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                           <T variant="tiny" weight="semibold" color={colors.primary} style={{ flex: 1 }}>
-                            {live.surplus > 0
-                              ? t('khatma.carriedPortion')
-                              : focusDone
-                                ? t('khatma.nextPortion')
-                                : t('khatma.todayPortion')}
+                            {focusDone ? t('khatma.nextPortion') : t('khatma.todayPortion')}
                           </T>
                           {focus.delayDays > 0 ? (
                             <View style={[styles.chip, { borderColor: colors.warning, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
                               <Icon name="clock" size={12} color={colors.warning} />
                               <T variant="tiny" weight="medium" color={colors.warning}>
                                 {delayText}
-                              </T>
-                            </View>
-                          ) : live.surplus > 0 ? (
-                            <View style={[styles.chip, { borderColor: colors.success, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                              <T variant="tiny" weight="medium" color={colors.success}>
-                                {t('khatma.surplus').replace('{pages}', num(live.surplus, lang))}
                               </T>
                             </View>
                           ) : null}
@@ -501,95 +505,40 @@ export default function QuranScreen() {
                           weight="semibold"
                           style={{ marginTop: space(2), writingDirection: 'ltr', alignSelf: rtl ? 'flex-end' : 'flex-start' }}
                         >
-                          {`${num(live.fromPage, lang)}–${num(live.toPage, lang)}`}
+                          {`${num(portionFrom, lang)}–${num(portionTo, lang)}`}
                         </T>
                         <T variant="small" color={colors.textMuted} style={{ marginTop: space(1) }}>
-                          {`${num(live.toPage - live.fromPage + 1, lang)} ${t('quran.pagesShort')} · ${khatmaPortionRangeLabel(
-                            live.fromPage,
-                            live.toPage,
+                          {`${num(portionTo - portionFrom + 1, lang)} ${t('quran.pagesShort')} · ${khatmaPortionRangeLabel(
+                            portionFrom,
+                            portionTo,
                             (n) => num(n, lang),
                           )}`}
                         </T>
 
-                        {focusDone ? (
-                          <View style={[styles.doneRow, { backgroundColor: colors.primarySoft, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                            <Icon name="check" size={16} color={colors.primary} />
-                            <T variant="small" weight="semibold" color={colors.primary}>
-                              {t('khatma.done')}
-                            </T>
-                          </View>
-                        ) : (
+                        {/* One row, two equal actions: the day's portion and the page
+                            he reached, in the app's own button styles so the heights
+                            and corners match. */}
+                        <View style={[styles.markRow, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(4) }]}>
                           <Button
-                            label={t('khatma.markDone')}
+                            label={focusDone ? t('khatma.done') : t('khatma.markDone')}
                             icon="check"
                             onPress={() => (focusDay ? complete(focusDay) : undefined)}
-                            disabled={busy || !focusDay}
-                            style={{ marginTop: space(4) }}
+                            disabled={busy || !focusDay || focusDone}
+                            style={styles.markAction}
                           />
-                        )}
+                          <Button
+                            label={t('khatma.setPage')}
+                            icon="book"
+                            variant="secondary"
+                            onPress={() => {
+                              setBusy(false);
+                              setPageInput(String(plan.page ?? currentRow?.fromPage ?? 1));
+                              setPageSheet(true);
+                            }}
+                            style={styles.markAction}
+                          />
+                        </View>
 
-                        {/* C. Collapsible: update the page reached */}
-                        <Pressable
-                          onPress={() => setShowPage((v) => !v)}
-                          accessibilityRole="button"
-                          accessibilityState={{ expanded: showPage }}
-                          style={[styles.expandRow, { borderTopColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <T variant="tiny" color={colors.textFaint}>
-                              {t('khatma.pageReached')}
-                            </T>
-                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', gap: space(2) }]}>
-                              <T variant="h2" weight="semibold" color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>
-                                {num(sliderValue, lang)}
-                              </T>
-                              <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
-                                {`${t('common.of')} ${num(KHATMA_PAGES, lang)} · ${t('khatma.remainingLine')
-                                  .replace('{remaining}', num(live.remaining, lang))
-                                  .replace('{days}', num(live.daysLeft, lang))}`}
-                              </T>
-                            </View>
-                          </View>
-                          <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
-                        </Pressable>
-
-                        {showPage ? (
-                          <View style={{ marginTop: space(2) }}>
-                            <T variant="tiny" color={colors.textFaint}>
-                              {t('khatma.sliderHint')}
-                            </T>
-                            <PageSlider
-                              min={1}
-                              max={KHATMA_PAGES}
-                              value={sliderValue}
-                              onChange={setDraftPage}
-                              onCommit={commitPage}
-                              disabled={busy}
-                              accessibilityLabel={t('khatma.pageReached')}
-                              format={(value) => num(value, lang)}
-                            />
-                            <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                              <T variant="tiny" color={colors.textFaint} style={{ flex: 1 }}>
-                                {t('khatma.remainingLine')
-                                  .replace('{remaining}', num(live.remaining, lang))
-                                  .replace('{days}', num(live.daysLeft, lang))}
-                              </T>
-                              {plan.page !== undefined ? (
-                                <Pressable
-                                  onPress={undoPage}
-                                  disabled={busy}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={t('khatma.undoPage')}
-                                  hitSlop={8}
-                                >
-                                  <T variant="tiny" weight="medium" color={colors.primary}>
-                                    {t('khatma.undoPage')}
-                                  </T>
-                                </Pressable>
-                              ) : null}
-                            </View>
-                          </View>
-                        ) : null}
                       </Card>
                     ) : null}
 
@@ -744,9 +693,10 @@ export default function QuranScreen() {
         ItemSeparatorComponent={() => <View style={{ height: space(2) }} />}
         renderItem={({ item: d }) => {
           const done = plan?.completed.includes(d.day) ?? false;
-          const isToday = d.date === today;
           const missed = !!plan && !done && d.date < today;
-          const isFocus = !!plan && focus.source === 'khatma' && d.day === focus.day;
+          // The highlighted row is the day he is on — the first day not finished —
+          // so it agrees with the hero even when a page entry finished several days.
+          const isFocus = !!plan && d.day === currentDay;
           const canToggle = !!plan && (done || d.date <= today);
           const accent = isFocus ? colors.primary : missed ? colors.warning : colors.border;
           return (
@@ -799,9 +749,7 @@ export default function QuranScreen() {
                   {done
                     ? t('khatma.undoMark')
                     : isFocus
-                      ? isToday
-                        ? t('khatma.today')
-                        : t('khatma.current')
+                      ? t('khatma.today')
                       : missed
                         ? t('khatma.missed')
                         : d.juz
@@ -813,6 +761,35 @@ export default function QuranScreen() {
           );
         }}
       />
+      <Sheet
+        open={pageSheet}
+        onClose={() => setPageSheet(false)}
+        title={t('khatma.setPageTitle')}
+        footer={
+          <Button label={t('common.save')} icon="check" onPress={() => void savePage(pageValue)} disabled={pageValue === null} />
+        }
+      >
+        <View style={{ gap: space(3) }}>
+          <T variant="small" color={colors.textMuted} align="center">
+            {t('khatma.setPageBody').replace('{total}', num(KHATMA_PAGES, lang))}
+          </T>
+          <Field
+            value={pageInput}
+            onChangeText={setPageInput}
+            keyboardType="number-pad"
+            placeholder="1"
+            placeholderTextColor={colors.textFaint}
+            accessibilityLabel={t('khatma.setPageTitle')}
+            style={{
+              borderColor: colors.border,
+              backgroundColor: colors.surfaceAlt,
+              color: colors.text,
+              textAlign: 'center',
+            }}
+          />
+        </View>
+      </Sheet>
+
       <DatePickerSheet
         open={pickingDate}
         value={startDate}
@@ -825,6 +802,17 @@ export default function QuranScreen() {
 }
 
 const styles = StyleSheet.create({
+  markRow: { alignItems: 'stretch', gap: space(2) },
+  markAction: { flex: 1 },
+  pageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(1),
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space(3),
+    paddingVertical: space(3),
+  },
   pageInput: {
     width: 88,
     height: 44,
