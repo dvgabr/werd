@@ -1,7 +1,8 @@
 import test from 'node:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-import bundledMuyassar from '../src/data/tafsir-muyassar.json';
 import { quranProvider, tafsirProvider } from '../src/content';
 import {
   DEFAULT_TAFSIR_SOURCE,
@@ -124,7 +125,7 @@ test('the eight Arabic sources are all described and resolvable', () => {
   }
   assert.equal(resolveTafsirSource('nope').id, DEFAULT_TAFSIR_SOURCE);
   assert.equal(resolveTafsirSource(undefined).id, DEFAULT_TAFSIR_SOURCE);
-  assert.equal(tafsirSourceById('muyassar')?.bundled, true);
+  assert.equal((tafsirSourceById('muyassar') as { bundled?: boolean })?.bundled, undefined);
 
   const [primary, fallback] = tafsirSurahUrls('tabari', 2);
   assert.match(primary, /tafsir\/ar\/tabari\/002\.json$/);
@@ -200,17 +201,23 @@ test('a finished surah resumes on its last ayah', () => {
 });
 
 
-test('the bundled Muyassar tafsir covers every ayah of the mushaf', () => {
-  const bundled = bundledMuyassar as Record<string, Record<string, string>>;
-  assert.equal(Object.keys(bundled).length, 114);
+test('no tafsir text ships in the bundle: every surah is fetched from the pinned source', () => {
+  const bundledPath = join(import.meta.dirname, '..', 'src', 'data', 'tafsir-muyassar.json');
+  assert.equal(existsSync(bundledPath), false, 'the 2.5 MB Muyassar file is no longer bundled');
+  assert.equal(TAFSIR_SOURCES.length, 8);
+  for (const source of TAFSIR_SOURCES) {
+    assert.equal(
+      (source as { bundled?: boolean }).bundled,
+      undefined,
+      `${source.id} is downloaded, not bundled`,
+    );
+  }
   let counted = 0;
   for (const surah of quranProvider.surahs) {
-    const ayahs = bundled[String(surah.n)];
-    assert.ok(ayahs, `surah ${surah.n} is present`);
-    assert.equal(Object.keys(ayahs).length, surah.ayahs.length, `surah ${surah.n} ayah count`);
-    for (let ayah = 1; ayah <= surah.ayahs.length; ayah += 1) {
-      assert.ok((ayahs[String(ayah)] ?? '').trim().length > 0, `surah ${surah.n}:${ayah} has text`);
-    }
+    const [primary, fallback] = tafsirSurahUrls('muyassar', surah.n);
+    const file = tafsirSurahFile(surah.n);
+    assert.ok(primary.endsWith(`/muyassar/${file}`), `surah ${surah.n} has a primary URL`);
+    assert.ok(fallback.endsWith(`/muyassar/${file}`), `surah ${surah.n} has a fallback URL`);
     counted += surah.ayahs.length;
   }
   assert.equal(counted, QURAN_AYAH_COUNT);

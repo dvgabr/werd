@@ -2,8 +2,9 @@
  * The eight Arabic tafsirs bundled by the Quran-Data-JSON dataset.
  *
  * The dataset ships one file per surah, per tafsir:
- * `tafsir/ar/<id>/<NNN>.json`. Only the metadata lives here; the text is either
- * bundled (Muyassar) or downloaded once per surah and cached on the device.
+ * `tafsir/ar/<id>/<NNN>.json`. Only the metadata lives here; no tafsir text is
+ * bundled, so every source is downloaded once per surah and cached on the
+ * device, Muyassar first because it is the default.
  */
 export type TafsirSource = {
   id: string;
@@ -11,8 +12,6 @@ export type TafsirSource = {
   nameEn: string;
   authorAr: string;
   authorEn: string;
-  /** Bundled with the app, so this source also works offline before any download. */
-  bundled?: boolean;
 };
 
 export const TAFSIR_SOURCES: TafsirSource[] = [
@@ -22,7 +21,6 @@ export const TAFSIR_SOURCES: TafsirSource[] = [
     nameEn: 'Tafsir al-Muyassar',
     authorAr: 'مجمع الملك فهد لطباعة المصحف الشريف',
     authorEn: 'King Fahd Quran Printing Complex',
-    bundled: true,
   },
   {
     id: 'jalalayn',
@@ -84,7 +82,7 @@ export function tafsirSourceById(id: string | null | undefined): TafsirSource | 
   return SOURCE_BY_ID.get(id) ?? null;
 }
 
-/** Unknown or missing ids fall back to the bundled source instead of crashing. */
+/** Unknown or missing ids fall back to the default source instead of crashing. */
 export function resolveTafsirSource(id: string | null | undefined): TafsirSource {
   return tafsirSourceById(id) ?? tafsirSourceById(DEFAULT_TAFSIR_SOURCE) ?? TAFSIR_SOURCES[0];
 }

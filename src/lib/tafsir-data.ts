@@ -5,10 +5,12 @@ import { tafsirSurahFile, tafsirSurahUrls } from '../data/tafsir-sources';
 /**
  * One surah of one tafsir, keyed by ayah number.
  *
- * The dataset is large (around 115 MB for all eight books), so only the default
- * Muyassar tafsir is shipped inside the app. Any other source is downloaded
- * once per surah from the dataset's GitHub CDN and then kept in the document
- * directory, which makes it available offline on later openings.
+ * The dataset is large (around 115 MB for all eight books), so no tafsir ships
+ * inside the app any more. Every source, Muyassar included, is downloaded once
+ * per surah from the dataset's pinned CDN and then kept in the document
+ * directory, which makes it available offline on later openings. The default
+ * Muyassar surahs are prefetched in the background at first launch, so a reader
+ * who never waits on a download still reads offline.
  */
 export type TafsirSurahData = {
   surah: number;
@@ -22,18 +24,6 @@ type RawTafsirSurah = {
   ayahs?: unknown;
 };
 
-/**
- * The bundled Muyassar text is 2.5 MB of JSON. It is read on first use rather
- * than at import, so a reader who never opens the tafsir never pays for parsing
- * it at startup.
- */
-let bundledCache: Record<string, Record<string, string>> | null = null;
-function bundledTafsir(): Record<string, Record<string, string>> {
-  if (!bundledCache) {
-    bundledCache = require('../data/tafsir-muyassar.json') as Record<string, Record<string, string>>;
-  }
-  return bundledCache;
-}
 const FETCH_TIMEOUT_MS = 45_000;
 const memory = new Map<string, TafsirSurahData>();
 const pending = new Map<string, Promise<TafsirSurahData>>();
@@ -107,12 +97,6 @@ async function writeCached(sourceId: string, surah: number, raw: RawTafsirSurah)
   }
 }
 
-function bundledSurah(surah: number): RawTafsirSurah | null {
-  const ayahs = bundledTafsir()[String(surah)];
-  if (!ayahs) return null;
-  return { surah, tafsir: 'التفسير الميسر', ayahs };
-}
-
 async function download(sourceId: string, surah: number): Promise<RawTafsirSurah> {
   let lastError: unknown;
   for (const url of tafsirSurahUrls(sourceId, surah)) {
@@ -138,8 +122,7 @@ export function loadTafsirSurah(sourceId: string, surah: number): Promise<Tafsir
   if (running) return running;
 
   const task = (async () => {
-    let raw = sourceId === 'muyassar' ? bundledSurah(surah) : null;
-    if (!raw) raw = await readCached(sourceId, surah);
+    let raw = await readCached(sourceId, surah);
     if (!raw) {
       raw = await download(sourceId, surah);
       await writeCached(sourceId, surah, raw);
@@ -193,10 +176,6 @@ export function getTafsirDownloadState(): TafsirDownloadState | null {
 /** Surahs already on disk, or in memory on web where there is no document dir. */
 async function cachedSurahNumbers(sourceId: string): Promise<Set<number>> {
   const found = new Set<number>();
-  if (sourceId === 'muyassar') {
-    for (let surah = 1; surah <= TAFSIR_SURAH_COUNT; surah += 1) found.add(surah);
-    return found;
-  }
   for (const key of memory.keys()) {
     const [keySource, keySurah] = key.split(':');
     if (keySource === sourceId) found.add(Number(keySurah));
@@ -243,14 +222,11 @@ async function ensureCached(sourceId: string, surah: number): Promise<void> {
 }
 
 /**
- * Download every surah of one tafsir once. Muyassar is bundled, so it finishes
- * immediately. The previous run is cancelled when a new source is chosen.
+ * Download every surah of one tafsir once. Surahs already cached are skipped, so
+ * a second call resumes where a stopped one left off. The previous run is
+ * cancelled when a new source is chosen.
  */
 export async function downloadTafsirSource(sourceId: string): Promise<void> {
-  if (sourceId === 'muyassar') {
-    publishDownload({ sourceId, done: TAFSIR_SURAH_COUNT, total: TAFSIR_SURAH_COUNT, running: false, failed: 0 });
-    return;
-  }
   if (activeDownload) activeDownload.cancelled = true;
 
   const token = { sourceId, cancelled: false };
@@ -301,9 +277,8 @@ export function cancelTafsirDownload(): void {
   if (downloadState?.running) publishDownload({ ...downloadState, running: false });
 }
 
-/** Remove all downloaded surahs of one tafsir (the bundled source is untouched). */
+/** Remove all downloaded surahs of one tafsir. */
 export async function clearTafsirSourceCache(sourceId: string): Promise<void> {
-  if (sourceId === 'muyassar') return;
   if (activeDownload?.sourceId === sourceId) cancelTafsirDownload();
   for (const key of [...memory.keys()]) {
     if (key.startsWith(`${sourceId}:`)) memory.delete(key);

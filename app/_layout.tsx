@@ -10,6 +10,8 @@ import { attachNotificationActions } from '../src/lib/notification-actions';
 import { Splash } from '../src/components/Splash';
 import { UndoBar } from '../src/components/UndoBar';
 import { WriteErrorBar } from '../src/components/WriteErrorBar';
+import { WorksDownloadBar } from '../src/components/WorksDownloadBar';
+import { ensureWorksDownloaded } from '../src/lib/works-download';
 import { useDayRollover } from '../src/hooks/useDayRollover';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ListeningHost } from '../src/features/listening/player';
@@ -40,6 +42,13 @@ export default function RootLayout() {
     init();
   }, [init]);
 
+  // The works that used to ship in the bundle are fetched once, after the store
+  // is ready, so a fresh install reads offline from then on.
+  useEffect(() => {
+    if (!ready) return;
+    void ensureWorksDownloaded();
+  }, [ready]);
+
   // Keep the splash up briefly even when everything loads instantly, so it reads as a
   // designed screen instead of a flicker.
   useEffect(() => {
@@ -65,6 +74,7 @@ export default function RootLayout() {
           <ListeningHost />
           <UndoBar />
           <WriteErrorBar />
+          <WorksDownloadBar />
           <DailyAdhkarFab />
           {showSplash ? <Splash ready={loaded && ready && minElapsed} error={error} onDone={() => setShowSplash(false)} /> : null}
         </ErrorBoundary>

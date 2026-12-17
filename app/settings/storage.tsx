@@ -59,13 +59,11 @@ export default function StorageScreen() {
     }
     setRows(totalRows(await countRows()));
     setPending(await pendingCount());
-    // Content that works with no network: the bundled tafsir, the tafsirs he
-    // downloaded, and the hadith books he installed.
+    // Content that works with no network: the tafsirs downloaded for him (the
+    // default one is prefetched at first launch) and the hadith books he installed.
     const rowsOut: { label: string; detail: string }[] = [];
     for (const item of LIBRARY_ITEMS) {
       if (item.install.type !== 'tafsir') continue;
-      // The bundled tafsir already has its own line: it is offline by default.
-      if (item.install.sourceId === 'muyassar') continue;
       const count = await tafsirCachedSurahCount(item.install.sourceId).catch(() => 0);
       if (count > 0) rowsOut.push({ label: item.title, detail: `${count}` });
     }

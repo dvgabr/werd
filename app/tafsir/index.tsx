@@ -95,21 +95,19 @@ export default function TafsirScreen() {
     [bySurah],
   );
 
-  const selectedCached = source.bundled ? TAFSIR_SURAH_COUNT : (cached[source.id] ?? 0);
+  const selectedCached = cached[source.id] ?? 0;
   const active = download && download.sourceId === source.id ? download : null;
   const downloading = Boolean(active?.running);
   const downloadPercent =
     active && active.total ? Math.round((Math.min(active.done, active.total) / active.total) * 100) : 0;
-  const anyDownloaded = TAFSIR_SOURCES.some(
-    (item) => !item.bundled && (cached[item.id] ?? 0) > 0,
-  );
+  const anyDownloaded = TAFSIR_SOURCES.some((item) => (cached[item.id] ?? 0) > 0);
 
   const selectSource = (id: string) => {
     updateSettings({ tafsirSource: id }).catch(() => {});
     setPickerOpen(false);
     // Choosing a source starts its download immediately; reading a single surah
     // still works if this is stopped or fails.
-    if (id !== 'muyassar' && (cached[id] ?? 0) < TAFSIR_SURAH_COUNT) {
+    if ((cached[id] ?? 0) < TAFSIR_SURAH_COUNT) {
       downloadTafsirSource(id).catch(() => {});
     }
   };
@@ -118,9 +116,7 @@ export default function TafsirScreen() {
     if (!clearTarget) return;
     setClearing(true);
     const ids =
-      clearTarget === 'all'
-        ? TAFSIR_SOURCES.filter((item) => !item.bundled).map((item) => item.id)
-        : [source.id];
+      clearTarget === 'all' ? TAFSIR_SOURCES.map((item) => item.id) : [source.id];
     for (const id of ids) await clearTafsirSourceCache(id);
     setClearing(false);
     setClearTarget(null);
@@ -153,15 +149,13 @@ export default function TafsirScreen() {
                 <View style={[styles.stateChip, { backgroundColor: colors.surfaceAlt }]}>
                   <T
                     variant="tiny"
-                    color={source.bundled || selectedCached >= TAFSIR_SURAH_COUNT ? colors.primary : colors.textMuted}
+                    color={selectedCached >= TAFSIR_SURAH_COUNT ? colors.primary : colors.textMuted}
                   >
-                    {source.bundled
-                      ? t('tafsir.bundled')
-                      : downloading && active
-                        ? `${latinDigits(String(active.done))} / ${latinDigits(String(active.total))}`
-                        : selectedCached >= TAFSIR_SURAH_COUNT
-                          ? t('tafsir.downloaded')
-                          : t('tafsir.downloadOnDemand')}
+                    {downloading && active
+                      ? `${latinDigits(String(active.done))} / ${latinDigits(String(active.total))}`
+                      : selectedCached >= TAFSIR_SURAH_COUNT
+                        ? t('tafsir.downloaded')
+                        : t('tafsir.downloadOnDemand')}
                   </T>
                 </View>
                 <Icon name="chevron" size={15} color={colors.textFaint} flip={rtl} />
@@ -169,8 +163,7 @@ export default function TafsirScreen() {
             </Card>
           </Pressable>
 
-          {!source.bundled ? (
-            <Card>
+          <Card>
               {downloading && active ? (
                 <View style={{ gap: space(3) }}>
                   <View style={[styles.progressRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
@@ -262,8 +255,7 @@ export default function TafsirScreen() {
                   {t('tafsir.webHint')}
                 </T>
               ) : null}
-            </Card>
-          ) : null}
+          </Card>
 
           {lastSurah && lastRef ? (
             <Pressable onPress={() => router.push(`/tafsir/surah/${lastSurah.n}`)}>
@@ -398,14 +390,12 @@ export default function TafsirScreen() {
                       {lang === 'ar' ? item.authorAr : item.authorEn}
                     </T>
                   </View>
-                  <T variant="tiny" color={item.bundled ? colors.primary : colors.textFaint}>
-                    {item.bundled
-                      ? t('tafsir.bundled')
-                      : download?.sourceId === item.id && download.running
-                        ? `${latinDigits(String(download.done))} / ${latinDigits(String(download.total))}`
-                        : (cached[item.id] ?? 0) >= TAFSIR_SURAH_COUNT
-                          ? t('tafsir.downloaded')
-                          : t('tafsir.downloadOnDemand')}
+                  <T variant="tiny" color={(cached[item.id] ?? 0) >= TAFSIR_SURAH_COUNT ? colors.primary : colors.textFaint}>
+                    {download?.sourceId === item.id && download.running
+                      ? `${latinDigits(String(download.done))} / ${latinDigits(String(download.total))}`
+                      : (cached[item.id] ?? 0) >= TAFSIR_SURAH_COUNT
+                        ? t('tafsir.downloaded')
+                        : t('tafsir.downloadOnDemand')}
                   </T>
                   {selected ? <Icon name="check" size={15} color={colors.primary} strokeWidth={2.6} /> : null}
                 </View>
