@@ -43,6 +43,10 @@ const ar: Dict = {
   'common.now': 'الآن',
 
   'drawer.title': 'الأقسام',
+  'drawer.groupWorship': 'العبادة',
+  'drawer.groupReading': 'القراءة والكتب',
+  'drawer.groupFollowUp': 'المتابعة',
+  'drawer.groupSettings': 'الإعدادات',
   'drawer.open': 'افتح الأقسام',
   'drawer.hadith': 'الحديث',
   'drawer.todayProgress': 'إنجازات اليوم',
@@ -1463,6 +1467,10 @@ const en: Dict = {
   'common.now': 'Now',
 
   'drawer.title': 'Sections',
+  'drawer.groupWorship': 'Worship',
+  'drawer.groupReading': 'Reading and books',
+  'drawer.groupFollowUp': 'Following up',
+  'drawer.groupSettings': 'Settings',
   'drawer.open': 'Open sections',
   'drawer.hadith': 'Hadith',
   'drawer.todayProgress': "Today's achievements",

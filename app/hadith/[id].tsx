@@ -11,6 +11,7 @@ import { Icon } from '../../src/components/Icon';
 import { Screen, PageHeader } from '../../src/components/layout';
 import { HadithReaderCard } from '../../src/features/hadith/HadithReaderCard';
 import { ReaderPager, ReaderSwipe } from '../../src/components/ReaderPager';
+import { ReaderTextControls, useReaderText } from '../../src/components/ReaderTextControls';
 import { minTouch, radius, space } from '../../src/theme';
 import { hadithProvider } from '../../src/content';
 import { latinDigits } from '../../src/lib/format';
@@ -21,6 +22,9 @@ export default function HadithDetailScreen() {
   const { colors } = useTheme();
   const { t, lang } = useI18n();
   const insets = useSafeAreaInsets();
+  // The same reading size and alignment every other reader uses, changed from the
+  // same header control — so the hadith reader needs no settings of its own.
+  const reading = useReaderText();
   const hadithReads = useStore((s) => s.hadithReads);
   const markHadithRead = useStore((s) => s.markHadithRead);
   const [copied, setCopied] = useState(false);
@@ -65,7 +69,11 @@ export default function HadithDetailScreen() {
 
   return (
     <Screen scroll={false}>
-      <PageHeader title={t('hadith.title')} subtitle={item.source} />
+      <PageHeader
+        title={t('hadith.title')}
+        subtitle={item.source}
+        actions={<ReaderTextControls preview={item.text.slice(0, 120)} />}
+      />
       <ReaderSwipe
         canPrev={!!prev}
         canNext={!!next}
@@ -83,7 +91,9 @@ export default function HadithDetailScreen() {
           onCopy={copyHadith}
           onShare={shareHadith}
           copied={copied}
-          lineHeight={42}
+          fontSize={reading.size}
+          lineHeight={reading.lineHeight}
+          textAlign={reading.textAlign}
         />
       </ScrollView>
       </ReaderSwipe>

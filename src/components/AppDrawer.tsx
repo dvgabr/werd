@@ -15,22 +15,45 @@ type Entry = { route: string; labelKey: string; icon: IconName };
  * on a drag back towards the edge, and every row is the same height so the list
  * reads as one column.
  */
-const ENTRIES: Entry[] = [
-  { route: '/progress', labelKey: 'drawer.todayProgress', icon: 'chart' },
-  { route: '/prayers', labelKey: 'nav.worship', icon: 'mosque' },
-  { route: '/quran', labelKey: 'ux.quran', icon: 'book' },
-  { route: '/tafsir', labelKey: 'tafsir.title', icon: 'book' },
-  { route: '/adhkar', labelKey: 'nav.adhkar', icon: 'sun' },
-  { route: '/tasbeeh', labelKey: 'tasbeeh.title', icon: 'beads' },
-  { route: '/hadith', labelKey: 'drawer.hadith', icon: 'book' },
-  { route: '/books', labelKey: 'books.title', icon: 'book' },
-  { route: '/library', labelKey: 'library.title', icon: 'library' },
-  { route: '/listening', labelKey: 'listening.shortcut', icon: 'headphones' },
-  { route: '/occasions', labelKey: 'occasions.title', icon: 'calendar' },
-  { route: '/calendar', labelKey: 'calendar.title', icon: 'calendar' },
-  { route: '/fasting', labelKey: 'today.fasting', icon: 'moon' },
-  { route: '/routines', labelKey: 'routines.title', icon: 'list' },
-  { route: '/settings', labelKey: 'profile.settings', icon: 'sliders' },
+/**
+ * The same sections, grouped so the list reads as a few short shelves instead of
+ * fifteen rows: what you read, what you track, and the rest. The order inside a
+ * group is the order he meets it in the app.
+ */
+const GROUPS: { titleKey: string; entries: Entry[] }[] = [
+  {
+    titleKey: 'drawer.groupWorship',
+    entries: [
+      { route: '/prayers', labelKey: 'nav.worship', icon: 'mosque' },
+      { route: '/adhkar', labelKey: 'nav.adhkar', icon: 'sun' },
+      { route: '/tasbeeh', labelKey: 'tasbeeh.title', icon: 'beads' },
+      { route: '/fasting', labelKey: 'today.fasting', icon: 'moon' },
+    ],
+  },
+  {
+    titleKey: 'drawer.groupReading',
+    entries: [
+      { route: '/quran', labelKey: 'ux.quran', icon: 'book' },
+      { route: '/tafsir', labelKey: 'tafsir.title', icon: 'book' },
+      { route: '/hadith', labelKey: 'drawer.hadith', icon: 'book' },
+      { route: '/books', labelKey: 'books.title', icon: 'book' },
+      { route: '/library', labelKey: 'library.title', icon: 'library' },
+      { route: '/listening', labelKey: 'listening.shortcut', icon: 'headphones' },
+    ],
+  },
+  {
+    titleKey: 'drawer.groupFollowUp',
+    entries: [
+      { route: '/progress', labelKey: 'drawer.todayProgress', icon: 'chart' },
+      { route: '/routines', labelKey: 'routines.title', icon: 'list' },
+      { route: '/calendar', labelKey: 'calendar.title', icon: 'calendar' },
+      { route: '/occasions', labelKey: 'occasions.title', icon: 'calendar' },
+    ],
+  },
+  {
+    titleKey: 'drawer.groupSettings',
+    entries: [{ route: '/settings', labelKey: 'profile.settings', icon: 'sliders' }],
+  },
 ];
 
 export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -110,20 +133,31 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ paddingVertical: space(2) }} showsVerticalScrollIndicator={false}>
-            {ENTRIES.map((entry) => (
-              <Pressable
-                key={entry.route}
-                onPress={() => go(entry.route)}
-                accessibilityRole="button"
-                accessibilityLabel={t(entry.labelKey)}
-                style={[styles.row, { flexDirection: rtl ? 'row-reverse' : 'row' }]}
-              >
-                <View style={[styles.icon, { backgroundColor: colors.primarySoft }]}>
-                  <Icon name={entry.icon} size={16} color={colors.primary} />
-                </View>
-                <T variant="small" weight="medium" style={{ flex: 1 }}>{t(entry.labelKey)}</T>
-                <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
-              </Pressable>
+            {GROUPS.map((group) => (
+              <View key={group.titleKey} style={{ paddingBottom: space(2) }}>
+                <T
+                  variant="tiny"
+                  color={colors.textFaint}
+                  style={[styles.groupTitle, { textAlign: rtl ? 'right' : 'left' }]}
+                >
+                  {t(group.titleKey)}
+                </T>
+                {group.entries.map((entry) => (
+                  <Pressable
+                    key={entry.route}
+                    onPress={() => go(entry.route)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(entry.labelKey)}
+                    style={[styles.row, { flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                  >
+                    <View style={[styles.icon, { backgroundColor: colors.primarySoft }]}>
+                      <Icon name={entry.icon} size={16} color={colors.primary} />
+                    </View>
+                    <T variant="small" weight="medium" style={{ flex: 1 }}>{t(entry.labelKey)}</T>
+                    <Icon name="chevron" size={14} color={colors.textFaint} flip={rtl} />
+                  </Pressable>
+                ))}
+              </View>
             ))}
           </ScrollView>
         </Animated.View>
@@ -138,5 +172,6 @@ const styles = StyleSheet.create({
   head: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingTop: space(6), paddingBottom: space(3), borderBottomWidth: StyleSheet.hairlineWidth },
   close: { padding: space(1) },
   row: { alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3) },
+  groupTitle: { paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(1) },
   icon: { width: 32, height: 32, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });
