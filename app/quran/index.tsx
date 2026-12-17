@@ -66,6 +66,8 @@ export default function QuranScreen() {
   const [busy, setBusy] = useState(false);
   // The "page reached" slider is secondary, so it stays collapsed until asked for.
   const [showPage, setShowPage] = useState(false);
+  // The plan's own options are optional, so they stay folded until asked for.
+  const [showOptions, setShowOptions] = useState(false);
   // While the slider moves the card shows the draft page; the plan keeps the
   // committed one, so a drag never writes a record until the finger lifts.
   const [draftPage, setDraftPage] = useState<number | null>(null);
@@ -620,97 +622,115 @@ export default function QuranScreen() {
                       </View>
                     </View>
 
-                    <T variant="tiny" weight="medium" color={colors.textMuted}>
-                      {t('khatma.duration')}
-                    </T>
-                    <View style={[styles.presets, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                      {[7, 30, 60, 90, 180, 365].map((option) => (
-                        <Pressable
-                          key={option}
-                          onPress={() => setDays(option)}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: days === option }}
-                          style={[
-                            styles.preset,
-                            {
-                              borderColor: days === option ? colors.primary : colors.border,
-                              backgroundColor: days === option ? colors.primarySoft : 'transparent',
-                            },
-                          ]}
-                        >
-                          <T variant="tiny" weight={days === option ? 'semibold' : 'regular'} color={days === option ? colors.primary : colors.textMuted}>
-                            {num(option, lang)}
-                          </T>
-                        </Pressable>
-                      ))}
-                    </View>
-                    <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
-                      <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
-                        {t('khatma.customDays')}
-                      </T>
-                      <Stepper value={days} min={1} max={KHATMA_PAGES} onChange={setDays} />
-                    </View>
-
-                    {/* Live summary of what the choice means */}
-                    <View style={[styles.summary, { backgroundColor: colors.primarySoft }]}>
+                    {/* What the default plan means, in one line, before he commits */}
+                    <View style={[styles.summary, { backgroundColor: colors.primarySoft, marginTop: space(4) }]}>
                       <T variant="small" weight="semibold" color={colors.primary}>
-                        {pagesPerDay.min === pagesPerDay.max
-                          ? `${pagesPerDay.min} ${t('quran.pagesShort')} ${t('khatma.perDay')}`
-                          : `${pagesPerDay.min}–${pagesPerDay.max} ${t('quran.pagesShort')} ${t('khatma.perDay')}`}
+                        {`${num(days, lang)} ${t('khatma.daysUnit')} · ${pagesPerDay.min === pagesPerDay.max
+                          ? num(pagesPerDay.min, lang)
+                          : `${num(pagesPerDay.min, lang)}–${num(pagesPerDay.max, lang)}`} ${t('quran.pagesShort')} ${t('khatma.perDay')}`}
                       </T>
                       <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
                         {t('khatma.endsOn').replace('{date}', endLabel)}
                       </T>
-                      {days === KHATMA_JUZ ? (
-                        <T variant="tiny" color={colors.primary} style={{ marginTop: 2 }}>
-                          {t('khatma.juzPlan')}
-                        </T>
-                      ) : null}
-                    </View>
-
-                    {/* Start options side by side */}
-                    <View style={[styles.startRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                      <View style={{ flex: 1.5 }}>
-                        <T variant="tiny" weight="medium" color={colors.textMuted}>
-                          {t('khatma.startDate')}
-                        </T>
-                        <Pressable
-                          onPress={() => setPickingDate(true)}
-                          accessibilityRole="button"
-                          style={[styles.dateField, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, flexDirection: rtl ? 'row-reverse' : 'row' }]}
-                        >
-                          <Icon name="calendar" size={16} color={colors.primary} />
-                          <T variant="small" weight="medium" style={{ flex: 1 }} numberOfLines={1}>
-                            {startLabel}
-                          </T>
-                        </Pressable>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <T variant="tiny" weight="medium" color={colors.textMuted}>
-                          {t('khatma.startPage')}
-                        </T>
-                        <Field
-                          value={startPageInput}
-                          onChangeText={setStartPageInput}
-                          keyboardType="number-pad"
-                          placeholder="1"
-                          placeholderTextColor={colors.textFaint}
-                          accessibilityLabel={t('khatma.startPage')}
-                          style={[
-                            styles.pageInput,
-                            { width: '100%', marginTop: space(2), borderColor: colors.border, backgroundColor: colors.surfaceAlt, color: colors.text },
-                          ]}
-                        />
-                      </View>
                     </View>
 
                     <Button
-                      label={t('khatma.start')}
+                      label={t('khatma.startWithDays').replace('{days}', num(days, lang))}
                       icon="plus"
                       onPress={create}
                       disabled={busy}
-                      style={{ marginTop: space(4) }}
+                      style={{ marginTop: space(3) }}
                     />
+
+                    {/* Everything else is optional, so it stays folded away */}
+                    <Pressable
+                      onPress={() => setShowOptions((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: showOptions }}
+                      style={[styles.expandRow, { borderTopColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                    >
+                      <T variant="small" weight="medium" color={colors.textMuted} style={{ flex: 1 }}>
+                        {t('khatma.moreOptions')}
+                      </T>
+                      <Icon name="chevron" size={14} color={colors.textFaint} flip={!showOptions ? rtl : !rtl} />
+                    </Pressable>
+
+                    {showOptions ? (
+                      <View style={{ marginTop: space(2) }}>
+                        <T variant="tiny" weight="medium" color={colors.textMuted}>
+                          {t('khatma.duration')}
+                        </T>
+                        <View style={[styles.presets, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+                          {[7, 30, 60, 90, 180, 365].map((option) => (
+                            <Pressable
+                              key={option}
+                              onPress={() => setDays(option)}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: days === option }}
+                              style={[
+                                styles.preset,
+                                {
+                                  borderColor: days === option ? colors.primary : colors.border,
+                                  backgroundColor: days === option ? colors.primarySoft : 'transparent',
+                                },
+                              ]}
+                            >
+                              <T variant="tiny" weight={days === option ? 'semibold' : 'regular'} color={days === option ? colors.primary : colors.textMuted}>
+                                {num(option, lang)}
+                              </T>
+                            </Pressable>
+                          ))}
+                        </View>
+                        <View style={[styles.rowBetween, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
+                          <T variant="small" color={colors.textMuted} style={{ flex: 1 }}>
+                            {t('khatma.customDays')}
+                          </T>
+                          <Stepper value={days} min={1} max={KHATMA_PAGES} onChange={setDays} />
+                        </View>
+
+                        {days === KHATMA_JUZ ? (
+                          <T variant="tiny" color={colors.primary} style={{ marginTop: space(2) }}>
+                            {t('khatma.juzPlan')}
+                          </T>
+                        ) : null}
+
+                        <View style={[styles.startRow, { flexDirection: rtl ? 'row-reverse' : 'row', marginTop: space(3) }]}>
+                          <View style={{ flex: 1.5 }}>
+                            <T variant="tiny" weight="medium" color={colors.textMuted}>
+                              {t('khatma.startDate')}
+                            </T>
+                            <Pressable
+                              onPress={() => setPickingDate(true)}
+                              accessibilityRole="button"
+                              style={[styles.dateField, { borderColor: colors.border, backgroundColor: colors.surfaceAlt, flexDirection: rtl ? 'row-reverse' : 'row' }]}
+                            >
+                              <Icon name="calendar" size={16} color={colors.primary} />
+                              <T variant="small" weight="medium" style={{ flex: 1 }} numberOfLines={1}>
+                                {startLabel}
+                              </T>
+                            </Pressable>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <T variant="tiny" weight="medium" color={colors.textMuted}>
+                              {t('khatma.startPage')}
+                            </T>
+                            <Field
+                              value={startPageInput}
+                              onChangeText={setStartPageInput}
+                              keyboardType="number-pad"
+                              placeholder="1"
+                              placeholderTextColor={colors.textFaint}
+                              accessibilityLabel={t('khatma.startPage')}
+                              style={[
+                                styles.pageInput,
+                                { width: '100%', marginTop: space(2), borderColor: colors.border, backgroundColor: colors.surfaceAlt, color: colors.text },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    ) : null}
+
                   </Card>
                 )}
               </View>
