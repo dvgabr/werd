@@ -45,7 +45,9 @@ export function WorksDownloadBar() {
     <View
       style={[
         styles.wrap,
-        { bottom: insets.bottom + (TAB_ROUTES.has(pathname) ? 78 : 24) },
+        // On a reader the bar sits above the pinned controls at the bottom of
+        // the screen instead of over them; on a tab it clears the tab bar.
+        { bottom: insets.bottom + (TAB_ROUTES.has(pathname) ? 78 : 104) },
       ]}
       pointerEvents="box-none"
     >

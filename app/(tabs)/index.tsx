@@ -52,12 +52,12 @@ export default function TodayScreen() {
   const [prayerSheet, setPrayerSheet] = useState<PrayerKey | null>(null);
   const markHadithRead = useStore((s) => s.markHadithRead);
   const markTafsirRead = useStore((s) => s.markTafsirRead);
+  const hadithReads = useStore((s) => s.hadithReads);
+  const tafsirReads = useStore((s) => s.tafsirReads);
+  const todayKeyValue = useStore((s) => s.date);
   const [contentSheet, setContentSheet] = useState<null | 'hadith' | 'tafsir'>(null);
   const [drawer, setDrawer] = useState(false);
   const [copiedContent, setCopiedContent] = useState<null | 'hadith' | 'tafsir'>(null);
-  // Marking the daily hadith or tafsir read from here is the same record the
-  // reader writes, so the day counts once whichever screen he used.
-  const [markedContent, setMarkedContent] = useState<null | 'hadith' | 'tafsir'>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const edgeTouch = useRef<{ x: number; y: number } | null>(null);
@@ -135,19 +135,41 @@ export default function TodayScreen() {
     return '';
   };
 
+  // The mark is read back from the stored reads, not held in local state, so it
+  // still says «قرأته» after the sheet is closed and reopened, and after a
+  // restart. It also guards the tap: the same hadith marked twice would count
+  // twice in the day's total.
+  const readToday = (kind: 'hadith' | 'tafsir'): boolean => {
+    if (kind === 'hadith') {
+      return !!hadith && hadithReads.some((r) => r.hadithId === hadith.id && r.readAt.slice(0, 10) === todayKeyValue);
+    }
+    return !!tafsir && tafsirReads.some((r) => r.tafsirId === tafsir.id && r.readAt.slice(0, 10) === todayKeyValue);
+  };
+  const markedContent = contentSheet && readToday(contentSheet) ? contentSheet : null;
+
+  // A second tap can land before the store has reloaded the reads, so the tap
+  // that is in flight is remembered here as well: the same hadith never counts
+  // twice in one day.
+  const marking = useRef<null | string>(null);
+
   const markContentRead = () => {
-    if (!contentSheet) return;
-    const sheet = contentSheet;
+    if (!contentSheet || readToday(contentSheet)) return;
+    const key = `${contentSheet}:${contentSheet === 'hadith' ? hadith?.id : tafsir?.id}`;
+    if (marking.current === key) return;
+    marking.current = key;
     const write =
-      sheet === 'hadith' && hadith
+      contentSheet === 'hadith' && hadith
         ? markHadithRead(hadith.id)
-        : sheet === 'tafsir' && tafsir
+        : contentSheet === 'tafsir' && tafsir
           ? markTafsirRead(tafsir.id)
           : null;
-    if (!write) return;
-    void write
-      .then(() => setMarkedContent(sheet))
-      .catch(() => {});
+    if (write) {
+      void write.catch(() => {}).finally(() => {
+        if (marking.current === key) marking.current = null;
+      });
+    } else {
+      marking.current = null;
+    }
   };
 
   const copyContent = async () => {
@@ -701,7 +723,6 @@ export default function TodayScreen() {
         onClose={() => {
           setContentSheet(null);
           setCopiedContent(null);
-          setMarkedContent(null);
         }}
         title={contentSheet === 'hadith' ? t('today.hadith') : t('today.tafsir')}
         footer={
