@@ -103,6 +103,11 @@ export function defaultActivities(settings: Settings): Activity[] {
       unitAr: 'صفحة',
       unitEn: 'pages',
     }),
+    base('kahf', 'quran', 'سورة الكهف', 'Surat Al-Kahf', 'boolean', 1, 30.5, {
+      frequency: 'weekly',
+      descAr: 'تُقرأ يوم الجمعة',
+      descEn: 'Read on Friday',
+    }),
     base('hadith', 'hadith', 'ورد الحديث', 'Hadith portion', 'boolean', 1, 31),
     base('tafsir', 'tafsir', 'التفسير', 'Tafsir', 'boolean', 1, 32),
     base('dhikr', 'dhikr', 'الذكر اليومي', 'Daily dhikr', 'counter', settings.dailyDhikrTarget, 33, {

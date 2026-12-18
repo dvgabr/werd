@@ -173,7 +173,7 @@ type State = {
   loadDay: (date: string) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   toggleActivity: (activityId: string) => Promise<void>;
-  setActivityValue: (activityId: string, value: number) => Promise<void>;
+  setActivityValue: (activityId: string, value: number, options?: { silent?: boolean }) => Promise<void>;
   setActivityValueOn: (activityId: string, date: string, value: number) => Promise<void>;
   setActivityNotes: (activityId: string, notes: string) => Promise<void>;
   setPrayer: (prayer: PrayerKey, status: PrayerStatus, patch?: Partial<Pick<PrayerRecord, 'congregation' | 'notes' | 'actual'>>) => Promise<void>;
@@ -572,7 +572,7 @@ export const useStore = create<State>()((set, get) => ({
     });
   },
 
-  setActivityValue: async (activityId: string, value: number) => {
+  setActivityValue: async (activityId: string, value: number, options?: { silent?: boolean }) => {
     const { activities, records, date } = get();
     const activity = activities.find((a) => a.id === activityId);
     if (!activity) return;
@@ -589,7 +589,7 @@ export const useStore = create<State>()((set, get) => ({
     };
     set({ records: { ...records, [activityId]: rec } });
     await upsertDaily(rec);
-    if (clamped !== previousValue && !get().suppressUndo) {
+    if (clamped !== previousValue && !get().suppressUndo && !options?.silent) {
       const label = get().settings.lang === 'en' ? activity.titleEn || activity.titleAr : activity.titleAr;
       set({
         undo: {
@@ -1186,7 +1186,7 @@ export const useStore = create<State>()((set, get) => ({
     if (daily) {
       const today = dayKey(new Date());
       const count = get().hadithReads.filter((r) => r.readAt.slice(0, 10) === today).length;
-      await get().setActivityValue(daily.id, count);
+      await get().setActivityValue(daily.id, count, { silent: true });
     }
   },
 
@@ -1204,7 +1204,7 @@ export const useStore = create<State>()((set, get) => ({
     if (daily) {
       const today = dayKey(new Date());
       const count = get().tafsirReads.filter((r) => r.readAt.slice(0, 10) === today).length;
-      await get().setActivityValue(daily.id, count);
+      await get().setActivityValue(daily.id, count, { silent: true });
     }
   },
 

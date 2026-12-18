@@ -13,6 +13,7 @@ import { ProgressRing } from '../../src/components/ProgressRing';
 import { Meter } from '../../src/components/Bars';
 import { Sheet } from '../../src/components/Sheet';
 import { Button, Stepper } from '../../src/components/controls';
+import { ActivityRow } from '../../src/components/ActivityRow';
 import { AppDrawer } from '../../src/components/AppDrawer';
 import { PrayerRow } from '../../src/features/prayers/PrayerRow';
 import { PrayerSheet } from '../../src/features/prayers/PrayerSheet';
@@ -20,7 +21,7 @@ import { minTouch, radius, space } from '../../src/theme';
 import { clock, countdownClock, dayKey, ltr, num, percentLabel } from '../../src/lib/format';
 import { gregorianLabel, hijriLabel, weekdayName } from '../../src/lib/hijri';
 import { currentPrayer, currentPrayerEnd, nextPrayer, scheduleFor } from '../../src/lib/prayer';
-import { kahfPhase, KAHF_SURAH } from '../../src/lib/kahf';
+import { kahfPhase } from '../../src/lib/kahf';
 import { buildDayItems, completedCount, currentStreak, dayPercent, optionalPercent, prayersDue } from '../../src/lib/report';
 import { fastingKind, FASTING_LABELS } from '../../src/lib/fasting';
 import { useRangeStats } from '../../src/hooks/useRangeStats';
@@ -46,6 +47,7 @@ export default function TodayScreen() {
   const customDhikr = useStore((s) => s.customDhikr);
   const setActivityValue = useStore((s) => s.setActivityValue);
   const toggleActivity = useStore((s) => s.toggleActivity);
+  const kahfActivity = useMemo(() => activities.find((a) => a.key === 'kahf'), [activities]);
   const setTasbeehCount = useStore((s) => s.setTasbeehCount);
   const updateSettings = useStore((s) => s.updateSettings);
 
@@ -84,6 +86,7 @@ export default function TodayScreen() {
   const todayHijri = useMemo(() => hijriLabel(now, lang, settings.hijriOffset), [now, lang, settings.hijriOffset]);
   // «ليلة الجمعة» and Friday itself, between the two Maghribs. Hidden every other day.
   const kahfNow = useMemo(() => kahfPhase(settings, now), [settings, now]);
+  const kahfDone = kahfActivity ? (records[kahfActivity.id]?.completed ?? false) : false;
 
   const items = useMemo(
     () =>
@@ -386,26 +389,19 @@ export default function TodayScreen() {
 
 </View>
 
-{kahfNow ? (
-  <Pressable
-    onPress={() => router.push(`/tafsir/surah/${KAHF_SURAH}`)}
-    accessibilityRole="button"
-    accessibilityLabel={t('kahf.open')}
-    style={[styles.kahfCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}
-  >
-    <View style={[styles.kahfRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-      <View style={[styles.kahfIcon, { backgroundColor: colors.primary }]}>
-        <Icon name="moon" size={18} color={colors.onPrimary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <T variant="body" weight="semibold">{t('kahf.title')}</T>
-        <T variant="tiny" color={colors.textMuted} style={{ marginTop: 2 }}>
-          {t(kahfNow === 'friday' ? 'kahf.bodyFriday' : 'kahf.bodyNight')}
-        </T>
-      </View>
-      <Icon name="chevron" size={16} color={colors.primary} />
-    </View>
-  </Pressable>
+{kahfActivity && kahfNow ? (
+  <Card padded={false}>
+    <ActivityRow
+      icon="star"
+      title={t('kahf.title')}
+      subtitle={t('kahf.reminder')}
+      done={kahfDone}
+      onToggle={() => {
+        if (process.env.EXPO_OS !== 'web') Haptics.selectionAsync().catch(() => {});
+        toggleActivity(kahfActivity.id);
+      }}
+    />
+  </Card>
 ) : null}
 
         <View>
@@ -949,8 +945,5 @@ const styles = StyleSheet.create({
   dhikrMeter: { marginTop: space(4) },
   contentActions: { gap: space(3) },
   contentAction: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', gap: space(2), borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
-  kahfCard: { marginHorizontal: space(4), padding: space(3), borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
-  kahfRow: { alignItems: 'center', gap: space(3) },
-  kahfIcon: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   ...hereoStyles,
 });

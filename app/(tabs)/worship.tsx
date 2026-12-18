@@ -11,7 +11,7 @@ import { needsRevision } from '../../src/lib/memorization';
 import { routineProgress, routineRunsOn } from '../../src/lib/routines';
 import { fastingKind } from '../../src/lib/fasting';
 import { useRouter } from 'expo-router';
-import { CheckCircle, Stepper } from '../../src/components/controls';
+import { ActivityRow } from '../../src/components/ActivityRow';
 import { Sheet } from '../../src/components/Sheet';
 import { Meter } from '../../src/components/Bars';
 import { adhkarChaptersProgress, adhkarSessionsByCard } from '../../src/lib/adhkar-cards';
@@ -371,71 +371,44 @@ export default function WorshipScreen() {
                 const value = rec?.value ?? 0;
                 const done = rec?.completed ?? false;
                 return (
-                  <View
+                  <ActivityRow
                     key={a.id}
-                    style={[
-                      styles.row,
-                      { flexDirection: rtl ? 'row-reverse' : 'row' },
-                      idx < list.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-                    ]}
-                  >
-                    <Pressable
-                      onLongPress={() => {
-                        setNoteFor(a);
-                        setNoteText(rec?.notes ?? '');
-                      }}
-                      onPress={() => {
-                        if (a.tracking === 'boolean') {
-                          haptic();
-                          toggleActivity(a.id);
-                        }
-                      }}
-                      style={{ flex: 1, flexDirection: rtl ? 'row-reverse' : 'row', alignItems: 'center', gap: space(3) }}
-                    >
-                      <View style={[styles.icon, { backgroundColor: done ? colors.primary : colors.primarySoft }]}>
-                        <Icon name={CAT_ICON[a.category] ?? 'star'} size={16} color={done ? colors.onPrimary : colors.primary} />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <T variant="body" weight="medium" color={done ? colors.textMuted : colors.text} numberOfLines={1}>
-                          {lang === 'ar' ? a.titleAr : a.titleEn}
-                        </T>
-                        <View style={[styles.subRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                          <T variant="tiny" color={colors.textFaint} numberOfLines={1} style={{ flex: 1 }}>
-                            {rec?.notes
-                              ? rec.notes
-                              : a.descAr || a.descEn
-                                ? lang === 'ar'
-                                  ? a.descAr
-                                  : a.descEn
-                                : `${a.target} ${lang === 'ar' ? a.unitAr ?? '' : a.unitEn ?? ''}`}
-                          </T>
-                          <Pressable
-                            onPress={() => {
-                              setNoteFor(a);
-                              setNoteText(rec?.notes ?? '');
-                            }}
-                            hitSlop={8}
-                            style={styles.noteBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel={t('common.notes')}
-                          >
-                            <Icon name="edit" size={13} color={rec?.notes ? colors.primary : colors.textFaint} />
-                          </Pressable>
-                        </View>
-                      </View>
-                    </Pressable>
-                    {a.tracking === 'boolean' ? (
-                      <CheckCircle
-                        checked={done}
-                        onPress={() => {
-                          haptic();
-                          toggleActivity(a.id);
-                        }}
-                      />
-                    ) : (
-                      <Stepper value={value} max={a.target} onChange={(v) => { haptic(); setActivityValue(a.id, v); }} />
-                    )}
-                  </View>
+                    icon={CAT_ICON[a.category] ?? 'star'}
+                    title={lang === 'ar' ? a.titleAr : a.titleEn}
+                    subtitle={
+                      rec?.notes
+                        ? rec.notes
+                        : a.descAr || a.descEn
+                          ? lang === 'ar'
+                            ? a.descAr
+                            : a.descEn
+                          : `${a.target} ${lang === 'ar' ? a.unitAr ?? '' : a.unitEn ?? ''}`
+                    }
+                    done={done}
+                    divider={idx > 0}
+                    onToggle={
+                      a.tracking === 'boolean'
+                        ? () => {
+                            haptic();
+                            toggleActivity(a.id);
+                          }
+                        : undefined
+                    }
+                    onLongPress={() => {
+                      setNoteFor(a);
+                      setNoteText(rec?.notes ?? '');
+                    }}
+                    onNote={() => {
+                      setNoteFor(a);
+                      setNoteText(rec?.notes ?? '');
+                    }}
+                    noteActive={!!rec?.notes}
+                    stepper={
+                      a.tracking === 'boolean'
+                        ? undefined
+                        : { value, max: a.target, onChange: (v) => { haptic(); setActivityValue(a.id, v); } }
+                    }
+                  />
                 );
               })}
               </Card>
