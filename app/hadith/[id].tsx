@@ -16,6 +16,7 @@ import { minTouch, radius, space } from '../../src/theme';
 import { useNawawi } from '../../src/content/use-nawawi';
 import { ensureNawawiLoaded } from '../../src/content/nawawi';
 import { latinDigits } from '../../src/lib/format';
+import { nextAfterRead } from '../../src/lib/reading-advance';
 
 export default function HadithDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -82,6 +83,17 @@ export default function HadithDetailScreen() {
     void Share.share({ title: item.source, message: shareText }).catch(() => {});
   };
 
+  // Marking it read moves on to the next hadith, the way the tafsir reader moves
+  // to the next ayah, and the last hadith leaves him on the page he is reading.
+  const markReadAndAdvance = () => {
+    const target = nextAfterRead(index + 1, all.length);
+    markHadithRead(item.id)
+      .catch((e) => console.warn('[hadith] mark failed', e))
+      .finally(() => {
+        if (target !== index + 1) router.replace(`/hadith/${all[target - 1].id}`);
+      });
+  };
+
   return (
     <Screen scroll={false}>
       <PageHeader
@@ -124,7 +136,7 @@ export default function HadithDetailScreen() {
         nextLabel={t('hadithReader.next')}
         center={
           <Pressable
-            onPress={() => markHadithRead(item.id).catch((e) => console.warn('[hadith] mark failed', e))}
+            onPress={markReadAndAdvance}
             style={[
               styles.readPill,
               {

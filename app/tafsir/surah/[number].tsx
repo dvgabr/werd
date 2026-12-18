@@ -25,6 +25,7 @@ import {
 import { useTafsirReadingStyle } from '../../../src/features/reading/TafsirReadingSettings';
 import { ReaderTextControls } from '../../../src/components/ReaderTextControls';
 import { resolveTafsirSource } from '../../../src/data/tafsir-sources';
+import { nextAfterRead } from '../../../src/lib/reading-advance';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -329,7 +330,10 @@ export default function TafsirSurahScreen() {
         nextLabel={t('tafsir.nextAyah')}
         center={
           <Pressable
-            onPress={() => mark(ayahNo)}
+            onPress={() => {
+              mark(ayahNo);
+              goToAyah(nextAfterRead(ayahNo, total));
+            }}
             accessibilityRole="button"
             accessibilityLabel={ayahRead ? t('tafsir.markedRead') : t('tafsir.markRead')}
             style={[
